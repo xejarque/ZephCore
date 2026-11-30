@@ -26,7 +26,10 @@ from its sender (`NextHopRouter`) and an ACK that itself asks for an ACK, at hop
   NodeInfo.
 - The repeater keeps the key of each node from its NodeInfo in `/lfs/repeater/mtkeys`, the companion's file format
   (`adapters/datastore/MtKeyFile`, shared by both stores). At 120 keys, the size of the NodeDB on nRF52
-  (`MAX_NUM_NODES`), the keys of nodes not heard in the last 2 hours (`mt::OnlineNodes`) make room. It opens PKI
+  (`MAX_NUM_NODES`), the 15 keys learned longest ago of nodes not heard in the last 2 hours (`mt::OnlineNodes`) make
+  room (`mt::KeyEviction`): Meshtastic drops the node heard longest ago, one at a time, and this keeps the file from
+  being rewritten for every new node. `MtKeyFile` remembers the last 16 nodes it found or stored
+  (`mt::NodeSet`, which replaces the companion's own list), so their next NodeInfo reads no flash. It opens PKI
   messages to it, acknowledges a text one that asks for an ACK (the text goes nowhere, as on a router with no phone),
   answers an ACK that asks for an ACK, and answers a `PKI_UNKNOWN_PUBKEY` NAK with its NodeInfo (ADR 0022).
 - In both roles, `mt::Bridge::handleFrame` takes a frame to our node number that nothing opens as Meshtastic
@@ -53,5 +56,5 @@ from its sender (`NextHopRouter`) and an ACK that itself asks for an ACK, at hop
 - Left out: an ACK for any other unicast with `want_ack` (only text is acknowledged), an ACK that itself asks for an
   ACK (it needs retransmission, which we do not do), ACKs on a channel instead of PKI, XEdDSA and the ACK proof, a
   NodeInfo request to nodes first heard.
-- Cost, `rak4631`, against ADR 0022: repeater flash +1944 B, RAM +128 B (the key cache); companion flash +156 B,
-  RAM −128 B (`mt::NodeInfoLimit` gone).
+- Cost, `rak4631`, against ADR 0022: repeater flash +2120 B, RAM +192 B (the key cache and the stored nodes);
+  companion flash +172 B, RAM −128 B (`mt::NodeInfoLimit` gone).

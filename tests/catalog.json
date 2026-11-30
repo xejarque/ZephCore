@@ -1783,6 +1783,11 @@
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
+      "id": "UNIT-MT-090",
+      "name": "The stored-node set forgets the oldest and the removed; a full key file keeps nodes online and drops only the first others",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
       "id": "UNIT-CLIPARSE-001",
       "name": "A plain decimal timestamp is accepted",
       "source": "tests/unit/cli_parse_tests.cpp"

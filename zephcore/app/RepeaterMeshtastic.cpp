@@ -106,14 +106,17 @@ void RepeaterMesh::mtSetChannels()
 
 /* Keys kept, as many as Meshtastic's NodeDB holds on nRF52 (MAX_NUM_NODES). */
 static constexpr uint32_t kMtMaxKeys = 120;
+/* Keys a full file drops at once, so it is not rewritten for every new node. */
+static constexpr uint32_t kMtKeysDropped = kMtMaxKeys / 8;
 
-/* At kMtMaxKeys, the keys of nodes not heard in two hours make room first. */
+/* At kMtMaxKeys, the keys learned longest ago of nodes not heard in two hours make room. */
 void RepeaterMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
 {
 	auto online = [](uint32_t n, void *self) { return static_cast<RepeaterMesh *>(self)->_mtport.isOnline(n); };
+	mt::KeyEviction evict(online, this, kMtKeysDropped);
 	const uint32_t hour = (uint32_t)(k_uptime_get() / (3600 * 1000));
 
-	switch (_store->putMtKey(node, key, kMtMaxKeys, online, this, hour)) {
+	switch (_store->putMtKey(node, key, kMtMaxKeys, mt::KeyEviction::keep, &evict, hour)) {
 	case MTKEY_STORED:
 		LOG_INF("mt: key of %08x stored", (unsigned)node);
 		break;

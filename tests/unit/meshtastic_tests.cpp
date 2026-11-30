@@ -2144,6 +2144,26 @@ TEST(mt_key_cache, "UNIT-MT-071", "The key cache answers the nodes it holds, a n
     CHECK(!c.get(20, out) && !c.get(30, out));
 }
 
+TEST(mt_key_set_eviction, "UNIT-MT-090", "The stored-node set forgets the oldest and the removed; a full key file keeps nodes online and drops only the first others") {
+    mt::NodeSet<2> s;
+    CHECK(!s.has(0) && !s.has(7));
+    s.add(7); s.add(8); s.add(7);                                   // already held: 7 is not added twice
+    CHECK(s.has(7) && s.has(8));
+    s.add(9);                                                       // full: 7, added longest ago, goes
+    CHECK(!s.has(7) && s.has(8) && s.has(9));
+    s.remove(8);
+    CHECK(!s.has(8) && s.has(9));
+    s.clear();
+    CHECK(!s.has(9));
+    auto online = [](uint32_t n, void*) { return n % 2 == 0; };     // even nodes are online
+    mt::KeyEviction e(online, nullptr, 2);
+    std::vector<uint32_t> kept;
+    for (uint32_t n = 1; n <= 7; n++) if (mt::KeyEviction::keep(n, &e)) kept.push_back(n);
+    CHECK(kept == std::vector<uint32_t>({2, 4, 5, 6, 7}));          // 1 and 3, the first offline, go
+    mt::KeyEviction none(online, nullptr, 0);
+    CHECK(mt::KeyEviction::keep(1, &none));
+}
+
 TEST(mt_direct_max_text, "UNIT-MT-074", "A direct text of the app's maximum length is built and arrives whole past MeshCore's payload size, and a text too long for the frame is refused") {
     PkiPair t;
     uint8_t frame[kMaxFrame], relay[kMaxFrame];

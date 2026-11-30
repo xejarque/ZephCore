@@ -349,8 +349,6 @@ private:
 	uint8_t _mt_key_next = 0;
 	/* Seeds the contact keys of Meshtastic nodes; derived from our private key (mtDeriveNodeSecret). */
 	uint8_t _mt_node_secret[32] = {};
-	uint32_t _mt_key_stored[MT_KEY_CACHE] = {};  /* nodes whose key is in the file: no scan for their NodeInfo */
-	uint8_t _mt_key_stored_next = 0;
 	bool _mt_ready = false;
 	/* Text sent on a Meshtastic channel ("#mt-<name>"), kept so that hearing a node repeat the frame
 	 * can be shown to the app as a MeshCore repeat of the same message. */

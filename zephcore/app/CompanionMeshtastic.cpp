@@ -964,19 +964,7 @@ void CompanionMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
 	}
 	auto in_use = [](uint32_t n, void *self) { return static_cast<CompanionMesh *>(self)->mtKeyInUse(n); };
 
-	for (uint32_t n : _mt_key_stored) {
-		if (n == node) {
-			return;
-		}
-	}
-	const MtKeyResult r =
-		_store->putMtKey(node, key, MAX_CONTACTS, in_use, this, mtKeyUsers());
-
-	if (r == MTKEY_STORED || r == MTKEY_SAME) {
-		_mt_key_stored[_mt_key_stored_next] = node;
-		_mt_key_stored_next = (uint8_t)((_mt_key_stored_next + 1) % MT_KEY_CACHE);
-	}
-	switch (r) {
+	switch (_store->putMtKey(node, key, MAX_CONTACTS, in_use, this, mtKeyUsers())) {
 	case MTKEY_STORED:
 		LOG_INF("mt: key of %08x stored", (unsigned)node);
 		break;
@@ -1034,11 +1022,6 @@ void CompanionMesh::mtForgetContact(const ContactInfo &contact)
 
 	if (_store && mtNodeOf(contact, node)) {
 		_store->removeMtKey(node);
-		for (uint32_t &n : _mt_key_stored) {
-			if (n == node) {
-				n = 0;
-			}
-		}
 	}
 }
 
