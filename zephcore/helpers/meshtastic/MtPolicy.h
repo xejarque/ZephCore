@@ -55,6 +55,24 @@ private:
 	bool _on = false;
 };
 
+/* Least time between two answers to a position request (PositionModule::allocReply): a
+ * request within it gets nothing. now_ms may wrap. */
+class PositionReplyGate {
+public:
+	static constexpr uint32_t kGapMs = 3u * 60u * 1000u;
+
+	bool clear(uint32_t now_ms) const { return !_sent || now_ms - _sent_ms >= kGapMs; }
+	void sent(uint32_t now_ms)
+	{
+		_sent_ms = now_ms;
+		_sent = true;
+	}
+
+private:
+	uint32_t _sent_ms = 0;
+	bool _sent = false;
+};
+
 /* Which relay modes repeat a frame: Essential in essential and all, Other in all only. */
 enum class RelayClass : uint8_t { Essential, Other };
 

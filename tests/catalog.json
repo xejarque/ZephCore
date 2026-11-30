@@ -1803,6 +1803,16 @@
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
+      "id": "UNIT-MT-091",
+      "name": "A position to us or to everyone asking for ours is reported with its channel, and answered to its sender with its id",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-092",
+      "name": "A position request is answered at most once every 3 minutes, wrap-safe",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
       "id": "UNIT-CLIPARSE-001",
       "name": "A plain decimal timestamp is accepted",
       "source": "tests/unit/cli_parse_tests.cpp"

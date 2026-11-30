@@ -337,6 +337,13 @@ private:
 		void onNodeInfoRequest(const mt::NodeInfoAsk &ask) override;
 		void onNakDue(const mt::Nak &nak) override;
 		void onTraceRequest(const mt::TraceAsk &ask) override;
+		void onPositionRequest(const mt::PositionAsk &ask) override;
+	};
+	/* The position MeshCore adverts carry. */
+	struct MtSource : MtRelayPort::Source {
+		CompanionMesh &m;
+		explicit MtSource(CompanionMesh &mesh) : m(mesh) {}
+		bool position(mt::Position &pos) override;
 	};
 	struct MtKey {
 		uint32_t node;
@@ -346,6 +353,7 @@ private:
 	mt::Bridge _mt{MtRelayPort::aesBlock};
 	MtRelayPort _mtport{*this, _mt};
 	MtSink _mt_sink{*this};
+	MtSource _mt_source{*this};
 	MtKey _mt_keys[MT_KEY_CACHE] = {};
 	uint8_t _mt_key_next = 0;
 	/* Seeds the contact keys of Meshtastic nodes; derived from our private key (mtDeriveNodeSecret). */

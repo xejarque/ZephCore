@@ -9,6 +9,7 @@
 #pragma once
 
 #include <helpers/NeighbourList.h>
+#include <helpers/NodePrefs.h>
 #include <helpers/meshtastic/MtBridge.h>
 #include <helpers/meshtastic/MtConfig.h>
 #include <helpers/meshtastic/MtNodeInfo.h>
@@ -35,6 +36,9 @@ public:
 		virtual bool metrics(mt::DeviceMetrics &) { return false; }
 	};
 
+	/* Unix time of 2023-11-14: an earlier clock was never set. */
+	static constexpr uint32_t kClockSetAfter = 1700000000u;
+
 	MtRelayPort(mesh::Mesh &mesh, mt::Bridge &bridge) : _mesh(mesh), _bridge(bridge) {}
 
 	/* The bridge's AES-128 block function. */
@@ -55,6 +59,9 @@ public:
 	static void renameSelf(mt::Bridge &bridge, const char *name);
 
 	static Policy policyFor(const mt::RepeaterPrefs &p);
+	/* The position MeshCore adverts carry, false when they carry none; time 0 while the clock
+	 * is unset. */
+	static bool advertPosition(const NodePrefs &p, uint32_t now_s, mt::Position &pos);
 
 	/* Puts the settings into the bridge. Channels and keys are the role's. */
 	void apply(const mt::RepeaterPrefs &p);
@@ -77,6 +84,9 @@ public:
 		     uint8_t hop_limit);
 	/* Our answer to a traceroute, as TraceRouteModule's. */
 	void answerTrace(const mt::TraceAsk &ask);
+	/* Our position to a node that asks, as PositionModule's: nothing within 3 minutes of the
+	 * last answer, a NO_RESPONSE NAK when src has no position. */
+	void answerPosition(const mt::PositionAsk &ask, uint32_t now_ms, Source &src);
 	/* The NAK the bridge asks for, on channel. */
 	void sendNak(const mt::Nak &nak, uint8_t channel);
 	/* Heard in the last two hours (NodeDB's nodes online). */
@@ -120,6 +130,7 @@ private:
 	mt::ChannelUtil _util;
 	mt::OnlineNodes _online;
 	mt::NodeInfoGate _nodeinfo_gate;
+	mt::PositionReplyGate _position_gate;
 
 	uint32_t slotMs() const;
 	uint32_t drawDelay(mt::TxWindow window, int8_t snr_x4) const;

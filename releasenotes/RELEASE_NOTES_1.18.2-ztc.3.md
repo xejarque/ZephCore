@@ -20,3 +20,6 @@ Based on ZephCore `1.18.2-zephcore`.
   message opens; "no channel" otherwise. The companion no longer asks such a node for its NodeInfo once an hour.
 - A Meshtastic app's traceroute to a companion or repeater is answered; it used to time out. A traceroute that a
   repeater passes on now names it, with the SNR it heard it at, instead of an unknown hop.
+- A Meshtastic app's "request position" to a companion or repeater is answered with the position its MeshCore adverts
+  share, at most once every 3 minutes; a node that shares none says so at once. A companion that shares its location
+  in adverts now also sends it on Meshtastic after each NodeInfo.

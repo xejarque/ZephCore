@@ -160,6 +160,8 @@ struct Capture : Sink {
     void onNakDue(const Nak& nak) override { naks.push_back(nak); }
     std::vector<TraceAsk> traces;
     void onTraceRequest(const TraceAsk& ask) override { traces.push_back(ask); }
+    std::vector<PositionAsk> position_asks;
+    void onPositionRequest(const PositionAsk& ask) override { position_asks.push_back(ask); }
     bool peerKey(uint32_t node, uint8_t key[32]) override {
         for (auto& k : keys) if (k.first == node) { std::memcpy(key, k.second.data(), 32); return true; }
         return false;
@@ -1061,6 +1063,80 @@ TEST(mt_traceroute, "UNIT-MT-089", "A traceroute's repeat carries our hop, one t
     CHECK(c.handleFrame(frame, n, 4, quiet, relay, &relay_len) == RX_HANDLED && quiet.traces.size() == 1 &&
           quiet.traces[0].route.route_count == 1 && quiet.traces[0].route.route[0] == 0xC3C3C3C3u &&
           quiet.traces[0].reply_hops == 0);
+}
+
+namespace {
+size_t positionFrame(uint32_t to, uint32_t from, uint32_t id, uint8_t flags, const Position& p, bool want_response,
+                     uint8_t* frame) {
+    uint8_t pos[64], pb[255];
+    Data d = {};
+    d.portnum = PORT_POSITION;
+    d.payload = pos;
+    d.payload_len = encodePosition(p, pos, sizeof(pos));
+    d.want_response = want_response;
+    d.has_bitfield = true;
+    size_t n = encodeData(d, pb, sizeof(pb));
+    Header h = {to, from, id, flags, 0x08, 0, 0};
+    writeHeader(h, frame);
+    std::memcpy(frame + kHeaderLen, pb, n);
+    ctrCrypt(refAes, kDefaultKey, from, id, frame + kHeaderLen, n);
+    return kHeaderLen + n;
+}
+}  // namespace
+
+TEST(mt_position_request, "UNIT-MT-091", "A position to us or to everyone asking for ours is reported with its channel, and answered to its sender with its id") {
+    Bridge c = makeNode(0xC3C3C3C3u, "gamma", 3);
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame];
+    size_t relay_len;
+    Position theirs = {};
+    theirs.has_lat = theirs.has_lon = true;
+    theirs.lat_i = 413870000;
+    theirs.lon_i = 21700000;
+    // To us, with their position and an ACK asked: both reported.
+    Capture cc;
+    size_t n = positionFrame(0xC3C3C3C3u, 0xA1A1A1A1u, 0x601u, 0x6B, theirs, true, frame);
+    CHECK(c.handleFrame(frame, n, -8, cc, relay, &relay_len) == RX_HANDLED);
+    CHECK(cc.positions.size() == 1 && cc.positions[0].first == 0xA1A1A1A1u && cc.position_asks.size() == 1);
+    const PositionAsk ask = cc.position_asks[0];
+    CHECK(ask.from == 0xA1A1A1A1u && ask.id == 0x601u && ask.channel_id == 3 && ask.snr_x4 == -8 &&
+          ask.reply_hops == 2 && ask.want_ack);
+    // The answer: our position to the asker, on its channel, with its id.
+    Position ours = {};
+    ours.has_lat = ours.has_lon = true;
+    ours.lat_i = 415000000;
+    ours.lon_i = 20000000;
+    ours.time = 1800000000u;
+    size_t k = c.buildPositionReply(ask, ours, frame, sizeof(frame));
+    Header h;
+    Data d;
+    Position got;
+    CHECK(k > 0 && parseHeader(frame, k, h) && h.to == 0xA1A1A1A1u && h.from == 0xC3C3C3C3u && h.hopLimit() == 2 &&
+          h.wantAck());
+    std::memcpy(plain, frame + kHeaderLen, k - kHeaderLen);
+    CHECK(ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, k - kHeaderLen) && decodeData(plain, k - kHeaderLen, d) &&
+          d.portnum == PORT_POSITION && d.request_id == 0x601u && !d.want_response &&
+          decodePosition(d.payload, d.payload_len, got) && got.lat_i == 415000000 && got.lon_i == 20000000 &&
+          got.time == 1800000000u);
+    // An empty request to everyone is asked too; one to another node or without want_response is not.
+    Position none = {};
+    Capture quiet;
+    n = positionFrame(kBroadcast, 0xA1A1A1A1u, 0x602u, 0x63, none, true, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.position_asks.size() == 1 &&
+          quiet.positions.empty() && !quiet.position_asks[0].want_ack);
+    n = positionFrame(0xD4D4D4D4u, 0xA1A1A1A1u, 0x603u, 0x63, theirs, true, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.position_asks.size() == 1);
+    n = positionFrame(0xC3C3C3C3u, 0xA1A1A1A1u, 0x604u, 0x63, theirs, false, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.position_asks.size() == 1);
+}
+
+TEST(mt_position_reply_gate, "UNIT-MT-092", "A position request is answered at most once every 3 minutes, wrap-safe") {
+    PositionReplyGate g;
+    CHECK(g.clear(0) && g.clear(0xFFFFFFFFu));
+    g.sent(1000);
+    CHECK(!g.clear(1000) && !g.clear(1000 + PositionReplyGate::kGapMs - 1) && g.clear(1000 + PositionReplyGate::kGapMs));
+    PositionReplyGate w;
+    w.sent(0xFFFFF000u);
+    CHECK(!w.clear(0x00001000u) && w.clear(0xFFFFF000u + PositionReplyGate::kGapMs));
 }
 
 TEST(mt_channel_util, "UNIT-MT-080", "Channel utilisation is the busy time of the last minute, in ten-second buckets, wrap-safe") {

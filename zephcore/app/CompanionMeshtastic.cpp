@@ -659,6 +659,16 @@ void CompanionMesh::MtSink::onTraceRequest(const mt::TraceAsk &ask)
 	m._mtport.answerTrace(ask);
 }
 
+void CompanionMesh::MtSink::onPositionRequest(const mt::PositionAsk &ask)
+{
+	m._mtport.answerPosition(ask, (uint32_t)m._ms->getMillis(), m._mt_source);
+}
+
+bool CompanionMesh::MtSource::position(mt::Position &pos)
+{
+	return MtRelayPort::advertPosition(m.prefs, m.getRTCClock()->getCurrentTime(), pos);
+}
+
 bool CompanionMesh::MtSink::peerKey(uint32_t node, uint8_t key[32])
 {
 	return m._store && m._store->getMtKey(node, key);
@@ -1045,9 +1055,7 @@ void CompanionMesh::mtNodeInfoTick()
 	if (ch < 0) {
 		return;
 	}
-	MtRelayPort::Source none;
-
-	_mtport.tick((uint32_t)_ms->getMillis(), prefs.mt, (uint8_t)ch, none);
+	_mtport.tick((uint32_t)_ms->getMillis(), prefs.mt, (uint8_t)ch, _mt_source);
 }
 
 #endif /* CONFIG_ZEPHTACORE_MESHTASTIC */

@@ -20,24 +20,11 @@ LOG_MODULE_DECLARE(zephcore_repeater, CONFIG_ZEPHCORE_MAIN_LOG_LEVEL);
 
 static constexpr uint8_t kPrimaryChannel = 0;
 static constexpr uint8_t kBotChannel = 1;
-/* Unix time of 2023-11-14: an earlier clock was never set. */
-static constexpr uint32_t kClockSetAfter = 1700000000u;
 
 /* The position MeshCore adverts carry, the battery and the radio's utilisation. */
 bool RepeaterMesh::MtSource::position(mt::Position &pos)
 {
-	const NodePrefs &p = m._prefs;
-
-	if (p.advert_loc_policy == ADVERT_LOC_NONE || (p.node_lat == 0 && p.node_lon == 0)) {
-		return false;
-	}
-	const uint32_t now_s = m.getRTCClock()->getCurrentTime();
-
-	pos.has_lat = pos.has_lon = true;
-	pos.lat_i = (int32_t)(p.node_lat * 1e7);
-	pos.lon_i = (int32_t)(p.node_lon * 1e7);
-	pos.time = now_s > kClockSetAfter ? now_s : 0;
-	return true;
+	return MtRelayPort::advertPosition(m._prefs, m.getRTCClock()->getCurrentTime(), pos);
 }
 
 /* Channel utilisation is the share of the time since the last report that the
@@ -67,7 +54,7 @@ bool RepeaterMesh::MtSource::metrics(mt::DeviceMetrics &d)
 	d.uptime_s = (uint32_t)(k_uptime_get() / 1000);
 	const uint32_t now_s = m.getRTCClock()->getCurrentTime();
 
-	d.time = now_s > kClockSetAfter ? now_s : 0;
+	d.time = now_s > MtRelayPort::kClockSetAfter ? now_s : 0;
 	return true;
 }
 
@@ -152,6 +139,11 @@ void RepeaterMesh::MtSink::onNodeInfo(uint32_t from, const mt::User &user)
 void RepeaterMesh::MtSink::onNodeInfoRequest(const mt::NodeInfoAsk &ask)
 {
 	m._mtport.answerNodeInfo(ask, (uint32_t)m._ms->getMillis(), m._prefs.mt, kPrimaryChannel);
+}
+
+void RepeaterMesh::MtSink::onPositionRequest(const mt::PositionAsk &ask)
+{
+	m._mtport.answerPosition(ask, (uint32_t)m._ms->getMillis(), m._mt_source);
 }
 
 bool RepeaterMesh::MtSink::peerKey(uint32_t node, uint8_t key[32])

@@ -28,3 +28,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0022](0022-meshtastic-nodeinfo-as-the-official-firmware.md) | Zephtacore: companion and repeater answer a Meshtastic NodeInfo request, and send their own, with the timeouts of Meshtastic's NodeInfoModule |
 | [0023](0023-meshtastic-keys-acks-and-naks-as-the-official-firmware.md) | Zephtacore: the repeater has a Meshtastic key and keeps those of other nodes; both roles NAK a frame for them that does not open, as Meshtastic's ReliableRouter |
 | [0024](0024-meshtastic-traceroute-as-the-official-firmware.md) | Zephtacore: both roles answer a Meshtastic traceroute and add their hop to one they repeat, as Meshtastic's TraceRouteModule |
+| [0025](0025-meshtastic-position-requests-as-the-official-firmware.md) | Zephtacore: both roles answer a Meshtastic position request with the MeshCore advert position, as Meshtastic's PositionModule |

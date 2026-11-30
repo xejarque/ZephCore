@@ -19,6 +19,7 @@ is the client. The project is preparing a **public beta**. See [Verification](#v
 | Nodes on the map | Position packets set the coordinates of a node that is already a contact. |
 | Our name on Meshtastic | A NodeInfo is broadcast 30 s after boot, then every `z.mt.nodeinfo` seconds (12 h), on the first Meshtastic channel, unless one of ours went out in the last 30 minutes or the channel is busy (ADR 0022). |
 | Traceroute | A Meshtastic traceroute to the node is answered, and one it repeats carries the node and the SNR it heard it at, as on an official node (ADR 0024). |
+| Our position on Meshtastic | While the app shares the location in adverts, that position goes out after each NodeInfo, and an app's "request position" is answered with it, at most once every 3 minutes; without it the request gets a `NO_RESPONSE` NAK at once, as on an official node (ADR 0025). |
 | Repeat Meshtastic floods | `z.mt.relay off\|essential\|all` (default `off` on the companion): repeats frames with `hop_limit` lowered, with the role's timing; same settings and code as the repeater. `essential` (default on the repeater): text, direct messages, ACKs, NodeInfo, traceroute and position, on every channel including those without a key. `all` adds telemetry and the other ports. |
 
 MeshCore behaves as before. A frame that does not decrypt on one of our Meshtastic channels is handled as MeshCore.
@@ -92,7 +93,7 @@ repeat can be up to 255: the bytes past the 184th wait in one of `CONFIG_ZEPHTAC
 bytes (4 by default).
 - A text encrypted with a channel key but addressed to one node is not a channel message: it is dropped, in the
 companion and in the repeater, instead of being shown or answered in public.
-- Our position is not broadcast.
+- Our position goes out at full precision, as MeshCore adverts carry it: no per-channel precision.
 - Text sent from the device UI (joystick) still goes out as MeshCore; only app messages are bridged.
 - A repeated frame waits as a Meshtastic client does: 16 slots left to routers, then a random slot in a window of
   2^3 to 2^8 slots chosen by the SNR it was heard at (fainter: smaller window). After every frame heard or sent it draws

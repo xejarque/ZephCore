@@ -520,6 +520,12 @@ void Bridge::deliverData(const Header &h, const Data &d, uint8_t channel_id, int
 		    p.lon_i >= -1800000000 && p.lon_i <= 1800000000) {
 			sink.onPosition(h.from, p);
 		}
+		if (d.want_response && channel_id != kNoChannel && (h.to == _self || h.to == kBroadcast)) {
+			const PositionAsk ask = {h.from, h.id, channel_id, snr_x4,
+						 responseHopLimitFor(h, d.has_bitfield, _hops), h.wantAck()};
+
+			sink.onPositionRequest(ask);
+		}
 	} else if (d.portnum == PORT_TRACEROUTE && channel_id != kNoChannel) {
 		traceRequest(h, d, channel_id, snr_x4, sink);
 	} else if (d.portnum == PORT_ROUTING && h.to == _self && d.request_id != 0) {
@@ -801,6 +807,22 @@ size_t Bridge::buildPosition(uint8_t channel_id, const Position &pos, uint8_t *o
 	t.payload = pb;
 	t.payload_len = n;
 	return n ? buildFrame(t, out, cap) : 0;
+}
+
+size_t Bridge::buildPositionReply(const PositionAsk &ask, const Position &pos, uint8_t *out, size_t cap)
+{
+	uint8_t pb[32];
+	TxSpec t;
+
+	t.ch = find(ask.channel_id);
+	t.to = ask.from;
+	t.port = PORT_POSITION;
+	t.payload = pb;
+	t.payload_len = encodePosition(pos, pb, sizeof(pb));
+	t.request_id = ask.id;
+	t.want_ack = ask.want_ack;
+	t.hops = ask.reply_hops;
+	return t.ch && t.payload_len ? buildFrame(t, out, cap) : 0;
 }
 
 size_t Bridge::buildTelemetry(uint8_t channel_id, const DeviceMetrics &m, uint8_t *out, size_t cap)

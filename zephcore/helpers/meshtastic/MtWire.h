@@ -118,6 +118,7 @@ size_t encodeRouteDiscovery(const RouteDiscovery &r, uint8_t *out, size_t cap);
 /* Routing.error_reason of a routing payload: 0 is an ACK, anything else a NAK
  * (PKI_UNKNOWN_PUBKEY is 35). False when the payload carries none. */
 static constexpr uint32_t ROUTING_NO_CHANNEL = 6;
+static constexpr uint32_t ROUTING_NO_RESPONSE = 8;
 static constexpr uint32_t ROUTING_PKI_UNKNOWN_PUBKEY = 35;
 bool decodeRouting(const uint8_t *buf, size_t len, uint32_t &error_reason);
 

@@ -91,6 +91,16 @@ struct TraceAsk {
 	RouteDiscovery route; /* with our part added */
 };
 
+/* A Position to us or to everyone asking for ours (want_response), on a channel. */
+struct PositionAsk {
+	uint32_t from;
+	uint32_t id;          /* the answer's request_id */
+	uint8_t channel_id;   /* the answer goes on the channel it came on */
+	int8_t snr_x4;
+	uint8_t reply_hops;
+	bool want_ack;
+};
+
 /* The NAK a frame for us gets when it asks for an ACK and does not open (ReliableRouter). */
 struct Nak {
 	uint32_t to;
@@ -148,6 +158,8 @@ public:
 	virtual void onNodeInfoRequest(const NodeInfoAsk &ask) { (void)ask; }
 	/* A traceroute asks for our answer. */
 	virtual void onTraceRequest(const TraceAsk &ask) { (void)ask; }
+	/* A node asks for our position. */
+	virtual void onPositionRequest(const PositionAsk &ask) { (void)ask; }
 	/* A frame for us asking for an ACK did not open: send nak. */
 	virtual void onNakDue(const Nak &nak) { (void)nak; }
 	/* X25519 public key of a node, false when unknown. */
@@ -239,6 +251,8 @@ public:
 			size_t cap, uint8_t hop_limit = kOwnHopLimit);
 	/* The traceroute answering ask (TraceRouteModule::allocReply, setReplyTo). */
 	size_t buildTraceReply(const TraceAsk &ask, uint8_t *out, size_t cap);
+	/* Our position answering ask (PositionModule::allocReply, setReplyTo). */
+	size_t buildPositionReply(const PositionAsk &ask, const Position &pos, uint8_t *out, size_t cap);
 	/* nak on a channel: the node may not hold our key, and no Routing goes as PKI. */
 	size_t buildNak(uint8_t channel_id, const Nak &nak, uint8_t *out, size_t cap);
 

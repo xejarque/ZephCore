@@ -111,6 +111,18 @@ MtRelayPort::Policy MtRelayPort::policyFor(const mt::RepeaterPrefs &p)
 		p.zerohop == mt::ZEROHOP_AUTO, p.zerohop_nodes};
 }
 
+bool MtRelayPort::advertPosition(const NodePrefs &p, uint32_t now_s, mt::Position &pos)
+{
+	if (p.advert_loc_policy == ADVERT_LOC_NONE || (p.node_lat == 0 && p.node_lon == 0)) {
+		return false;
+	}
+	pos.has_lat = pos.has_lon = true;
+	pos.lat_i = (int32_t)(p.node_lat * 1e7);
+	pos.lon_i = (int32_t)(p.node_lon * 1e7);
+	pos.time = now_s > kClockSetAfter ? now_s : 0;
+	return true;
+}
+
 void MtRelayPort::apply(const mt::RepeaterPrefs &p)
 {
 	_bridge.setRole(p.role);
@@ -240,6 +252,28 @@ void MtRelayPort::answerTrace(const mt::TraceAsk &ask)
 	const size_t n = _bridge.buildTraceReply(ask, frame, sizeof(frame));
 
 	if (n > 0) {
+		sendReply(frame, n, ask.snr_x4);
+	}
+}
+
+void MtRelayPort::answerPosition(const mt::PositionAsk &ask, uint32_t now_ms, Source &src)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	mt::Position pos = {};
+
+	if (!_position_gate.clear(now_ms)) {
+		return;
+	}
+	if (!src.position(pos)) {
+		const mt::Nak nak = {ask.from, ask.id, mt::ROUTING_NO_RESPONSE, ask.snr_x4, ask.reply_hops};
+
+		sendNak(nak, ask.channel_id);
+		return;
+	}
+	const size_t n = _bridge.buildPositionReply(ask, pos, frame, sizeof(frame));
+
+	if (n > 0) {
+		_position_gate.sent(now_ms);
 		sendReply(frame, n, ask.snr_x4);
 	}
 }
