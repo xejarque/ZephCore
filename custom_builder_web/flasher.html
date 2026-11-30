@@ -25,7 +25,7 @@
   <body>
     <header class="site-nav" data-site-header></header>
 
-    <main id="main" class="container flasher-container" style="margin-top: 2.5rem; margin-bottom: 4rem;">
+    <main id="main" class="container page-content flasher-container">
       <div class="section-header text-left">
         <h1 class="section-title"><span data-en="Install ZephtaCore">Instalar ZephtaCore</span></h1>
         <p class="section-desc">
@@ -33,7 +33,7 @@
         </p>
       </div>
 
-      <div class="card" style="margin-bottom: 1.5rem;">
+      <div class="card install-card">
         <div class="card-header">
           <h2 class="card-title"><span data-en="Board and role">Placa y rol</span></h2>
           <p class="card-subtitle"><span data-en="Choose the exact board model and the node&#x27;s role.">Elige el modelo exacto y el rol del nodo.</span></p>
@@ -59,10 +59,10 @@
             <span id="previewBoardDesc" class="board-preview-desc"></span>
           </div>
           <div class="board-preview-tags">
-            <span id="previewMcuTag" class="tag-badge tag-cyan"></span>
-            <span id="previewRadioTag" class="tag-badge tag-emerald"></span>
-            <span id="previewFlashTag" class="tag-badge" style="background: rgba(139, 92, 246, 0.1); color: var(--text-violet); border: 1px solid rgba(139, 92, 246, 0.3);"></span>
-            <span id="previewBuildTag" class="tag-badge" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-card);"></span>
+            <span id="previewMcuTag" class="tag-badge"></span>
+            <span id="previewRadioTag" class="tag-badge"></span>
+            <span id="previewFlashTag" class="tag-badge"></span>
+            <span id="previewBuildTag" class="tag-badge"></span>
           </div>
         </div>
 
@@ -78,9 +78,9 @@
           </label>
         </div>
 
-        <div class="install-step">
-          <button id="btnUnifiedFlash" class="btn btn-primary" type="button" style="padding: 0.85rem 1.6rem; font-size: 1rem; font-weight: 700;">
-            <span data-en="Install over USB">⚡ Grabar firmware por USB</span>
+        <div class="install-step install-action">
+          <button id="btnUnifiedFlash" class="btn btn-primary" type="button">
+            <span data-en="Install over USB">Grabar firmware por USB</span>
           </button>
           <span class="install-hint"><span data-en="Requires Web Serial (Chrome or Edge on a desktop).">Requiere Web Serial (Chrome o Edge en PC o Mac).</span></span>
 
@@ -101,8 +101,8 @@
           <h2 class="card-title"><span data-en="Settings ready to send">Ajustes por enviar</span></h2>
           <p class="card-subtitle"><span data-en="After installation, settings are sent automatically if the browser already has access to the board&#x27;s serial port. Otherwise, use the button after the node boots.">Al terminar de grabar se envían solos si el navegador ya tiene permiso sobre el puerto de la placa. Si no, pulsa el botón cuando arranque.</span></p>
           <div class="config-pills-row">
-            <span class="tag-badge tag-cyan" id="cfgBadgeName"></span>
-            <span class="tag-badge tag-emerald" id="cfgBadgeFreq"></span>
+            <span class="tag-badge" id="cfgBadgeName"></span>
+            <span class="tag-badge" id="cfgBadgeFreq"></span>
             <span class="tag-badge" id="cfgBadgeRole"></span>
             <span class="tag-badge" id="cfgBadgeHops"></span>
             <span class="tag-badge" id="cfgBadgeBoard"></span>

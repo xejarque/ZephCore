@@ -16,6 +16,8 @@ First public beta. Based on ZephCore `1.18.2-zephcore`.
 
 - The bilingual ZephtaCore website opens with the installer and includes quick-start, repeater, compatibility
   and troubleshooting guides.
+- The homepage, installer, configurator and guides share the same light and dark themes, with consistent
+  controls and more distinct installer sections.
 - Selecting the T1000-E displays the known Meshtastic receive limitation at very strong signal levels.
 
 ## Web builder and flasher

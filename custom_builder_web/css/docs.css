@@ -187,7 +187,7 @@
 .cb-info-box {
   background: rgba(0, 242, 254, 0.04);
   border: 1px solid rgba(0, 242, 254, 0.2);
-  border-left: 3px solid var(--brand-cyan);
+  border-left: 3px solid var(--text-accent);
   border-radius: var(--radius-md);
   padding: 0.95rem 1.15rem;
   margin-bottom: 1.25rem;
