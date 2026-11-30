@@ -7,6 +7,15 @@
   margin: 0 auto;
 }
 
+.install-card {
+  margin-bottom: 1.25rem;
+}
+
+.install-card .form-group {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
 /* Steps of the install card */
 .install-step {
   margin-top: 1.5rem;
@@ -16,20 +25,43 @@
 
 .install-choice {
   display: flex;
-  gap: 0.75rem;
+  gap: .65rem;
   align-items: flex-start;
-  margin-top: 0.75rem;
-  font-size: 0.9rem;
+  margin-top: .6rem;
+  padding: .75rem .85rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: .9rem;
   color: var(--text-secondary);
   cursor: pointer;
+}
+
+.install-choice:has(input:checked) {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-strong);
+}
+
+.install-choice input {
+  flex: 0 0 auto;
+  margin-top: .3rem;
 }
 
 .install-choice strong {
   color: var(--text-primary);
 }
 
+.install-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem 1rem;
+}
+
+.install-action .btn {
+  white-space: normal;
+}
+
 .install-hint {
-  margin-left: 1rem;
   font-size: 0.85rem;
   color: var(--text-muted);
 }
@@ -43,8 +75,8 @@
 
 /* Collapsed sections under the install card */
 .fold {
-  margin-bottom: 1.5rem;
-  background: var(--bg-surface-elevated);
+  margin-bottom: 1.25rem;
+  background: var(--bg-surface);
   border: 1px solid var(--border-card);
   border-radius: var(--radius-md);
   padding: 0.85rem 1.25rem;
@@ -62,7 +94,7 @@
 
 /* Hardware Dynamic Preview Box */
 .board-preview-box {
-  background: var(--bg-input);
+  background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 1.15rem;
@@ -97,14 +129,23 @@
   flex-wrap: wrap;
 }
 
+.board-preview-tags .tag-badge,
+.config-pills-row .tag-badge {
+  background: var(--badge-bg);
+  border: 1px solid var(--badge-border);
+  color: var(--badge-text);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 /* Progress Bar */
 .flashing-progress-card {
+  flex: 1 0 100%;
   background: var(--bg-surface);
   border: 1px solid var(--border-card);
   border-radius: var(--radius-md);
   padding: 1.4rem;
   margin-top: 1.25rem;
-  box-shadow: var(--shadow-cyan-glow);
 }
 
 .progress-header {
@@ -128,10 +169,9 @@
 .progress-bar-fill {
   width: 0%;
   height: 100%;
-  background: var(--gradient-primary);
+  background: var(--action-bg);
   border-radius: var(--radius-full);
   transition: width 0.25s ease;
-  box-shadow: 0 0 12px var(--brand-cyan);
 }
 
 /* Web Serial Terminal Console */

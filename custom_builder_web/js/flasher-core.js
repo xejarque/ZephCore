@@ -115,20 +115,13 @@ function initFlasherCore() {
     if (previewRadioTag) previewRadioTag.textContent = board.radio;
     if (previewFlashTag) {
       if (board.flashType === "uf2") {
-        previewFlashTag.textContent = "serial" in navigator ? "DFU por USB (Adafruit bootloader)" : "Modo UF2 (Arrastrar a Disco)";
-        previewFlashTag.style.background = "rgba(139, 92, 246, 0.1)";
-        previewFlashTag.style.color = "var(--text-violet)";
-        previewFlashTag.style.borderColor = "rgba(139, 92, 246, 0.3)";
+        previewFlashTag.textContent = "serial" in navigator
+          ? t("DFU por USB (Adafruit)", "USB DFU (Adafruit)")
+          : t("UF2 (arrastrar al disco)", "UF2 (drag to drive)");
       } else if (board.flashType === "hex") {
-        previewFlashTag.textContent = "Modo SWD / JTAG (zephyr.hex)";
-        previewFlashTag.style.background = "rgba(245, 158, 11, 0.1)";
-        previewFlashTag.style.color = "var(--text-warning)";
-        previewFlashTag.style.borderColor = "rgba(245, 158, 11, 0.3)";
+        previewFlashTag.textContent = "SWD / JTAG (zephyr.hex)";
       } else {
-        previewFlashTag.textContent = "Grabado por USB (esptool-js, 0x0)";
-        previewFlashTag.style.background = "rgba(0, 242, 254, 0.1)";
-        previewFlashTag.style.color = "var(--text-accent)";
-        previewFlashTag.style.borderColor = "rgba(0, 242, 254, 0.3)";
+        previewFlashTag.textContent = "USB (esptool-js, 0x0)";
       }
     }
   }
@@ -380,7 +373,7 @@ function initFlasherCore() {
     previewBuildTag.style.color = available ? "var(--text-positive)" : "var(--text-muted)";
     if (btnUnifiedFlash) {
       btnUnifiedFlash.disabled = !available;
-      btnUnifiedFlash.textContent = usesWebSerialFlash(board) ? t("⚡ Grabar firmware por USB", "Install over USB") : t("⬇️ Descargar firmware", "Download firmware");
+      btnUnifiedFlash.textContent = usesWebSerialFlash(board) ? t("Grabar firmware por USB", "Install over USB") : t("Descargar firmware", "Download firmware");
     }
     if (available) prefetchDfu(board, role);
     await refreshInstallChoice();
