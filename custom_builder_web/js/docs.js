@@ -2,6 +2,13 @@
  * Zephtacore Interactive Docs Hub & Command Generator
  */
 document.addEventListener("DOMContentLoaded", () => {
+  const { t } = window.ZephtaSite;
+  const description = (cmd) => t(cmd.desc, cmd.descEn);
+  const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  const parameters = (cmd) => t(cmd.params, cmd.params.replace(/nombre|clave_base64|nodo|segundos|comando|página|regla|clave|texto/g, (word) => ({
+    nombre: "name", clave_base64: "base64_key", nodo: "node", segundos: "seconds",
+    comando: "command", página: "page", regla: "rule", clave: "password", texto: "text"
+  })[word]));
   const searchInput = document.getElementById("docsSearchInput");
   const filterPills = document.querySelectorAll(".filter-pill");
   const commandsList = document.getElementById("commandsList");
@@ -24,18 +31,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const cbInfoParams = document.getElementById("cbInfoParams");
   const cbInfoTags = document.getElementById("cbInfoTags");
 
-  const categoriesMap = {
-    meshtastic: "📡 Meshtastic Dual-Mesh (z.mt.*)",
-    meshcore: "⚡ MeshCore Nativo (z.mc.*)",
-    diagnostico: "📊 Diagnóstico & Telemetría",
-    sistema: "⚙️ Sistema & Hardware"
-  };
-
-  const catBadgeLabels = {
+  const categories = {
     meshtastic: "Meshtastic (z.mt.*)",
     meshcore: "MeshCore (z.mc.*)",
-    diagnostico: "Diagnóstico & Telemetría",
-    sistema: "Sistema & Hardware"
+    diagnostico: t("Diagnóstico y telemetría", "Diagnostics and telemetry"),
+    sistema: t("Sistema y hardware", "System and hardware")
   };
 
   let currentCategory = "all";
@@ -56,7 +56,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Search term filter
       if (term) {
         const inName = cmd.name.toLowerCase().includes(term);
-        const inDesc = cmd.desc.toLowerCase().includes(term);
+        const inDesc = description(cmd).toLowerCase().includes(term);
         const inTags = cmd.tags.some((t) => t.toLowerCase().includes(term));
         if (!inName && !inDesc && !inTags) return;
       }
@@ -69,20 +69,20 @@ document.addEventListener("DOMContentLoaded", () => {
           <span class="command-title">${cmd.name}</span>
           <div style="display:flex; gap:0.4rem; align-items:center;">
             <span class="command-tag">${cmd.type}</span>
-            <span class="command-tag" style="color:var(--color-primary);">${cmd.category}</span>
+            <span class="command-tag">${categories[cmd.category] || cmd.category}</span>
           </div>
         </div>
-        <div class="command-desc">${cmd.desc}</div>
-        ${cmd.params ? `<div style="font-size:0.8rem; color:var(--text-dim); margin-bottom:0.5rem;"><strong>Parámetros:</strong> <code>${cmd.params}</code> (def: ${cmd.default})</div>` : ""}
+        <div class="command-desc">${escape(description(cmd))}</div>
+        ${cmd.params ? `<div style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:0.5rem;"><strong>${t("Parámetros", "Parameters")}</strong> <code>${escape(parameters(cmd))}</code> (${t("fábrica", "default")}: ${escape(cmd.default)})</div>` : ""}
         <div class="command-example">
-          <code>${cmd.example}</code>
-          <button class="btn-copy-cmd" data-code="${cmd.example}">Copiar</button>
+          <code>${escape(cmd.example)}</code>
+          <button class="btn-copy-cmd" data-code="${escape(cmd.example)}">${t("Copiar", "Copy")}</button>
         </div>
       `;
       commandsList.appendChild(card);
     });
 
-    if (countBadge) countBadge.textContent = `${matches} comandos`;
+    if (countBadge) countBadge.textContent = `${matches} ${t("comandos", "commands")}`;
 
     // Setup Copy Buttons
     document.querySelectorAll(".btn-copy-cmd").forEach((btn) => {
@@ -91,7 +91,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (text) {
           navigator.clipboard.writeText(text);
           const orig = btn.textContent;
-          btn.textContent = "¡Copiado!";
+          btn.textContent = t("¡Copiado!", "Copied");
           setTimeout(() => (btn.textContent = orig), 1500);
         }
       });
@@ -112,11 +112,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let html = "";
     Object.keys(groups).forEach((cat) => {
-      const label = categoriesMap[cat] || cat;
+      const label = categories[cat] || cat;
       html += `<optgroup label="${label}">`;
       groups[cat].forEach((c) => {
-        const brief = c.desc.split(".")[0];
-        html += `<option value="${c.name}">${c.name} — ${brief}</option>`;
+        const brief = description(c).split(".")[0];
+        html += `<option value="${c.name}">${c.name} — ${escape(brief)}</option>`;
       });
       html += `</optgroup>`;
     });
@@ -129,7 +129,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!cmd) return;
 
       const typeStr = cmd.type || "get";
-      const paramsHint = cmd.params || "";
+      const paramsHint = parameters(cmd);
+      const standalone = cmd.example === cmd.name;
 
       // Sync action dropdown
       if (builderAction) {
@@ -144,22 +145,15 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
 
-      // Sync parameter input
       const action = builderAction ? builderAction.value : "get";
       if (builderParams) {
-        if (action === "get") {
-          builderParams.value = "";
-          builderParams.placeholder = "(Sin parámetros para get)";
-          builderParams.disabled = true;
-        } else {
-          builderParams.disabled = false;
-          builderParams.placeholder = paramsHint ? `Ej: ${paramsHint}` : "Valor...";
-        }
+        const canEnterParams = !standalone && !!paramsHint && (action === "set" || typeStr === "get");
+        builderParams.disabled = !canEnterParams;
+        builderParams.placeholder = canEnterParams ? paramsHint : t("Sin parámetros", "No parameters");
       }
 
-      // Generate output line
-      let line = `${action} ${cmd.name}`;
-      if (action === "set" && builderParams && builderParams.value.trim()) {
+      let line = standalone ? cmd.name : `${action} ${cmd.name}`;
+      if (builderParams && !builderParams.disabled && builderParams.value.trim()) {
         line += ` ${builderParams.value.trim()}`;
       }
 
@@ -169,19 +163,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
       // Update Contextual Command Info Box
       if (cbInfoName) cbInfoName.textContent = cmd.name;
-      if (cbInfoDesc) cbInfoDesc.textContent = cmd.desc;
+      if (cbInfoDesc) cbInfoDesc.textContent = description(cmd);
       if (cbInfoCatBadge) {
-        cbInfoCatBadge.textContent = catBadgeLabels[cmd.category] || cmd.category;
+        cbInfoCatBadge.textContent = categories[cmd.category] || cmd.category;
       }
       if (cbInfoTypeBadge) {
         cbInfoTypeBadge.textContent = cmd.type.toUpperCase();
       }
       if (cbInfoDefault) {
-        cbInfoDefault.textContent = cmd.default && cmd.default !== "-" ? `Fábrica: ${cmd.default}` : "";
+        cbInfoDefault.textContent = cmd.default && cmd.default !== "-" ? `${t("Fábrica", "Default")}: ${cmd.default}` : "";
       }
       if (cbInfoParams) {
         if (cmd.params) {
-          cbInfoParams.innerHTML = `<strong>Valores aceptados:</strong> <code>${cmd.params}</code>`;
+          cbInfoParams.innerHTML = `<strong>${t("Valores aceptados", "Accepted values")}</strong> <code>${escape(paramsHint)}</code>`;
           cbInfoParams.style.display = "inline-block";
         } else {
           cbInfoParams.innerHTML = "";
@@ -197,15 +191,19 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    if (builderAction) builderAction.addEventListener("change", updateBuilder);
-    if (builderCommand) builderCommand.addEventListener("change", updateBuilder);
+    const changeCommand = () => {
+      if (builderParams) builderParams.value = "";
+      updateBuilder();
+    };
+    if (builderAction) builderAction.addEventListener("change", changeCommand);
+    if (builderCommand) builderCommand.addEventListener("change", changeCommand);
     if (builderParams) builderParams.addEventListener("input", updateBuilder);
 
     if (btnCopyBuilder && builderOutput) {
       btnCopyBuilder.addEventListener("click", () => {
         navigator.clipboard.writeText(builderOutput.textContent);
         const orig = btnCopyBuilder.textContent;
-        btnCopyBuilder.textContent = "¡Copiado!";
+        btnCopyBuilder.textContent = t("¡Copiado!", "Copied");
         setTimeout(() => (btnCopyBuilder.textContent = orig), 1500);
       });
     }

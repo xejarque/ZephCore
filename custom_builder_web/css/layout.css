@@ -162,8 +162,8 @@
 }
 
 .theme-icon-btn:hover {
-  color: var(--brand-cyan);
-  border-color: var(--brand-cyan);
+  color: var(--text-accent);
+  border-color: var(--text-accent);
   background: var(--bg-input);
   transform: scale(1.05);
 }
@@ -230,13 +230,13 @@
 .tag-cyan {
   background: rgba(0, 242, 254, 0.1);
   border: 1px solid rgba(0, 242, 254, 0.3);
-  color: var(--brand-cyan);
+  color: var(--text-accent);
 }
 
 .tag-emerald {
   background: rgba(16, 185, 129, 0.1);
   border: 1px solid rgba(16, 185, 129, 0.3);
-  color: var(--brand-emerald);
+  color: var(--text-positive);
 }
 
 .tag-version {
@@ -300,14 +300,12 @@
 }
 
 .btn-primary {
-  background: var(--gradient-primary);
-  color: #050811;
-  box-shadow: 0 4px 16px rgba(0, 242, 254, 0.25);
+  background: var(--action-bg);
+  color: var(--action-text);
 }
 
 .btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 242, 254, 0.45);
+  background: var(--action-hover);
 }
 
 .btn-emerald {
@@ -329,7 +327,7 @@
 
 .btn-outline:hover {
   background: var(--bg-surface-elevated);
-  border-color: var(--brand-cyan);
+  border-color: var(--text-accent);
   transform: translateY(-1px);
 }
 
@@ -381,8 +379,8 @@ input[type="password"] {
 input[type="text"]:focus,
 input[type="number"]:focus {
   outline: none;
-  border-color: var(--brand-cyan);
-  box-shadow: 0 0 0 3px rgba(0, 242, 254, 0.15);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px var(--focus-ring);
   background: var(--bg-input-focus);
 }
 
@@ -391,7 +389,7 @@ select.form-control {
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
-  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300f2fe' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
   background-repeat: no-repeat;
   background-position: right 1rem center;
   background-size: 1.15em;
@@ -440,13 +438,13 @@ select.form-control {
 /* Grid Layouts */
 .grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 1.5rem;
 }
 
 .grid-3 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 1.5rem;
 }
 
@@ -473,7 +471,7 @@ select.form-control {
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 700;
-  color: var(--brand-cyan);
+  color: var(--text-accent);
   text-transform: uppercase;
   letter-spacing: 0.12em;
   margin-bottom: 0.65rem;
@@ -505,7 +503,7 @@ select.form-control {
   overflow-x: auto;
   position: relative;
   margin: 1rem 0;
-  color: #38bdf8;
+  color: var(--text-accent);
 }
 
 /* Site Footer */
@@ -547,7 +545,7 @@ select.form-control {
 }
 
 .footer-links a:hover {
-  color: var(--brand-cyan);
+  color: var(--text-accent);
 }
 
 .footer-bottom {
@@ -581,8 +579,8 @@ select.form-control {
 }
 
 .btn-open-menu:hover {
-  border-color: var(--brand-cyan);
-  color: var(--brand-cyan);
+  border-color: var(--text-accent);
+  color: var(--text-accent);
   background: var(--bg-input);
   transform: translateY(-1px);
 }
@@ -666,7 +664,7 @@ select.form-control {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--brand-cyan);
+  color: var(--text-accent);
   margin-bottom: 0.65rem;
 }
 

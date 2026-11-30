@@ -1,107 +1,33 @@
 <!doctype html>
 <html lang="es" data-theme="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zephtacore · Configuración de Repetidor Solar de Cumbre</title>
-    <meta name="description" content="Guía especializada para configurar un nodo repetidor Zephtacore en ubicaciones elevadas con panel solar, protección de canal y firewall anti-saturación." />
-    <link rel="icon" type="image/svg+xml" href="../logo.svg" />
-    <link rel="stylesheet" href="../css/theme.css" />
-    <link rel="stylesheet" href="../css/layout.css" />
-    <link rel="stylesheet" href="../css/docs.css" />
-    <script src="../js/theme.js"></script>
-    <script src="../js/navigation-menu.js"></script>
-  </head>
-  <body>
-    <header class="site-nav">
-      <div class="nav-content">
-        <div class="nav-left">
-          <a href="../index.html" class="brand-logo">
-            <img src="../logo.svg" alt="Zephtacore" width="30" height="30" />
-            <span>Zephtacore</span>
-          </a>
-          <span class="brand-badge">REPETIDORES</span>
-        </div>
-
-        <ul class="nav-center">
-          <li><a href="../index.html">Inicio</a></li>
-          <li><a href="../builder.html">Web Builder</a></li>
-          <li><a href="../flasher.html">Web Flasher</a></li>
-          <li><a href="index.html" class="active">Documentación</a></li>
-        </ul>
-
-        <div class="nav-actions">
-          <button class="btn-open-menu" type="button" aria-label="Abrir menú de navegación">
-            <span>☰ Menú</span>
-          </button>
-          <button class="theme-icon-btn" type="button" aria-label="Cambiar tema"></button>
-          <a href="../builder.html" class="nav-cta-btn">
-            <span>🚀 Abrir Builder</span>
-          </a>
-        </div>
-      </div>
-    </header>
-
-    <main class="container container-sm" style="margin-top: 2.5rem; margin-bottom: 4rem;">
-      <a href="index.html" style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; margin-bottom: 1.5rem;">
-        ← Volver al Centro de Ayuda
-      </a>
-
-      <article>
-        <span class="section-tag">Despliegues Autónomos</span>
-        <h1 class="section-title">Repetidor Solar de Montaña</h1>
-        <p class="section-desc">
-          Un nodo en una cumbre o tejado elevado escucha decenas de kilómetros a la redonda. Configúralo para maximizar su eficiencia sin saturar el canal.
-        </p>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">1. Selección del Rol 'Repeater'</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            En el rol <strong>Repeater</strong>, la radio Bluetooth se apaga para ahorrar energía y la administración se realiza 100% por radio (RF) o por cable serie USB en banco de trabajo. El nodo se inicializa con el perfil:
-          </p>
-          <div class="code-block">
-            <code>set z.mt.role client_base</code>
-          </div>
-          <p style="color: var(--text-secondary); font-size: 0.88rem;">
-            <code>client_base</code> indica a los nodos vecinos que este repetidor es fijo, permitiéndoles preservar saltos mediante Zero-Hop.
-          </p>
-        </div>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">2. Política de Retransmisión Responsable</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            En ubicaciones con alta densidad de nodos, retransmitir telemetría pesada o posiciones innecesarias puede colapsar el espectro. Recomendamos la política <code>essential</code>:
-          </p>
-          <div class="code-block">
-            <code>set z.mt.relay essential</code>
-          </div>
-          <p style="color: var(--text-secondary); font-size: 0.88rem;">
-            Esto asegura que los mensajes de texto, emergencias, DMs directos y avisos de presencia (NodeInfo) se envíen siempre con máxima prioridad, descartando paquetes duplicados o ruido superfluo.
-          </p>
-        </div>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">3. Monitorizar el Estado de la Batería</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            Consulta el estado de carga y salud de la batería con:
-          </p>
-          <div class="code-block">
-            <code>power</code>
-          </div>
-          <p style="color: var(--text-secondary); font-size: 0.88rem;">
-            ZephCore gestiona la lectura a través de divisores resistivos calibrados por hardware según el archivo de placa (board DTS).
-          </p>
-        </div>
-      </article>
-    </main>
-
-    <footer class="site-footer">
-      <div class="container">
-        <div class="footer-bottom">
-          <p>© 2026 Zephtacore · Guías de Usuario.</p>
-          <a href="index.html">Volver a Documentación</a>
-        </div>
-      </div>
-    </footer>
-  </body>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title data-en="Set up a repeater | ZephtaCore">Configurar un repetidor | ZephtaCore</title>
+	<link rel="icon" href="../assets/zephtacore-mark.png" type="image/png">
+	<link rel="stylesheet" href="../css/theme.css">
+	<link rel="stylesheet" href="../css/layout.css">
+	<link rel="stylesheet" href="../css/site.css">
+	<script src="../js/site.js" defer></script>
+	<script src="../js/theme.js" defer></script>
+</head>
+<body>
+	<header class="site-nav" data-site-header></header>
+	<main id="main" class="container container-sm field-guide">
+		<h1 data-en="Set up a repeater">Configurar un repetidor</h1>
+		<p data-en="Prepare the node over USB and verify both networks before installing it remotely.">Prepara el nodo por USB y verifica ambas redes antes de montarlo en remoto.</p>
+		<ol>
+			<li data-en="In Install, choose the exact board and the repeater role. If you want to prepare the settings first, start in Configure.">En Instalar, elige la placa exacta y el rol repetidor. Si quieres preparar los ajustes primero, empieza en Configurar.</li>
+			<li data-en="Set the node name, radio parameters and your own admin password. Leave transmit power blank to use the board's default.">Ajusta el nombre del nodo, los parámetros de radio y una contraseña de administración propia. Deja la potencia vacía para usar la predeterminada de la placa.</li>
+			<li data-en="Set the relay policy for each network. In Meshtastic, essential relays messages and selected control traffic. Use all only where that extra traffic is useful to your network.">Ajusta la política de reenvío para cada red. En Meshtastic, essential retransmite mensajes y una selección de tráfico de control. Usa all cuando ese tráfico adicional sea útil en vuestra red.</li>
+			<li data-en="Check received and relayed packets on both networks. For a battery-powered node, check the power and wake behaviour with your hardware before leaving it unattended.">Comprueba los paquetes recibidos y retransmitidos en ambas redes. Si es un nodo a batería, comprueba la alimentación y el comportamiento de apagado y arranque en tu equipo antes de dejarlo desatendido.</li>
+			<li data-en="Save a node backup after testing. Keep it private: it may contain the node identity and admin settings.">Guarda una copia del nodo después de probarlo. Consérvala en privado porque puede contener la identidad y los ajustes de administración.</li>
+		</ol>
+		<div class="launch-actions">
+			<a class="launch-button" href="../builder.html" data-en="Configure a repeater">Configurar un repetidor</a>
+			<a class="launch-link" href="index.html#constructor" data-en="CLI reference →">Referencia CLI →</a>
+		</div>
+	</main>
+	<footer class="container site-footer-links" data-site-footer></footer>
+</body>
 </html>

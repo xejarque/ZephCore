@@ -121,7 +121,7 @@ test("findCatalogFile does not treat a board id as a regex or a prefix", () => {
   assert.equal(L.findCatalogFile(files, { id: "t1000", flashType: "uf2" }, "companion"), null);
 });
 
-test("findCatalogFile refuses a URL outside the ZephCore firmware-dist CDN", () => {
+test("findCatalogFile refuses URLs outside the project Pages site", () => {
   const name = "t1000_e-companion-zephtacore-abc1234.uf2";
   const board = { id: "t1000_e", flashType: "uf2" };
   assert.equal(L.findCatalogFile([file(name, "https://evil.example/" + name)], board, "companion"), null);
@@ -129,12 +129,22 @@ test("findCatalogFile refuses a URL outside the ZephCore firmware-dist CDN", () 
   assert.equal(L.findCatalogFile([file(name, "https://cdn.jsdelivr.net/gh/other/ZephCore@firmware-dist/" + name)], board, "companion"), null);
 });
 
+test("the flasher accepts release binaries and formatters at the renamed Pages address", () => {
+  const base = "https://xejarque.github.io/ZephtaCore/firmware/";
+  const name = "t1000_e-companion-zephtacore-abc1234.uf2";
+  const board = { id: "t1000_e", flashType: "uf2" };
+  const build = file(name, base + name);
+  assert.equal(L.findCatalogFile([build], board, "companion"), build);
+  assert.equal(L.formatterUrl({ erase: base + "SoftDevice_v7_formatter.zip" }), base + "SoftDevice_v7_formatter.uf2");
+  assert.equal(L.findCatalogFile([file(name, "https://liquidraver.github.io/ZephCore/firmware/" + name)], board, "companion"), null);
+});
+
 test("kconfigString escapes quotes and backslashes; shellQuote survives a single quote", () => {
   assert.equal(L.kconfigString('a"b\\c'), '"a\\"b\\\\c"');
   assert.equal(L.shellQuote("it's"), "'it'\\''s'");
 });
 
-test("the formatter is the .uf2 beside the .zip the catalog names, from the firmware-dist CDN only", () => {
+test("the formatter is the .uf2 beside the .zip the catalog names, from the project Pages site", () => {
   const zip = (name) => ({ erase: CDN + name });
   assert.equal(L.formatterUrl(zip("SoftDevice_v6_formatter.zip")), CDN + "SoftDevice_v6_formatter.uf2");
   assert.equal(L.formatterUrl(zip("SoftDevice_v7_formatter.zip")), CDN + "SoftDevice_v7_formatter.uf2");

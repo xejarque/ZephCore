@@ -1,445 +1,140 @@
 <!doctype html>
 <html lang="es" data-theme="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zephtacore · Firmware LoRa Dual-Mesh con Zephyr RTOS</title>
-    <meta
-      name="description"
-      content="Firmware de ultra bajo consumo basado en Zephyr RTOS para transceptores Semtech SX126x, LR1110 y LR2021. Recepción y transmisión simultánea MeshCore + Meshtastic en un solo radio."
-    />
-    <link rel="icon" type="image/svg+xml" href="logo.svg" />
-    <link rel="stylesheet" href="css/theme.css" />
-    <link rel="stylesheet" href="css/layout.css" />
-    <script src="js/theme.js"></script>
-    <script src="js/navigation-menu.js"></script>
-    <style>
-      /* Live Transceiver Simulator Canvas Styles */
-      .simulator-container {
-        background: var(--bg-surface);
-        border: 1px solid var(--border-card);
-        border-radius: var(--radius-lg);
-        padding: 1.5rem;
-        box-shadow: var(--shadow-cyan-glow);
-        position: relative;
-        overflow: hidden;
-      }
-      .sim-canvas {
-        width: 100%;
-        height: 200px;
-        background: #03060c;
-        border-radius: var(--radius-md);
-        display: block;
-        margin-bottom: 1rem;
-        border: 1px solid var(--border-subtle);
-      }
-      .sim-controls {
-        display: flex;
-        gap: 0.5rem;
-        flex-wrap: wrap;
-      }
-      .sim-btn {
-        background: var(--bg-surface-elevated);
-        border: 1px solid var(--border-card);
-        color: var(--text-primary);
-        font-size: 0.78rem;
-        font-family: var(--font-mono);
-        padding: 0.4rem 0.8rem;
-        border-radius: var(--radius-sm);
-        cursor: pointer;
-        transition: all var(--transition-fast);
-      }
-      .sim-btn:hover {
-        border-color: var(--brand-cyan);
-        color: var(--brand-cyan);
-      }
-
-      /* KPI Ribbon */
-      .kpi-ribbon {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 1.25rem;
-        margin: 3.5rem 0;
-      }
-      .kpi-card {
-        background: var(--bg-surface);
-        border: 1px solid var(--border-subtle);
-        border-radius: var(--radius-md);
-        padding: 1.25rem;
-        text-align: center;
-        transition: all var(--transition-normal);
-      }
-      .kpi-card:hover {
-        border-color: var(--border-card);
-        transform: translateY(-2px);
-      }
-      .kpi-num {
-        font-family: var(--font-mono);
-        font-size: 1.85rem;
-        font-weight: 800;
-        background: var(--gradient-primary);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-      }
-      .kpi-label {
-        font-size: 0.82rem;
-        color: var(--text-secondary);
-        margin-top: 0.25rem;
-        font-weight: 500;
-      }
-    </style>
-  </head>
-  <body>
-    <!-- Top Navigation Bar -->
-    <header class="site-nav">
-      <div class="nav-content">
-        <div class="nav-left">
-          <a href="index.html" class="brand-logo">
-            <img src="logo.svg" alt="Zephtacore" width="30" height="30" />
-            <span>Zephtacore</span>
-          </a>
-          <span class="brand-badge">ZEPHYR RTOS</span>
-        </div>
-
-        <ul class="nav-center">
-          <li><a href="index.html" class="active">Inicio</a></li>
-          <li><a href="builder.html">Web Builder</a></li>
-          <li><a href="flasher.html">Web Flasher</a></li>
-          <li><a href="docs/index.html">Documentación</a></li>
-        </ul>
-
-        <div class="nav-actions">
-          <button class="btn-open-menu" type="button" aria-label="Abrir menú de navegación">
-            <span>☰ Menú</span>
-          </button>
-          <button class="theme-icon-btn" type="button" aria-label="Cambiar tema"></button>
-          <a href="builder.html" class="nav-cta-btn">
-            <span>🚀 Abrir Builder</span>
-          </a>
-        </div>
-      </div>
-    </header>
-
-    <main>
-      <!-- Hero Section with Live Simulator -->
-      <section class="hero-section">
-        <div class="container">
-          <div class="hero-grid">
-            <div class="hero-content">
-              <div class="hero-meta-bar">
-                <span class="tag-badge tag-cyan">ZEPHYR RTOS NATIVO</span>
-                <span class="tag-badge tag-emerald">REGISTRO HÍBRIDO 0x14B4</span>
-                <span class="tag-version">Última release</span>
-              </div>
-
-              <h1 class="hero-title">
-                Un Solo Radio LoRa.<br />
-                <span class="gradient-cyan">MeshCore</span> + <span class="gradient-emerald">Meshtastic</span>.
-              </h1>
-
-              <p class="hero-subtitle">
-                Zephtacore traslada la potencia del protocolo MeshCore sobre el microkernel de <strong>Zephyr RTOS</strong>, integrando recepción y transmisión simultánea en transceptores Semtech SX126x y LR1110/LR2021. Chatea en canales <code>#mt-*</code>, envía DMs directos con cifrado PKI (X25519) y retransmite como repetidor con backoff reactivo por SNR.
-              </p>
-
-              <div class="hero-actions">
-                <a href="builder.html" class="btn btn-primary">
-                  <span>🚀 Configurar Firmware (Web Builder)</span>
-                </a>
-                <a href="flasher.html" class="btn btn-outline">
-                  <span>⚡ Flasher Web USB</span>
-                </a>
-                <a href="docs/index.html" class="btn btn-outline">
-                  <span>📖 Referencia CLI</span>
-                </a>
-              </div>
-            </div>
-
-            <!-- Live Transceiver Interactive Simulator -->
-            <div class="simulator-container">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-                <span style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--brand-cyan); font-weight: 700;">
-                  [ SIMULADOR RF DE SILICIO EN VIVO ]
-                </span>
-                <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted);">
-                  SX126x @ 0x14B4
-                </span>
-              </div>
-              <canvas id="rfCanvas" class="sim-canvas"></canvas>
-              <div class="sim-controls">
-                <button id="btnEmitMC" class="sim-btn" type="button">📡 Inyectar MeshCore (0x12)</button>
-                <button id="btnEmitMT" class="sim-btn" type="button">⚡ Inyectar Meshtastic (0x2B)</button>
-                <button id="btnEmitBoth" class="sim-btn" type="button">🔥 Ráfaga Dual</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- KPI Metric Ribbon -->
-          <div class="kpi-ribbon">
-            <div class="kpi-card">
-              <div class="kpi-num">0 ms</div>
-              <div class="kpi-label">Latencia de conmutación de red (paralelo puro)</div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-num">&lt; 15 µA</div>
-              <div class="kpi-label">Consumo en reposo profundo en nRF52 / Zephyr</div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-num">100%</div>
-              <div class="kpi-label">Compatibilidad con la App Oficial MeshCore BLE</div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-num">256-bit</div>
-              <div class="kpi-label">Cifrado PKI directo (Curva X25519 + AES-CCM)</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Architecture Highlight Section -->
-      <section id="arquitectura" style="padding: 4.5rem 0; background: var(--bg-surface-elevated); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle);">
-        <div class="container">
-          <div class="section-header">
-            <span class="section-tag">Ingeniería a Nivel de Registro</span>
-            <h2 class="section-title">El Registro Híbrido 0x14B4 Explicado</h2>
-            <p class="section-desc">
-              Cómo resolvemos el aislamiento de protocolo en la capa física LoRa para capturar paquetes de ambas redes sin necesidad de hardware redundante ni multiplexación temporal.
-            </p>
-          </div>
-
-          <div class="grid-3">
-            <div class="card">
-              <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">📡</div>
-              <h3 class="card-title">1. Demodulación Mixta</h3>
-              <p class="card-subtitle">
-                Los transceptores Semtech SX126x utilizan una palabra de sincronización programable. Al fijar el registro en <code>0x14B4</code> (combinando el nibble alto de MeshCore con el bajo de Meshtastic), el correlador de hardware despierta ante cualquier preámbulo válido.
-              </p>
-            </div>
-
-            <div class="card">
-              <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">⚡</div>
-              <h3 class="card-title">2. Despacho Cero Latencia</h3>
-              <p class="card-subtitle">
-                El despachador en memoria verifica si la carga útil descifra con la tabla de canales Meshtastic (AES-128 / PKI). Si descifra, se entrega como mensaje de grupo <code>#mt-*</code>; de lo contrario, se procesa en el stack de MeshCore.
-              </p>
-            </div>
-
-            <div class="card">
-              <div style="font-size: 1.8rem; margin-bottom: 0.75rem;">🛡️</div>
-              <h3 class="card-title">3. Backoff Reactivo SNR</h3>
-              <p class="card-subtitle">
-                Los repetidores calculan ranuras aleatorias de retransmisión ponderadas por la intensidad de señal (SNR). Las señales más lejanas se reenvían primero y cualquier eco idéntico detectado amortigua la transmisión para evitar colisiones en cumbre.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Hardware Showcase -->
-      <section id="hardware" style="padding: 4.5rem 0;">
-        <div class="container">
-          <div class="section-header">
-            <span class="section-tag">Compatibilidad Extensa</span>
-            <h2 class="section-title">Placas de Primera Línea Soportadas</h2>
-            <p class="section-desc">
-              Imágenes binarias precompiladas optimizadas para los controladores nRF52840 (Nordic) y ESP32-S3 (Espressif).
-            </p>
-          </div>
-
-          <div class="grid-4">
-            <div class="card">
-              <span class="tag-badge tag-cyan" style="margin-bottom: 0.75rem;">nRF52840</span>
-              <h4 style="font-size: 1rem; margin-bottom: 0.25rem;">Seeed T1000-E</h4>
-              <p style="font-size: 0.8rem; color: var(--text-muted);">Tarjeta ultra-fina con GPS y Semtech LR1110 (Sync 0x1B).</p>
-            </div>
-
-            <div class="card">
-              <span class="tag-badge tag-emerald" style="margin-bottom: 0.75rem;">ESP32-S3</span>
-              <h4 style="font-size: 1rem; margin-bottom: 0.25rem;">Heltec LoRa32 V3</h4>
-              <p style="font-size: 0.8rem; color: var(--text-muted);">Pantalla OLED, WiFi, BLE y transceptor SX1262.</p>
-            </div>
-
-            <div class="card">
-              <span class="tag-badge tag-cyan" style="margin-bottom: 0.75rem;">nRF52840</span>
-              <h4 style="font-size: 1rem; margin-bottom: 0.25rem;">GAT-562 30dBm</h4>
-              <p style="font-size: 0.8rem; color: var(--text-muted);">Potencia de 1W con amplificador RF para repetidores de alta cumbre.</p>
-            </div>
-
-            <div class="card">
-              <span class="tag-badge tag-cyan" style="margin-bottom: 0.75rem;">nRF52840</span>
-              <h4 style="font-size: 1rem; margin-bottom: 0.25rem;">RAK WisBlock 4631</h4>
-              <p style="font-size: 0.8rem; color: var(--text-muted);">Estándar de bajo consumo modular para cajas estancas IP67.</p>
-            </div>
-          </div>
-
-          <div style="text-align: center; margin-top: 2.5rem;">
-            <a href="builder.html" class="btn btn-primary">
-              Ver las 13 Placas en el Web Builder →
-            </a>
-          </div>
-        </div>
-      </section>
-
-      <!-- Community Channels Matrix -->
-      <section style="padding: 4.5rem 0; background: var(--bg-surface-elevated); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle);">
-        <div class="container">
-          <div class="section-header">
-            <span class="section-tag">Conectividad Abierta</span>
-            <h2 class="section-title">Matriz de Canales Preconfigurados</h2>
-            <p class="section-desc">
-              Al arrancar con el preset <code>SFNarrow</code> (869.618 MHz, BW 62.5 kHz, SF7, CR 4/6), el nodo sincroniza los canales comunitarios estándar:
-            </p>
-          </div>
-
-          <div class="card" style="max-width: 820px; margin: 0 auto;">
-            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-              <div class="code-block" style="display: flex; justify-content: space-between; align-items: center; margin: 0;">
-                <div><strong>#mt-sfnarrow</strong> · Canal general Meshtastic (Clave pública por defecto AQ==)</div>
-                <span class="tag-badge tag-cyan">Meshtastic</span>
-              </div>
-              <div class="code-block" style="display: flex; justify-content: space-between; align-items: center; margin: 0;">
-                <div><strong>#mt-catalunya</strong> · Coordinación comunitaria regional</div>
-                <span class="tag-badge tag-cyan">Meshtastic</span>
-              </div>
-              <div class="code-block" style="display: flex; justify-content: space-between; align-items: center; margin: 0;">
-                <div><strong>#mt-barcelona</strong> · Canal metropolitano de alta densidad</div>
-                <span class="tag-badge tag-cyan">Meshtastic</span>
-              </div>
-              <div class="code-block" style="display: flex; justify-content: space-between; align-items: center; margin: 0;">
-                <div><strong>#mt-test / #mt-bots</strong> · Canal para bot de ping y telemetría de enlace</div>
-                <span class="tag-badge tag-cyan">Meshtastic</span>
-              </div>
-              <div class="code-block" style="display: flex; justify-content: space-between; align-items: center; margin: 0;">
-                <div><strong>Public / #test / #bot</strong> · Canales nativos directos de MeshCore</div>
-                <span class="tag-badge tag-emerald">MeshCore</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <!-- Site Footer -->
-    <footer class="site-footer">
-      <div class="container">
-        <div class="footer-content">
-          <div class="footer-brand">
-            <img src="logo.svg" alt="Zephtacore" width="28" height="28" />
-            <span>Zephtacore</span>
-            <span class="brand-badge">ZEPHYR RTOS</span>
-          </div>
-          <ul class="footer-links">
-            <li><a href="index.html">Inicio</a></li>
-            <li><a href="builder.html">Web Builder</a></li>
-            <li><a href="flasher.html">Web Flasher</a></li>
-            <li><a href="docs/index.html">Documentación CLI</a></li>
-          </ul>
-        </div>
-        <div class="footer-bottom">
-          <p>© 2026 Zephtacore Project · Firmware abierto para radioenlaces resilientes.</p>
-          <p>Licencia MIT &amp; Código Abierto.</p>
-        </div>
-      </div>
-    </footer>
-
-    <!-- Interactive Canvas Simulator Script -->
-    <script>
-      (function() {
-        const canvas = document.getElementById("rfCanvas");
-        if (!canvas) return;
-        const ctx = canvas.getContext("2d");
-        let width = canvas.width = canvas.offsetWidth;
-        let height = canvas.height = canvas.offsetHeight;
-
-        window.addEventListener("resize", () => {
-          width = canvas.width = canvas.offsetWidth;
-          height = canvas.height = canvas.offsetHeight;
-        });
-
-        const packets = [];
-
-        function addPacket(type) {
-          packets.push({
-            x: 20,
-            y: type === "mc" ? height * 0.35 : height * 0.65,
-            type: type,
-            color: type === "mc" ? "#10b981" : "#00f2fe",
-            speed: 3.5 + Math.random(),
-            size: 6,
-            label: type === "mc" ? "MC [0x12]" : "MT [0x2B]"
-          });
-        }
-
-        document.getElementById("btnEmitMC")?.addEventListener("click", () => addPacket("mc"));
-        document.getElementById("btnEmitMT")?.addEventListener("click", () => addPacket("mt"));
-        document.getElementById("btnEmitBoth")?.addEventListener("click", () => {
-          addPacket("mc");
-          setTimeout(() => addPacket("mt"), 150);
-        });
-
-        // Auto packet generator every 3 seconds
-        setInterval(() => {
-          if (packets.length < 5) {
-            addPacket(Math.random() > 0.5 ? "mc" : "mt");
-          }
-        }, 2500);
-
-        function draw() {
-          ctx.fillStyle = "#03060c";
-          ctx.fillRect(0, 0, width, height);
-
-          // Center chip (SX126x Transceiver)
-          const chipX = width * 0.75;
-          const chipY = height * 0.5;
-          ctx.fillStyle = "#111a30";
-          ctx.strokeStyle = "#00f2fe";
-          ctx.lineWidth = 2;
-          ctx.strokeRect(chipX - 45, chipY - 35, 90, 70);
-          ctx.fillRect(chipX - 45, chipY - 35, 90, 70);
-
-          ctx.fillStyle = "#f8fafc";
-          ctx.font = "bold 11px JetBrains Mono, monospace";
-          ctx.textAlign = "center";
-          ctx.fillText("SX1262", chipX, chipY - 8);
-          ctx.fillStyle = "#00f2fe";
-          ctx.font = "10px JetBrains Mono, monospace";
-          ctx.fillText("0x14B4", chipX, chipY + 12);
-
-          // RF Antenna on left
-          ctx.strokeStyle = "rgba(255,255,255,0.15)";
-          ctx.beginPath();
-          ctx.moveTo(30, 20);
-          ctx.lineTo(30, height - 20);
-          ctx.stroke();
-
-          // Animate and draw packets
-          for (let i = packets.length - 1; i >= 0; i--) {
-            const p = packets[i];
-            p.x += p.speed;
-
-            // Draw wave pulse
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-            ctx.fillStyle = p.color;
-            ctx.shadowColor = p.color;
-            ctx.shadowBlur = 12;
-            ctx.fill();
-            ctx.shadowBlur = 0;
-
-            ctx.fillStyle = "#ffffff";
-            ctx.font = "9px JetBrains Mono, monospace";
-            ctx.fillText(p.label, p.x, p.y - 10);
-
-            // Reached chip
-            if (p.x >= chipX - 40) {
-              packets.splice(i, 1);
-            }
-          }
-
-          requestAnimationFrame(draw);
-        }
-
-        draw();
-      })();
-    </script>
-  </body>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title data-en="ZephtaCore | MeshCore and Meshtastic on one LoRa radio">ZephtaCore | MeshCore y Meshtastic en una radio LoRa</title>
+	<meta name="description" content="ZephtaCore es firmware abierto sobre Zephyr para usar MeshCore y Meshtastic con una sola radio LoRa.">
+	<link rel="icon" href="assets/zephtacore-mark.png" type="image/png">
+	<link rel="stylesheet" href="css/theme.css">
+	<link rel="stylesheet" href="css/layout.css">
+	<link rel="stylesheet" href="css/site.css">
+	<link rel="stylesheet" href="css/radio-scene.css">
+	<script src="js/site.js" defer></script>
+	<script src="js/theme.js" defer></script>
+	<script src="js/radio-scene.js" defer></script>
+</head>
+<body class="launch-page">
+	<header class="site-nav" data-site-header></header>
+	<main id="main">
+		<section class="container launch-hero">
+			<div>
+				<p class="launch-status" data-en="Public beta">Beta pública</p>
+				<h1>
+					<span data-en="One radio.">Una radio.</span><br>
+					<span data-en="Two meshes.">Dos redes.</span>
+				</h1>
+				<p class="launch-intro" data-en="Add Meshtastic to a MeshCore node with open firmware built on Zephyr. Chat through the MeshCore app or run a repeater for both networks.">
+					Añade Meshtastic a un nodo MeshCore con firmware abierto sobre Zephyr. Usa la app MeshCore para chatear o configura un repetidor para ambas redes.
+				</p>
+				<div class="launch-actions">
+					<a class="launch-button" href="flasher.html" data-en="Install ZephtaCore">Instalar ZephtaCore</a>
+					<a class="launch-link" href="#caracteristicas" data-en="Explore features ↓">Ver características ↓</a>
+				</div>
+			</div>
+			<figure class="radio-scene" aria-labelledby="scene-title" aria-describedby="scene-explanation">
+				<div class="scene-stage">
+					<img class="scene-landscape" src="assets/repeater-ridge.webp" width="1400" height="788" alt="" fetchpriority="high">
+					<canvas id="sceneCanvas" aria-hidden="true"></canvas>
+					<span id="scene-title" class="scene-title" data-en="A repeater on air">Un repetidor en el aire</span>
+					<button type="button" id="scenePlayback" class="scene-playback" aria-label="Pausar animación" hidden>Pausar</button>
+					<span class="scene-network scene-meshcore">MeshCore</span>
+					<span class="scene-network scene-meshtastic">Meshtastic</span>
+					<span class="scene-hub"><img src="assets/zephtacore-mark.png" width="17" height="17" alt="">ZephtaCore</span>
+					<span class="scene-phase" id="scenePhase" aria-hidden="true"></span>
+				</div>
+				<div id="sceneControls" class="scene-controls" hidden>
+					<div role="group" aria-labelledby="scene-network-label">
+						<span id="scene-network-label" class="visually-hidden" data-en="Traffic to display">Tráfico que se muestra</span>
+						<button type="button" data-network="both" data-en="Both" aria-pressed="true">Ambas</button>
+						<button type="button" data-network="meshcore" aria-pressed="false">MeshCore</button>
+						<button type="button" data-network="meshtastic" aria-pressed="false">Meshtastic</button>
+					</div>
+				</div>
+				<figcaption id="scene-explanation">
+					<span data-en="In this simulation, the same radio receives frames from both networks and relays each frame on its own network.">En esta simulación, la misma radio recibe tramas de ambas redes y retransmite cada trama en su propia red.</span>
+					<span class="scene-params"><span data-en="Catalonia preset">Preset Cataluña</span> · 869.618 MHz · 62.5 kHz · SF7 · CR 4/6</span>
+				</figcaption>
+			</figure>
+		</section>
+		<section id="caracteristicas" class="firmware-section" aria-labelledby="firmware-title">
+			<div class="container launch-section">
+				<header class="launch-columns firmware-heading">
+					<h2 id="firmware-title" data-en="What you get with ZephtaCore">Qué aporta ZephtaCore</h2>
+					<p data-en="The features available on your node depend on the board and firmware role.">Las funciones disponibles en tu nodo dependen de la placa y del rol del firmware.</p>
+				</header>
+				<div class="firmware-list">
+					<article class="launch-columns firmware-row">
+						<h3 data-en="Messaging in both networks">Mensajes en las dos redes</h3>
+						<div>
+							<p data-en="Use Meshtastic #mt-* channels alongside your MeshCore channels in the MeshCore app. Send encrypted direct messages to compatible contacts whose public keys the node knows.">Usa canales Meshtastic #mt-* junto a los canales MeshCore en la app MeshCore. Envía mensajes directos cifrados a contactos compatibles cuya clave pública conoce el nodo.</p>
+							<p data-en="See delivery acknowledgements, repeats, replies and reactions to recent messages. Contacts appear on the map when they share their position.">Consulta confirmaciones, reenvíos, respuestas y reacciones de mensajes recientes. Ve en el mapa a los contactos que comparten su posición.</p>
+						</div>
+					</article>
+					<article class="launch-columns firmware-row">
+						<h3 data-en="One repeater for both networks">Un repetidor para las dos redes</h3>
+						<div>
+							<p data-en="Set the relay policy for each network. On Meshtastic, choose to relay essential traffic, all traffic or none. Adjust filters and use optional Zero-Hop for fixed neighbours.">Ajusta la política de retransmisión de cada red. En Meshtastic puedes reenviar tráfico esencial, todo o nada. Configura filtros y activa Zero-Hop para vecinos fijos si lo necesitas.</p>
+							<p data-en="Inspect relay, hop and neighbour statistics for each network.">Consulta estadísticas de repetidores, saltos y vecinos de cada red.</p>
+						</div>
+					</article>
+					<article class="launch-columns firmware-row">
+						<h3 data-en="Virtual room on the repeater">Sala virtual en el repetidor</h3>
+						<p data-en="Host a room with its own identity and open, read-only or private access. Members can retrieve posts when they reconnect.">Aloja una sala con identidad propia y acceso abierto, de solo lectura o privado. Sus miembros pueden recuperar publicaciones al volver a conectarse.</p>
+					</article>
+					<article class="launch-columns firmware-row">
+						<h3 data-en="Node diagnostics">Diagnóstico del nodo</h3>
+						<p data-en="Use ping bots on both networks and check packet counts, signal, battery or uptime. The ThinkNode M1 dashboard shows both networks side by side on its e-paper display.">Usa bots de ping en ambas redes y consulta paquetes, señal, batería o tiempo encendido. El dashboard del ThinkNode M1 muestra las dos redes en paralelo en su pantalla de tinta electrónica.</p>
+					</article>
+					<article class="launch-columns firmware-row">
+						<h3 data-en="Radio and power in the field">Radio y batería en campo</h3>
+						<p data-en="The firmware adapts channel detection and relay timing. Supported radios can save power by listening in cycles. Boards with battery wake can shut down on low battery and restart when it recovers.">El firmware adapta la detección de canal y los tiempos de reenvío. Los radios compatibles pueden ahorrar batería escuchando por ciclos. Las placas con despertar por batería pueden apagarse con batería baja y arrancar al recuperarse.</p>
+					</article>
+					<article class="launch-columns firmware-row">
+						<h3 data-en="Backup and recovery">Copias y recuperación</h3>
+						<p data-en="Back up and restore a repeater or room server over USB. Supported builds can recover identity and settings from a local copy after file system loss.">Guarda y restaura copias de un repetidor o un servidor de sala por USB. Las compilaciones compatibles pueden recuperar identidad y ajustes de una copia local si se pierde el sistema de archivos.</p>
+					</article>
+				</div>
+				<details class="firmware-details">
+					<summary data-en="More firmware functions and specialist roles">Más funciones y roles especializados</summary>
+					<ul>
+						<li data-en="Off-grid mode lets companions relay for their group, using an off-grid frequency and returning to their home frequency afterwards.">El modo off-grid permite a los companions retransmitir para su grupo en una frecuencia propia y volver después a su frecuencia habitual.</li>
+						<li data-en="Mesh time sync helps nodes without GPS agree on a time. Supported boards can report GPS, battery and available sensors and configure LEDs.">La sincronización de hora por malla ayuda a los nodos sin GPS a ponerse de acuerdo. Las placas compatibles pueden informar de GPS, batería y sensores disponibles y configurar los LEDs.</li>
+						<li data-en="Companions can use BLE or USB on supported hardware, with Wi-Fi on selected ESP32 boards. OTA is available on compatible builds.">Los companions pueden usar BLE o USB en hardware compatible y Wi-Fi en determinadas placas ESP32. Las compilaciones compatibles ofrecen actualización OTA.</li>
+						<li data-en="Selected ESP32 builds support a repeater MQTT uplink or a dedicated receive-only observer. The KISS modem role exposes raw LoRa frames to a host over USB.">Determinadas compilaciones para ESP32 permiten un repetidor con salida MQTT o un observador dedicado de solo escucha. El rol de módem KISS expone tramas LoRa a un equipo por USB.</li>
+						<li data-en="LR2021 builds can use the 2.4 GHz path on supported boards. Similar radio settings and keys are required for devices to communicate.">Las compilaciones LR2021 pueden usar la banda de 2,4 GHz en placas compatibles. Los equipos deben usar parámetros de radio y claves compatibles para comunicarse.</li>
+						<li data-en="The standalone room server is a separate role. Linux builds can run on supported boards with an external LoRa radio.">El servidor de sala autónomo es un rol independiente. Las compilaciones para Linux funcionan en placas compatibles con una radio LoRa externa.</li>
+					</ul>
+				</details>
+				<div class="launch-actions firmware-links">
+					<a class="launch-link" href="docs/arquitectura-dual.html" data-en="How it works →">Cómo funciona →</a>
+					<a class="launch-link" href="https://github.com/xejarque/ZephtaCore/blob/master/docs/zephtacore/README.md" data-en="Full protocol reference →">Referencia completa del protocolo →</a>
+				</div>
+			</div>
+		</section>
+		<section class="container launch-section launch-columns" aria-labelledby="use-title">
+			<h2 id="use-title" data-en="Set up your node">Configura tu nodo</h2>
+			<div class="launch-guides">
+				<a href="docs/guia-inicio.html">
+					<span class="launch-guide-title" data-en="Personal node">Nodo personal</span>
+					<span class="launch-guide-desc" data-en="Install as a companion, pair the app and try your first message.">Instala el rol companion, empareja la app y envía tu primer mensaje.</span>
+					<span class="launch-guide-arrow" aria-hidden="true">→</span>
+				</a>
+				<a href="docs/repetidor-solar.html">
+					<span class="launch-guide-title" data-en="Repeater">Repetidor</span>
+					<span class="launch-guide-desc" data-en="Set up relay policies and check the node before deploying it.">Ajusta el reenvío y comprueba que el nodo funciona antes de desplegarlo.</span>
+					<span class="launch-guide-arrow" aria-hidden="true">→</span>
+				</a>
+			</div>
+		</section>
+		<section class="container launch-section launch-columns" aria-labelledby="hardware-title">
+			<h2 id="hardware-title" data-en="Tested boards">Placas probadas</h2>
+			<div class="launch-hardware">
+				<p data-en="GAT562, Heltec V3, Heltec V4, Heltec T114, ThinkNode M1, ProMicro and SenseCAP T1000-E have run ZephtaCore on the Catalonia network preset.">GAT562, Heltec V3, Heltec V4, Heltec T114, ThinkNode M1, ProMicro y SenseCAP T1000-E han ejecutado ZephtaCore con el preset de la red de Cataluña.</p>
+				<a class="launch-link" href="docs/guia-inicio.html#compatibilidad" data-en="Check boards and known limits →">Consultar placas y limitaciones →</a>
+			</div>
+		</section>
+	</main>
+	<footer class="container site-footer-links" data-site-footer></footer>
+</body>
 </html>

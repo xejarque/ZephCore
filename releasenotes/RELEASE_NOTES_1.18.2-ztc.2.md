@@ -1,6 +1,6 @@
-# Zephtacore 1.18.2-ztc.2
+# ZephtaCore 1.18.2-ztc.2
 
-Based on ZephCore `1.18.2-zephcore`.
+First public beta. Based on ZephCore `1.18.2-zephcore`.
 
 ---
 
@@ -8,7 +8,19 @@ Based on ZephCore `1.18.2-zephcore`.
 
 - Packets originated by Zephtacore, including `NodeInfo`, position, telemetry and text, now allow MQTT uplink by default. A Meshtastic gateway with uplink enabled can publish them after receiving them over LoRa. Relayed packets keep their sender's original permission.
 
+## Website and installation
+
+- The home page has a new ZephtaCore mark, an interactive repeater simulation and a firmware features section
+  that lists messaging, relay, virtual rooms, diagnostics, power, backup and specialist roles. The simulation
+  starts automatically, and the signal still travels along its path when reduced motion is enabled.
+
+- The bilingual ZephtaCore website opens with the installer and includes quick-start, repeater, compatibility
+  and troubleshooting guides.
+- Selecting the T1000-E displays the known Meshtastic receive limitation at very strong signal levels.
+
 ## Web builder and flasher
+
+- Light mode uses higher-contrast links, buttons and badges. The configurator offers installation, backup and source builds in a simpler sidebar.
 
 - The builder no longer sends a TX power unless one is typed: the node keeps its board's default, and the downloaded
   `custom_node.conf` carries none. Before, 22 dBm was sent to every board, above the safe value of a board whose radio
