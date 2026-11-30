@@ -59,6 +59,7 @@ add_executable(zephcore_unit
   ${PRODUCTION}/app/KissModem.cpp
   ${PRODUCTION}/helpers/meshtastic/MtWire.cpp
   ${PRODUCTION}/helpers/meshtastic/MtBridge.cpp
+  ${PRODUCTION}/helpers/meshtastic/MtTrace.cpp
   ${PRODUCTION}/helpers/meshtastic/MtPki.cpp
   ${PRODUCTION}/helpers/meshtastic/MtConfig.cpp
 )

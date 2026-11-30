@@ -30,3 +30,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0024](0024-meshtastic-traceroute-as-the-official-firmware.md) | Zephtacore: both roles answer a Meshtastic traceroute and add their hop to one they repeat, as Meshtastic's TraceRouteModule |
 | [0025](0025-meshtastic-position-requests-as-the-official-firmware.md) | Zephtacore: both roles answer a Meshtastic position request with the MeshCore advert position, as Meshtastic's PositionModule |
 | [0026](0026-protocol-cli-namespaces.md) | Protocol namespaces and direct CLI commands |
+| [0027](0027-meshtastic-traceroute-of-our-own.md) | Zephtacore: `mt.trace` starts a Meshtastic traceroute, as Meshtastic's TraceRouteModule::startTraceRoute |

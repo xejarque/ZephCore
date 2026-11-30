@@ -11,6 +11,7 @@
 #include <helpers/meshtastic/MtFirewall.h>
 #include <helpers/meshtastic/MtZeroHop.h>
 #include <helpers/meshtastic/MtKeyCache.h>
+#include <helpers/meshtastic/MtTrace.h>
 #include <mesh/ContentionTracker.h>
 #include <mesh/Packet.h>
 
@@ -160,6 +161,8 @@ struct Capture : Sink {
     void onNakDue(const Nak& nak) override { naks.push_back(nak); }
     std::vector<TraceAsk> traces;
     void onTraceRequest(const TraceAsk& ask) override { traces.push_back(ask); }
+    std::vector<TraceAnswer> trace_answers;
+    void onTraceAnswer(const TraceAnswer& a) override { trace_answers.push_back(a); }
     std::vector<PositionAsk> position_asks;
     void onPositionRequest(const PositionAsk& ask) override { position_asks.push_back(ask); }
     bool peerKey(uint32_t node, uint8_t key[32]) override {
@@ -1127,6 +1130,84 @@ TEST(mt_position_request, "UNIT-MT-091", "A position to us or to everyone asking
     CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.position_asks.size() == 1);
     n = positionFrame(0xC3C3C3C3u, 0xA1A1A1A1u, 0x604u, 0x63, theirs, false, frame);
     CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.position_asks.size() == 1);
+}
+
+TEST(mt_trace_start, "UNIT-MT-093", "Our traceroute asks for an answer and an ACK; its answer to us gets our SNR on the way back, and an ACK only when heard from its sender") {
+    Bridge a = makeNode(0xA1A1A1A1u, "alpha", 7), rl = makeNode(0xB2B2B2B2u, "relay", 9), c = makeNode(0xC3C3C3C3u, "gamma", 3);
+    rl.setRelay(true);
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame], reply[kMaxFrame];
+    size_t relay_len, n2;
+    uint32_t id = 0;
+    Header h;
+    Data d;
+    RouteDiscovery r;
+    size_t n = a.buildTraceStart(3, 0xC3C3C3C3u, frame, sizeof(frame), &id);
+    CHECK(n > 0 && id != 0 && a.buildTraceStart(9, 0xC3C3C3C3u, plain, sizeof(plain), &id) == 0);
+    CHECK(openTrace(frame, n, h, d, r, plain) && h.to == 0xC3C3C3C3u && h.wantAck() && d.want_response &&
+          d.request_id == 0 && r.route_count == 0 && r.snr_towards_count == 0);
+    const uint32_t sent_id = h.id;
+    // Through the relay to C, which answers; the answer comes back through the relay.
+    Capture cr, cc, ca;
+    CHECK(rl.handleFrame(frame, n, 10, cr, relay, &relay_len) == RX_HANDLED && relay_len > 0);
+    CHECK(c.handleFrame(relay, relay_len, -6, cc, frame, &n2) == RX_HANDLED && cc.traces.size() == 1);
+    size_t k = c.buildTraceReply(cc.traces[0], reply, sizeof(reply));
+    CHECK(k > 0 && rl.handleFrame(reply, k, 7, cr, relay, &relay_len) == RX_HANDLED && relay_len > 0);
+    CHECK(a.handleFrame(relay, relay_len, 5, ca, frame, &n2) == RX_HANDLED && ca.trace_answers.size() == 1 &&
+          ca.traces.empty());
+    const TraceAnswer& t = ca.trace_answers[0];
+    CHECK(t.from == 0xC3C3C3C3u && t.request_id == sent_id && t.channel_id == 3 && t.snr_x4 == 5 && !t.ack);
+    CHECK(t.route.route_count == 1 && t.route.route[0] == 0xB2B2B2B2u && t.route.snr_towards_count == 2 &&
+          t.route.snr_towards[0] == 10 && t.route.snr_towards[1] == -6 && t.route.route_back_count == 1 &&
+          t.route.route_back[0] == 0xB2B2B2B2u && t.route.snr_back_count == 2 && t.route.snr_back[0] == 7 &&
+          t.route.snr_back[1] == 5);
+    // Heard straight from C, the answer that asks for an ACK is owed one.
+    Bridge a2 = makeNode(0xA1A1A1A1u, "alpha", 7);
+    Capture direct;
+    CHECK(a2.handleFrame(reply, k, 4, direct, frame, &n2) == RX_HANDLED && direct.trace_answers.size() == 1 &&
+          direct.trace_answers[0].ack && direct.trace_answers[0].id != 0);
+}
+
+TEST(mt_trace_run, "UNIT-MT-094", "Our traceroute waits 30 s after the last, keeps the answer of the last one only, and shows the route out and back") {
+    TraceRun t;
+    char out[200];
+    t.format(out, sizeof(out), 0);
+    CHECK(std::string(out) == "> none" && t.waitMs(5) == 0);
+    t.started(0xC3C3C3C3u, 0x77u, 1000);
+    CHECK(t.waitMs(1000) == TraceRun::kCooldownMs && t.waitMs(1000 + TraceRun::kCooldownMs) == 0);
+    t.format(out, sizeof(out), 5500);
+    CHECK(std::string(out) == "> !c3c3c3c3 waiting 4s");
+    RouteDiscovery r = {};
+    r.route_count = 2; r.route[0] = 0xB2B2B2B2u; r.route[1] = kBroadcast;
+    r.snr_towards_count = 3; r.snr_towards[0] = 25; r.snr_towards[1] = kUnknownSnr; r.snr_towards[2] = -14;
+    r.route_back_count = 1; r.route_back[0] = 0xB2B2B2B2u;
+    r.snr_back_count = 2; r.snr_back[0] = 1; r.snr_back[1] = 16;
+    CHECK(!t.answered(0xD4D4D4D4u, 0x77u, r, 4000) && !t.answered(0xC3C3C3C3u, 0x78u, r, 4000));
+    CHECK(t.answered(0xC3C3C3C3u, 0x77u, r, 4000) && !t.answered(0xC3C3C3C3u, 0x77u, r, 4100));
+    t.format(out, sizeof(out), 9000);
+    CHECK(std::string(out) == "> !c3c3c3c3 in 3s: me > !b2b2b2b2 6.2dB > ? ?dB > !c3c3c3c3 -3.5dB | !c3c3c3c3 > !b2b2b2b2 0.2dB > me 4.0dB");
+    char small[12];
+    t.format(small, sizeof(small), 9000);
+    CHECK(std::string(small) == "> !c3c3c3c3");
+    TraceRun w;
+    w.started(1, 1, 0xFFFFF000u);
+    CHECK(w.waitMs(0x00001000u) == TraceRun::kCooldownMs - 0x2000u);
+}
+
+TEST(mt_trace_node, "UNIT-MT-095", "A node to trace is 8 hex digits, or the last 4 of exactly one node heard in the last two hours") {
+    uint32_t node = 0;
+    uint16_t suffix = 0;
+    CHECK(parseNode("!c99a6ef5", node) && node == 0xC99A6EF5u && !parseNode("6ef5", node) && !parseNode("00000000", node));
+    CHECK(parseNodeSuffix("6ef5", suffix) && suffix == 0x6EF5 && parseNodeSuffix("!6EF5", suffix) && suffix == 0x6EF5);
+    CHECK(!parseNodeSuffix("6ef", suffix) && !parseNodeSuffix("6ef5a", suffix) && !parseNodeSuffix("6efg", suffix));
+    OnlineNodes o;
+    uint32_t found[2];
+    o.heard(0xC99A6EF5u, 100);
+    o.heard(0x12346EF5u, 200);
+    o.heard(0xAAAA0001u, 300);
+    CHECK(o.withSuffix(0x0001, 300, found, 2) == 1 && found[0] == 0xAAAA0001u);
+    CHECK(o.withSuffix(0x6EF5, 300, found, 2) == 2);
+    CHECK(o.withSuffix(0x6EF5, 150 + OnlineNodes::kOnlineS, found, 2) == 1 && found[0] == 0x12346EF5u);
+    CHECK(o.withSuffix(0xBEEF, 300, found, 2) == 0);
 }
 
 TEST(mt_position_reply_gate, "UNIT-MT-092", "A position request is answered at most once every 3 minutes, wrap-safe") {

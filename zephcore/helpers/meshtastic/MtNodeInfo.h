@@ -105,6 +105,22 @@ public:
 		return false;
 	}
 
+	/* The nodes online whose number ends in suffix, at most max of them in out; how many there are. */
+	int withSuffix(uint16_t suffix, uint32_t now_s, uint32_t *out, int max) const
+	{
+		int n = 0;
+
+		for (int i = 0; i < kSlots; i++) {
+			if (online(i, now_s) && (uint16_t)_node[i] == suffix) {
+				if (n < max) {
+					out[n] = _node[i];
+				}
+				n++;
+			}
+		}
+		return n;
+	}
+
 	uint32_t count(uint32_t now_s) const
 	{
 		uint32_t n = 0;

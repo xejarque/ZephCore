@@ -101,7 +101,19 @@ struct PositionAsk {
 	bool want_ack;
 };
 
-/* The NAK a frame for us gets when it asks for an ACK and does not open (ReliableRouter). */
+/* The answer to a traceroute of ours, with our SNR added. */
+struct TraceAnswer {
+	uint32_t from;
+	uint32_t id;          /* its own packet id, which an ACK names */
+	uint32_t request_id;  /* the id of our traceroute */
+	uint8_t channel_id;
+	int8_t snr_x4;
+	bool ack;             /* asks for an ACK we owe at hop limit 0: heard from its sender, or sent through us */
+	RouteDiscovery route;
+};
+
+/* A Routing frame on a channel answering one for us: the NAK a frame gets when it asks for an
+ * ACK and does not open (ReliableRouter), or an ACK (reason ROUTING_NONE). */
 struct Nak {
 	uint32_t to;
 	uint32_t request_id;
@@ -158,6 +170,8 @@ public:
 	virtual void onNodeInfoRequest(const NodeInfoAsk &ask) { (void)ask; }
 	/* A traceroute asks for our answer. */
 	virtual void onTraceRequest(const TraceAsk &ask) { (void)ask; }
+	/* A node answered our traceroute. */
+	virtual void onTraceAnswer(const TraceAnswer &answer) { (void)answer; }
 	/* A node asks for our position. */
 	virtual void onPositionRequest(const PositionAsk &ask) { (void)ask; }
 	/* A frame for us asking for an ACK did not open: send nak. */
@@ -251,6 +265,9 @@ public:
 			size_t cap, uint8_t hop_limit = kOwnHopLimit);
 	/* The traceroute answering ask (TraceRouteModule::allocReply, setReplyTo). */
 	size_t buildTraceReply(const TraceAsk &ask, uint8_t *out, size_t cap);
+	/* Our traceroute to a node (TraceRouteModule::startTraceRoute): want_response and want_ack,
+	 * an empty route. *id is its packet id, which the answer names. */
+	size_t buildTraceStart(uint8_t channel_id, uint32_t to, uint8_t *out, size_t cap, uint32_t *id);
 	/* Our position answering ask (PositionModule::allocReply, setReplyTo). */
 	size_t buildPositionReply(const PositionAsk &ask, const Position &pos, uint8_t *out, size_t cap);
 	/* nak on a channel: the node may not hold our key, and no Routing goes as PKI. */
@@ -325,6 +342,7 @@ private:
 	void deliverPki(const Header &h, const Data &d, int8_t snr_x4, Sink &sink);
 	/* A traceroute we hear is answered when it asks us, and its repeat carries our hop. */
 	void traceRequest(const Header &h, const Data &d, uint8_t channel_id, int8_t snr_x4, Sink &sink);
+	void traceAnswer(const Header &h, const Data &d, uint8_t channel_id, int8_t snr_x4, Sink &sink);
 	void traceRelay(const Header &h, const Data &d, const Channel &c, int8_t snr_x4, uint8_t *relay_out,
 			size_t *relay_len);
 	/* A frame for us that no key opens: a NAK when it asks for an ACK, the first time. */

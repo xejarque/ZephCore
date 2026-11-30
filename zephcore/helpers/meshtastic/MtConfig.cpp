@@ -80,28 +80,6 @@ bool parseUint(const char *s, uint32_t max, uint32_t &out)
 	return true;
 }
 
-/* "!a1b2c3d4" or "a1b2c3d4": a node number, never 0. */
-bool parseNode(const char *s, uint32_t &out)
-{
-	char *end;
-
-	if (*s == '!') {
-		s++;
-	}
-	for (int i = 0; i < 8; i++) {
-		if (!isxdigit((unsigned char)s[i])) {
-			return false;
-		}
-	}
-	unsigned long v = strtoul(s, &end, 16);
-
-	if (end - s != 8 || *end != '\0' || v == 0) {
-		return false;
-	}
-	out = (uint32_t)v;
-	return true;
-}
-
 uint32_t *findZeroHopNode(RepeaterPrefs &p, uint32_t node)
 {
 	for (uint32_t &n : p.zerohop_nodes) {
@@ -168,6 +146,48 @@ void zeroHopShow(const RepeaterPrefs &p, char *reply, size_t cap)
 }
 
 } /* namespace */
+
+namespace {
+
+/* digits hex digits, after an optional '!', and nothing more. */
+bool parseHex(const char *s, int digits, uint32_t &out)
+{
+	char *end;
+
+	if (*s == '!') {
+		s++;
+	}
+	for (int i = 0; i < digits; i++) {
+		if (!isxdigit((unsigned char)s[i])) {
+			return false;
+		}
+	}
+	const unsigned long v = strtoul(s, &end, 16);
+
+	if (end - s != digits || *end != '\0') {
+		return false;
+	}
+	out = (uint32_t)v;
+	return true;
+}
+
+} /* namespace */
+
+bool parseNode(const char *s, uint32_t &out)
+{
+	return parseHex(s, 8, out) && out != 0;
+}
+
+bool parseNodeSuffix(const char *s, uint16_t &out)
+{
+	uint32_t v;
+
+	if (!parseHex(s, 4, v)) {
+		return false;
+	}
+	out = (uint16_t)v;
+	return true;
+}
 
 const char *roleName(uint8_t role) { return nameOf(kRoles, role); }
 

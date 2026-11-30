@@ -84,6 +84,9 @@ public:
 	virtual bool onMtChannelAdded(const char* slot) { (void)slot; return true; }
 	virtual void onMtChannelRemoved(const char* slot) { (void)slot; }
 	virtual void formatMtStatsReply(char* reply, size_t cap) { (void)cap; strcpy(reply, "not available"); }
+	/* "set z.mt.trace <node>" and "get z.mt.trace": our traceroute and its route. */
+	virtual void startMtTrace(const char* target, char* reply, size_t cap) { (void)target; (void)cap; strcpy(reply, "not available"); }
+	virtual void formatMtTrace(char* reply, size_t cap) { (void)cap; strcpy(reply, "not available"); }
 	/* "get z.info" and "get z.stats": the role fills what it has (storage and contacts; the counters). */
 	virtual void fillZInfo(zinfo::Info& info) { (void)info; }
 	virtual void fillZStats(zinfo::Stats& stats) { (void)stats; }

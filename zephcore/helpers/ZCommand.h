@@ -113,6 +113,7 @@ inline constexpr Help kHelp[] = {
 	{"mt.channel.remove", "Remove <name> (companion).", Mode::Required},
 	{"mt.stats", "Meshtastic receive and relay counters.", Mode::Report},
 	{"mt.neighbors", "[page] [recent] Meshtastic nodes heard directly.", Mode::Paged},
+	{"mt.trace", "[<node>] Trace a node (8 or last 4 hex digits; @[contact] on a companion), one per 30 s. Alone: the last route.", Mode::Setting},
 	{"mt.ping.enable", "on [<command>]|off. Enabling requires a trigger.", Mode::Setting},
 	{"mt.ping.trigger", "<command> (1-15 chars, no spaces).", Mode::Setting},
 	{"mt.ping", "bot state, trigger and counters.", Mode::Report, "mt.ping.status"},

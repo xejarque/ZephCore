@@ -268,6 +268,69 @@ void MtRelayPort::answerTrace(const mt::TraceAsk &ask)
 	}
 }
 
+void MtRelayPort::startTrace(uint32_t node, uint8_t channel, uint32_t now_ms, char *reply, size_t cap)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	uint32_t id = 0;
+	const uint32_t wait_ms = _trace.waitMs(now_ms);
+
+	if (node == mt::kBroadcast || node == _bridge.self()) {
+		snprintf(reply, cap, "Error: not a node to trace");
+		return;
+	}
+	if (wait_ms > 0) {
+		snprintf(reply, cap, "Error: wait %us", (unsigned)((wait_ms + 999u) / 1000u));
+		return;
+	}
+	const size_t n = _bridge.buildTraceStart(channel, node, frame, sizeof(frame), &id);
+
+	if (n == 0 || !send(frame, n)) {
+		snprintf(reply, cap, "Error: not sent");
+		return;
+	}
+	_trace.started(node, id, now_ms);
+	snprintf(reply, cap, "OK: trace sent to !%08x", (unsigned)node);
+}
+
+bool MtRelayPort::findNode(const char *target, uint32_t &node, char *reply, size_t cap) const
+{
+	uint32_t found[2];
+	uint16_t suffix;
+
+	if (mt::parseNode(target, node)) {
+		return true;
+	}
+	if (!mt::parseNodeSuffix(target, suffix)) {
+		snprintf(reply, cap, "Error: a node is 8 or the last 4 hex digits");
+		return false;
+	}
+	const int n = _online.withSuffix(suffix, uptimeS(), found, 2);
+
+	if (n == 1) {
+		node = found[0];
+		return true;
+	}
+	if (n == 0) {
+		snprintf(reply, cap, "Error: no node ending in %04x heard in 2 h", (unsigned)suffix);
+	} else {
+		snprintf(reply, cap, "Error: %04x is !%08x, !%08x%s", (unsigned)suffix, (unsigned)found[0],
+			 (unsigned)found[1], n > 2 ? "..." : "");
+	}
+	return false;
+}
+
+bool MtRelayPort::traceAnswered(const mt::TraceAnswer &answer, uint32_t now_ms)
+{
+	const bool ours = _trace.answered(answer.from, answer.request_id, answer.route, now_ms);
+
+	if (answer.ack) {
+		const mt::Nak ack = {answer.from, answer.id, mt::ROUTING_NONE, answer.snr_x4, 0};
+
+		sendNak(ack, answer.channel_id);
+	}
+	return ours;
+}
+
 void MtRelayPort::answerPosition(const mt::PositionAsk &ask, uint32_t now_ms, Source &src)
 {
 	uint8_t frame[mt::kMaxTxFrame];

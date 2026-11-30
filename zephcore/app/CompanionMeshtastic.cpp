@@ -167,6 +167,49 @@ void CompanionMesh::mtFillDashboard(struct ui_dash &d)
 		 mt::relayName(prefs.mt.relay));
 }
 
+/* "@[name]", as the app writes a mention: the Meshtastic contact of that name. */
+bool CompanionMesh::mtMentionedNode(const char *target, uint32_t &node, char *reply, size_t cap)
+{
+	const size_t n = strlen(target);
+	ContactInfo c;
+
+	if (n < 4 || target[n - 1] != ']') {
+		snprintf(reply, cap, "Error: a contact is @[name]");
+		return false;
+	}
+	for (int i = 0; i < getNumContacts(); i++) {
+		if (getContactByIdx((uint32_t)i, c) && c.sync_since != 0 && strlen(c.name) == n - 3 && strncmp(c.name, target + 2, n - 3) == 0 &&
+		    mtNodeOf(c, node)) {
+			return true;
+		}
+	}
+	snprintf(reply, cap, "Error: no Meshtastic contact %.*s", (int)(n - 3), target + 2);
+	return false;
+}
+
+/* The traceroute goes on the first Meshtastic channel, where our NodeInfo goes. */
+void CompanionMesh::mtStartTrace(const char *target, char *reply, size_t cap)
+{
+	const int ch = mtFirstChannel();
+	uint32_t node;
+
+	if (ch < 0) {
+		snprintf(reply, cap, "Error: no Meshtastic channel");
+		return;
+	}
+	const bool found = strncmp(target, "@[", 2) == 0 ? mtMentionedNode(target, node, reply, cap)
+							 : _mtport.findNode(target, node, reply, cap);
+
+	if (found) {
+		_mtport.startTrace(node, (uint8_t)ch, (uint32_t)_ms->getMillis(), reply, cap);
+	}
+}
+
+void CompanionMesh::mtFormatTrace(char *reply, size_t cap) const
+{
+	_mtport.formatTrace(reply, cap, (uint32_t)_ms->getMillis());
+}
+
 void CompanionMesh::mtFormatStats(char *reply, size_t cap) const
 {
 	_mtport.formatStats(reply, cap);
@@ -662,6 +705,22 @@ void CompanionMesh::MtSink::onTraceRequest(const mt::TraceAsk &ask)
 void CompanionMesh::MtSink::onPositionRequest(const mt::PositionAsk &ask)
 {
 	m._mtport.answerPosition(ask, (uint32_t)m._ms->getMillis(), m._mt_source);
+}
+
+/* The route goes to the text console and the v-contact chat as it arrives. */
+void CompanionMesh::MtSink::onTraceAnswer(const mt::TraceAnswer &answer)
+{
+	const uint32_t now_ms = (uint32_t)m._ms->getMillis();
+	char line[MAX_TEXT_LEN + 1];
+
+	if (!m._mtport.traceAnswered(answer, now_ms)) {
+		return;
+	}
+	m._mtport.formatTrace(line, sizeof(line), now_ms);
+	if (m._console_notice) {
+		m._console_notice(line);
+	}
+	m.vcontactNotify(line);
 }
 
 bool CompanionMesh::MtSource::position(mt::Position &pos)

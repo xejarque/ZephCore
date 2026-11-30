@@ -12,6 +12,7 @@
 
 #include <helpers/meshtastic/MtConfig.h>
 #include <helpers/battery_curve.h>
+#include <Serial.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -146,6 +147,20 @@ void RepeaterMesh::MtSink::onPositionRequest(const mt::PositionAsk &ask)
 	m._mtport.answerPosition(ask, (uint32_t)m._ms->getMillis(), m._mt_source);
 }
 
+/* The route goes to the console as it arrives; a remote admin reads it with mt.trace. */
+void RepeaterMesh::MtSink::onTraceAnswer(const mt::TraceAnswer &answer)
+{
+	const uint32_t now_ms = (uint32_t)m._ms->getMillis();
+	char line[160];
+
+	if (m._mtport.traceAnswered(answer, now_ms)) {
+		m._mtport.formatTrace(line, sizeof(line), now_ms);
+		Serial.print("\r\n  -> ");
+		Serial.print(line);
+		Serial.print("\r\n");
+	}
+}
+
 bool RepeaterMesh::MtSink::peerKey(uint32_t node, uint8_t key[32])
 {
 	return m._store->getMtKey(node, key);
@@ -276,6 +291,20 @@ void RepeaterMesh::mtFormatNeighbours(char *reply, size_t cap, size_t page, bool
 {
 	neighbours::format(reply, cap, "Meshtastic neighbors",
 			   MtNeighbours(_mtport.neighbours(), (uint32_t)(k_uptime_get() / 1000)), page, recent);
+}
+
+void RepeaterMesh::mtStartTrace(const char *target, char *reply, size_t cap)
+{
+	uint32_t node;
+
+	if (_mtport.findNode(target, node, reply, cap)) {
+		_mtport.startTrace(node, kPrimaryChannel, (uint32_t)_ms->getMillis(), reply, cap);
+	}
+}
+
+void RepeaterMesh::mtFormatTrace(char *reply, size_t cap) const
+{
+	_mtport.formatTrace(reply, cap, (uint32_t)_ms->getMillis());
 }
 
 void RepeaterMesh::mtFormatStats(char *reply, size_t cap) const

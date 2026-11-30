@@ -1818,6 +1818,21 @@
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
+      "id": "UNIT-MT-093",
+      "name": "Our traceroute asks for an answer and an ACK; its answer to us gets our SNR on the way back, and an ACK only when heard from its sender",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-094",
+      "name": "Our traceroute waits 30 s after the last, keeps the answer of the last one only, and shows the route out and back",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-095",
+      "name": "A node to trace is 8 hex digits, or the last 4 of exactly one node heard in the last two hours",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
       "id": "UNIT-CLIPARSE-001",
       "name": "A plain decimal timestamp is accepted",
       "source": "tests/unit/cli_parse_tests.cpp"

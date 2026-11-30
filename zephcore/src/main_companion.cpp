@@ -824,6 +824,17 @@ static void companion_cli_run(const char *line)
 	zephcore_usb_companion_write_text("\r\n", 2);
 }
 
+/* A line nobody asked for, on a text console session only: never inside an app's frames. */
+static void companion_console_notice(const char *line)
+{
+	if (!zephcore_usb_companion_is_text_session()) {
+		return;
+	}
+	zephcore_usb_companion_write_text("\r\n  -> ", 7);
+	zephcore_usb_companion_write_text(line, strlen(line));
+	zephcore_usb_companion_write_text("\r\n", 2);
+}
+
 /* USB adapter callback (sysworkq): queue the line for companion_cli_run(). */
 static void companion_cli_dispatch(const char *line)
 {
@@ -1224,6 +1235,7 @@ int main(void)
 	zephcore_usb_companion_init(&link_cbs);
 	/* The text CLI starts when the first byte is not '<'. */
 	zephcore_usb_companion_set_cli_line_cb(companion_cli_dispatch);
+	companion_mesh.setConsoleNotice(companion_console_notice);
 	interface_manager.addInterface(InterfaceType::USB, &usb_interface);
 #endif
 #if IS_ENABLED(CONFIG_ZEPHCORE_TRANSPORT_TCP)

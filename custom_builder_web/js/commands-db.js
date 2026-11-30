@@ -225,6 +225,17 @@ window.ZEPHTACORE_COMMANDS = [
     tags: ["meshtastic", "vecinos", "topologia"]
   },
   {
+    name: "mt.trace",
+    category: "meshtastic",
+    type: "action",
+    params: "[nodo]",
+    default: "-",
+    desc: "Traceroute a un nodo Meshtastic: 8 dígitos hex, los 4 últimos de un nodo oído en 2 h, o @[contacto] en el companion. Uno cada 30 s. Sin nodo, muestra la última ruta, ida y vuelta, con el SNR de cada salto.",
+    descEn: "Trace a Meshtastic node: 8 hex digits, the last 4 of a node heard in 2 h, or @[contact] on a companion. One every 30 s. Without a node, shows the last route out and back with each hop's SNR.",
+    example: "mt.trace 6ef5",
+    tags: ["meshtastic", "traceroute", "ruta"]
+  },
+  {
     name: "mt.hopstats",
     category: "meshtastic",
     type: "report",

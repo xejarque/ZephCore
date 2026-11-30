@@ -170,6 +170,9 @@ TEST(zcmd_public_routes, "UNIT-ZCMD-012", "Public extension syntax routes querie
     CHECK(routes("mt.role", "get z.mt.role"));
     CHECK(routes("mt.role router", "set z.mt.role router"));
     CHECK(routes("mt.nodeinfo", "mt.nodeinfo"));
+    CHECK(routes("mt.trace", "get z.mt.trace"));
+    CHECK(routes("mt.trace 6ef5", "set z.mt.trace 6ef5"));
+    CHECK(routes("mt.trace @[EA3JCD (MT)]", "set z.mt.trace @[EA3JCD (MT)]"));
     CHECK(routes("mt.nodeinfo.interval", "get z.mt.nodeinfo"));
     CHECK(routes("mt.nodeinfo.interval 3600", "set z.mt.nodeinfo 3600"));
     CHECK(routes("mt.channel", "get z.mt.channel"));

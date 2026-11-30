@@ -156,6 +156,7 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
     void onNakDue(const mt::Nak& nak) override;
     void onTraceRequest(const mt::TraceAsk& ask) override;
     void onPositionRequest(const mt::PositionAsk& ask) override;
+    void onTraceAnswer(const mt::TraceAnswer& answer) override;
     bool peerKey(uint32_t node, uint8_t key[32]) override;
   };
   mt::Bridge _mt{MtRelayPort::aesBlock};
@@ -177,6 +178,8 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   void mtPing(const char* text, size_t len, uint32_t id, int8_t snr_x4, uint8_t hops, uint8_t relay, bool relayed);
   void mtTick();
   void mtFormatStats(char* reply, size_t cap) const;
+  void mtStartTrace(const char* target, char* reply, size_t cap);
+  void mtFormatTrace(char* reply, size_t cap) const;
   void mtFormatNeighbours(char* reply, size_t cap, size_t page, bool recent) const;
 #endif
   mesh::GroupChannel _ping_channel;  // PING_MC_CHANNEL
@@ -440,6 +443,8 @@ public:
 	const char* sendMtNodeInfo() override;
   void formatMtStatsReply(char* reply, size_t cap) override { mtFormatStats(reply, cap); }
   void formatMtNeighbours(char* reply, size_t cap, size_t page, bool recent) override { mtFormatNeighbours(reply, cap, page, recent); }
+  void startMtTrace(const char* target, char* reply, size_t cap) override { mtStartTrace(target, reply, cap); }
+  void formatMtTrace(char* reply, size_t cap) override { mtFormatTrace(reply, cap); }
 #endif
   void formatMcNeighbours(char* reply, size_t cap, size_t page, bool recent) override;
   ping::Stats* pingStats() override { return &_ping_stats; }

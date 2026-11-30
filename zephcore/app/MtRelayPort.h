@@ -14,6 +14,7 @@
 #include <helpers/meshtastic/MtConfig.h>
 #include <helpers/meshtastic/MtNodeInfo.h>
 #include <helpers/meshtastic/MtPolicy.h>
+#include <helpers/meshtastic/MtTrace.h>
 #include <helpers/meshtastic/MtZeroHop.h>
 #include <mesh/Mesh.h>
 
@@ -84,6 +85,17 @@ public:
 		     uint8_t hop_limit);
 	/* Our answer to a traceroute, as TraceRouteModule's. */
 	void answerTrace(const mt::TraceAsk &ask);
+	/* "set z.mt.trace <node>": our traceroute to node on channel, as TraceRouteModule's, the
+	 * next one 30 s after the last; reply says it went out or why not. */
+	void startTrace(uint32_t node, uint8_t channel, uint32_t now_ms, char *reply, size_t cap);
+	/* The node target names: 8 hex digits, or the last 4 of a node heard in the last 2 h. False
+	 * with the reason in reply when it names none, or more than one. */
+	bool findNode(const char *target, uint32_t &node, char *reply, size_t cap) const;
+	/* An answer to a traceroute of ours, ACKed when owed. True when it answers the last one: the
+	 * route is kept. */
+	bool traceAnswered(const mt::TraceAnswer &answer, uint32_t now_ms);
+	/* "get z.mt.trace": the last traceroute and its route. */
+	void formatTrace(char *reply, size_t cap, uint32_t now_ms) const { _trace.format(reply, cap, now_ms); }
 	/* Our position to a node that asks, as PositionModule's: nothing within 3 minutes of the
 	 * last answer, a NO_RESPONSE NAK when src has no position. */
 	void answerPosition(const mt::PositionAsk &ask, uint32_t now_ms, Source &src);
@@ -132,6 +144,7 @@ private:
 	mt::OnlineNodes _online;
 	mt::NodeInfoGate _nodeinfo_gate;
 	mt::PositionReplyGate _position_gate;
+	mt::TraceRun _trace;
 
 	uint32_t slotMs() const;
 	uint32_t drawDelay(mt::TxWindow window, int8_t snr_x4) const;

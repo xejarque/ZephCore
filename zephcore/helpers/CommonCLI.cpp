@@ -365,6 +365,14 @@ bool CommonCLI::handleMtCmd(uint32_t sender_timestamp, const char* command, char
 		_callbacks->formatMtStatsReply(reply, cap);
 		return true;
 	}
+	if (strcmp(command, "get z.mt.trace") == 0) {
+		_callbacks->formatMtTrace(reply, cap);
+		return true;
+	}
+	if (strncmp(command, "set z.mt.trace ", 15) == 0) {
+		_callbacks->startMtTrace(command + 15, reply, cap);
+		return true;
+	}
 	mt::CmdResult r = mt::handleCommand(_prefs->mt, command, reply, cap, _callbacks->mtStandalone());
 
 	if (r.changed) {

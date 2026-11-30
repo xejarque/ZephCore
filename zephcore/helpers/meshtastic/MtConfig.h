@@ -241,6 +241,11 @@ struct CmdResult {
 CmdResult handleCommand(RepeaterPrefs &p, const char *command, char *reply, size_t cap,
 			bool standalone);
 
+/* "!a1b2c3d4" or "a1b2c3d4": a node number, never 0. */
+bool parseNode(const char *s, uint32_t &out);
+/* "!c3d4" or "c3d4": the last two bytes of a node number. */
+bool parseNodeSuffix(const char *s, uint16_t &out);
+
 /* Standard base64 into out; length, or -1 on bad input or overflow. */
 int base64Decode(const char *s, uint8_t *out, size_t cap);
 

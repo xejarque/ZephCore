@@ -535,6 +535,7 @@ set(ZEPHTACORE_MT_SOURCES
   app/MtRelayPort.cpp
   helpers/meshtastic/MtWire.cpp
   helpers/meshtastic/MtBridge.cpp
+  helpers/meshtastic/MtTrace.cpp
   helpers/meshtastic/MtPki.cpp
   helpers/meshtastic/MtConfig.cpp
 )

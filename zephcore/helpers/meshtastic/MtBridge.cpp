@@ -526,6 +526,8 @@ void Bridge::deliverData(const Header &h, const Data &d, uint8_t channel_id, int
 
 			sink.onPositionRequest(ask);
 		}
+	} else if (d.portnum == PORT_TRACEROUTE && channel_id != kNoChannel && d.request_id != 0 && h.to == _self) {
+		traceAnswer(h, d, channel_id, snr_x4, sink);
 	} else if (d.portnum == PORT_TRACEROUTE && channel_id != kNoChannel) {
 		traceRequest(h, d, channel_id, snr_x4, sink);
 	} else if (d.portnum == PORT_ROUTING && h.to == _self && d.request_id != 0) {
@@ -559,6 +561,25 @@ void Bridge::traceRequest(const Header &h, const Data &d, uint8_t channel_id, in
 	ask.reply_hops = responseHopLimitFor(h, d.has_bitfield, _hops);
 	ask.want_ack = h.wantAck();
 	sink.onTraceRequest(ask);
+}
+
+/* Our SNR goes on the way back; a reply heard from its sender or sent through us is owed an ACK
+ * at hop limit 0 (ReliableRouter::sniffReceived). */
+void Bridge::traceAnswer(const Header &h, const Data &d, uint8_t channel_id, int8_t snr_x4, Sink &sink)
+{
+	TraceAnswer a;
+
+	if (!decodeRouteDiscovery(d.payload, d.payload_len, a.route)) {
+		return;
+	}
+	traceAppend(a.route, false, hopsTaken(h, d.has_bitfield), snr_x4, _self, true);
+	a.from = h.from;
+	a.id = h.id;
+	a.request_id = d.request_id;
+	a.channel_id = channel_id;
+	a.snr_x4 = snr_x4;
+	a.ack = h.wantAck() && (h.hopsAway() == 0 || h.next_hop != 0);
+	sink.onTraceAnswer(a);
 }
 
 /* The repeat of a traceroute carries our hop, re-encrypted under the same nonce. Left as it
@@ -600,6 +621,29 @@ size_t Bridge::buildTraceReply(const TraceAsk &ask, uint8_t *out, size_t cap)
 	t.want_ack = ask.want_ack;
 	t.hops = ask.reply_hops;
 	return t.ch && t.payload_len ? buildFrame(t, out, cap) : 0;
+}
+
+size_t Bridge::buildTraceStart(uint8_t channel_id, uint32_t to, uint8_t *out, size_t cap, uint32_t *id)
+{
+	const RouteDiscovery empty = {};
+	uint8_t route[kMaxFrame];
+	TxSpec t;
+	Header h;
+
+	t.ch = find(channel_id);
+	t.to = to;
+	t.port = PORT_TRACEROUTE;
+	t.payload = route;
+	t.payload_len = encodeRouteDiscovery(empty, route, sizeof(route));
+	t.want_response = true;
+	t.want_ack = true;
+	const size_t n = t.ch ? buildFrame(t, out, cap) : 0;
+
+	if (n == 0 || !parseHeader(out, n, h)) {
+		return 0;
+	}
+	*id = h.id;
+	return n;
 }
 
 size_t Bridge::buildFrame(const TxSpec &t, uint8_t *out, size_t cap)

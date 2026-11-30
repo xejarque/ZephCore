@@ -132,6 +132,8 @@ public:
 	void setRadioReconfigureCallback(RadioReconfigureCallback cb) { _radio_reconfig_cb = cb; }
 	void setPinChangeCallback(PinChangeCallback cb) { _pin_change_cb = cb; }
 	void setCLICallback(CompanionCLICallback cb) { _cli_exec_cb = cb; }
+	/* Where a line nobody asked for goes on the text console (a traceroute's answer). */
+	void setConsoleNotice(void (*cb)(const char *line)) { _console_notice = cb; }
 
 	/* The companion CLI (upstream MyMesh::handleCommand). Front-ends: the app's
 	 * CMD_RUN_CLI_COMMAND, the USB text console and the v-contact chat (all
@@ -338,6 +340,7 @@ private:
 		void onNakDue(const mt::Nak &nak) override;
 		void onTraceRequest(const mt::TraceAsk &ask) override;
 		void onPositionRequest(const mt::PositionAsk &ask) override;
+		void onTraceAnswer(const mt::TraceAnswer &answer) override;
 	};
 	/* The position MeshCore adverts carry. */
 	struct MtSource : MtRelayPort::Source {
@@ -461,6 +464,9 @@ public:
 	void mtApplyListen();
 	void mtFormatStats(char *reply, size_t cap) const;
 	void mtFormatNeighbours(char *reply, size_t cap, size_t page, bool recent);
+	void mtStartTrace(const char *target, char *reply, size_t cap);
+	bool mtMentionedNode(const char *target, uint32_t &node, char *reply, size_t cap);
+	void mtFormatTrace(char *reply, size_t cap) const;
 	void mtFillDashboard(struct ui_dash &d);
 private:
 #endif
@@ -470,6 +476,7 @@ private:
 	mesh::MainBoard *_board = nullptr;
 	RadioReconfigureCallback _radio_reconfig_cb;
 	PinChangeCallback _pin_change_cb;
+	void (*_console_notice)(const char *line) = nullptr;
 
 	/* Contact dump. The bound and the v-contact's inclusion are snapshotted at
 	 * PACKET_CONTACT_START, so the dump never streams more than the total it
