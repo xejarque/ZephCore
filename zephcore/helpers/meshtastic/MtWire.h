@@ -87,6 +87,7 @@ struct Data {
 	uint32_t emoji;     /* non zero: the payload is a reaction to reply_id */
 	bool want_response;
 	uint8_t bitfield;
+	bool has_bitfield;  /* sent by Meshtastic 2.5+, which always sets hop_start */
 };
 
 /* False when the buffer is not well formed protobuf or has no portnum in 1..511. */

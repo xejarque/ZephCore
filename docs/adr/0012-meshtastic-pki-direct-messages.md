@@ -1,6 +1,6 @@
 # ADR 0012 — Meshtastic PKI direct messages in Zephtacore
 
-Status: accepted (2026-11-09)
+Status: accepted (2026-11-09); the NodeInfo we answer and send unasked follows ADR 0022 since 2026-11-30
 
 ## Context
 

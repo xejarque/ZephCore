@@ -5,6 +5,7 @@
 #include <helpers/ContactChange.h>
 #include <helpers/meshtastic/MtBridge.h>
 #include <helpers/meshtastic/MtPolicy.h>
+#include <helpers/meshtastic/MtNodeInfo.h>
 #include <helpers/meshtastic/MtDiscriminate.h>
 #include <helpers/meshtastic/MtConfig.h>
 #include <helpers/meshtastic/MtFirewall.h>
@@ -147,15 +148,13 @@ struct Capture : Sink {
     std::vector<Ack> acks;
     std::vector<std::pair<uint32_t, uint32_t>> repeats;  // (from, packet id) of a frame it already took
     std::vector<std::pair<uint32_t, uint32_t>> acks_for_ack;  // (from, request id)
-    std::vector<std::pair<uint8_t, uint32_t>> info_requests;  // (channel, from)
-    std::vector<uint8_t> info_request_hops;
+    std::vector<NodeInfoAsk> asks;
     std::vector<uint32_t> unknown_keys;
     void onAck(uint32_t from, uint32_t id, uint32_t reason) override { acks.push_back({from, id, reason}); }
     void onDirectRepeat(uint32_t from, uint32_t id, int8_t, uint8_t) override { repeats.push_back({from, id}); }
     void onAckForAck(uint32_t from, uint32_t id, int8_t) override { acks_for_ack.push_back({from, id}); }
-    void onNodeInfoRequest(uint8_t ch, uint32_t from, int8_t, uint8_t hops) override {
-        info_requests.push_back({ch, from});
-        info_request_hops.push_back(hops);
+    void onNodeInfoRequest(const NodeInfoAsk& ask) override {
+        asks.push_back(ask);
     }
     void onUnknownKey(uint32_t from) override { unknown_keys.push_back(from); }
     bool peerKey(uint32_t node, uint8_t key[32]) override {
@@ -825,21 +824,45 @@ TEST(mt_want_ack, "UNIT-MT-024", "A PKI direct text can ask for an ACK, and the 
     CHECK(parseHeader(frame, n, h) && !h.wantAck());
 }
 
-TEST(mt_nodeinfo_request, "UNIT-MT-025", "A unicast NodeInfo asking for ours reaches the sink; a broadcast one does not") {
+TEST(mt_nodeinfo_request, "UNIT-MT-025", "A NodeInfo asking for one reaches the sink; only one to us or to everyone is for us to answer") {
     Bridge a = makePkiNode(0xA1A1A1A1u, "alpha", 1, 7), b = makeNode(0xB2B2B2B2u, "beta", 2);
     uint8_t frame[kMaxFrame], relay[kMaxFrame];
     size_t relay_len;
     Capture cap;
+    Header h;
     size_t n = a.buildNodeInfoTo(3, 0xB2B2B2B2u, true, frame, sizeof(frame));
+    CHECK(parseHeader(frame, n, h));
     CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED);
-    CHECK(cap.users.size() == 1 && cap.info_requests.size() == 1 && cap.info_requests[0].first == 3 &&
-          cap.info_requests[0].second == 0xA1A1A1A1u);
+    CHECK(cap.users.size() == 1 && cap.asks.size() == 1 && cap.asks[0].channel_id == 3 &&
+          cap.asks[0].from == 0xA1A1A1A1u && cap.asks[0].id == h.id && cap.asks[0].to_us && !cap.asks[0].want_ack);
     n = a.buildNodeInfoTo(3, 0xB2B2B2B2u, false, frame, sizeof(frame));
-    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.info_requests.size() == 1);
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.asks.size() == 1);
     n = a.buildNodeInfoTo(3, kBroadcast, true, frame, sizeof(frame));
-    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.info_requests.size() == 1);
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.asks.size() == 2 &&
+          cap.asks[1].to_us);
     n = a.buildNodeInfoTo(3, 0xC3C3C3C3u, true, frame, sizeof(frame));  // for another node
-    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.info_requests.size() == 1);
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.asks.size() == 3 &&
+          !cap.asks[2].to_us);
+}
+
+TEST(mt_nodeinfo_reply, "UNIT-MT-079", "Our NodeInfo answering a request goes to the asker with its id as request_id, its want_ack and the answer's hop limit") {
+    Bridge a = makePkiNode(0xA1A1A1A1u, "alpha", 1, 7), b = makeNode(0xB2B2B2B2u, "beta", 2);
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame];
+    size_t relay_len;
+    const NodeInfoAsk ask = {0xA1A1A1A1u, 0x12345678u, 3, 0, 2, true, true};
+    size_t n = b.buildNodeInfoReply(3, ask, frame, sizeof(frame));
+    Header h;
+    CHECK(n > 0 && parseHeader(frame, n, h) && h.to == 0xA1A1A1A1u && h.from == 0xB2B2B2B2u &&
+          h.wantAck() && h.hopLimit() == 2 && h.hopStart() == 2);
+    Capture cap;
+    CHECK(a.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.users.size() == 1 &&
+          cap.asks.empty() && std::string(cap.users[0].second.long_name) == "beta");
+    memcpy(plain, frame + kHeaderLen, n - kHeaderLen);
+    CHECK(ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, n - kHeaderLen));
+    Data d;
+    CHECK(decodeData(plain, n - kHeaderLen, d) && d.portnum == PORT_NODEINFO && d.request_id == 0x12345678u &&
+          !d.want_response);
+    CHECK(b.buildNodeInfoReply(9, ask, frame, sizeof(frame)) == 0);  // no such channel
 }
 
 TEST(mt_unknown_key, "UNIT-MT-026", "A PKI frame for us from a node with no key calls the sink once; known keys do not") {
@@ -896,6 +919,83 @@ TEST(mt_nodeinfo_limit, "UNIT-MT-072", "Our own NodeInfo goes out once per node 
     CHECK(w.allow(9, 0xFFFFFFF0u, hour));
     CHECK(!w.allow(10, 0x00000010u, hour));
     CHECK(w.allow(10, 0xFFFFFFF0u + NodeInfoLimit::kGapMs, hour));
+}
+
+TEST(mt_channel_util, "UNIT-MT-080", "Channel utilisation is the busy time of the last minute, in ten-second buckets, wrap-safe") {
+    ChannelUtil u;
+    u.note(0, 5000);                     // the first note only sets the running total
+    CHECK(u.below(0, 1));
+    u.note(1000, 5000 + 24000);          // 24 s busy in the first bucket: 40 % of a minute
+    CHECK(!u.below(1000, 40) && u.below(1000, 41));
+    CHECK(!u.below(59999, 40));          // still inside the minute
+    CHECK(u.below(60000, 1));            // the bucket of 0..10 s has gone
+    u.note(300000, 5000 + 24000 + 3000); // after minutes of silence, it counts now
+    CHECK(!u.below(300000, 5) && u.below(300000, 6));
+    CHECK(u.below(370000, 1));
+    ChannelUtil w;
+    w.note(0xFFFFF000u, 0);
+    w.note(0x00001000u, 30000);          // the clock wrapped: 8 s later, half a minute busy
+    CHECK(!w.below(0x00001000u, 50) && w.below(0x00001000u, 51));
+}
+
+TEST(mt_online_nodes, "UNIT-MT-081", "Nodes online are those heard in the last two hours; a full table forgets the one heard longest ago") {
+    OnlineNodes o;
+    o.heard(1, 100);
+    o.heard(2, 200);
+    o.heard(1, 300);                     // heard again: one node
+    CHECK(o.count(300) == 2);
+    CHECK(o.count(100 + OnlineNodes::kOnlineS) == 2);   // node 1 was heard again at 300
+    CHECK(o.count(200 + OnlineNodes::kOnlineS) == 1);
+    CHECK(o.count(300 + OnlineNodes::kOnlineS) == 0);
+    OnlineNodes f;
+    for (uint32_t i = 0; i < (uint32_t)OnlineNodes::kSlots; i++) f.heard(1000 + i, 10 + i);
+    CHECK(f.count(100) == (uint32_t)OnlineNodes::kSlots);
+    f.heard(9999, 200);                  // forgets node 1000, the oldest
+    f.heard(1001, 201);                  // still known: no other node is forgotten
+    CHECK(f.count(201) == (uint32_t)OnlineNodes::kSlots);
+    CHECK(f.count(73 + OnlineNodes::kOnlineS) == 2);  // only 9999 and 1001 heard since
+    OnlineNodes w;
+    w.heard(5, 0xFFFFFFF0u);
+    CHECK(w.count(0x00000100u) == 1);
+}
+
+TEST(mt_nodeinfo_timeout, "UNIT-MT-082", "Our NodeInfo waits 30 minutes, longer above 40 nodes online by 2^sf/(bw*100) per node, never for a router") {
+    const uint32_t base = 30u * 60u * 1000u;
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT, 0, 11, 250.0f) == base);
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT, 40, 11, 250.0f) == base);
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT, 45, 11, 250.0f) == 2537280u);  // LongFast: 1 + 5 * 0.08192
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT_BASE, 60, 9, 250.0f) == 2537280u);  // MediumFast: 1 + 20 * 0.02048
+    CHECK(nodeInfoTimeoutMs(ROLE_ROUTER, 64, 11, 250.0f) == base);
+    CHECK(nodeInfoTimeoutMs(ROLE_ROUTER_LATE, 64, 11, 250.0f) == base);
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT, 2000, 12, 7.8f) == 2147483647u);  // saturates
+}
+
+TEST(mt_nodeinfo_gate, "UNIT-MT-083", "A node that asked within 12 hours is not answered, every request restarts that, and our NodeInfo keeps its timeout") {
+    NodeInfoGate g;
+    const uint32_t h12 = NodeInfoGate::kAskedS;
+    CHECK(!g.askedRecently(7, 1000));
+    CHECK(g.askedRecently(7, 1000 + h12 - 1));       // asked again: held back, and remembered
+    CHECK(g.askedRecently(7, 1000 + 2 * h12 - 2));   // the last request counts, not the first
+    CHECK(!g.askedRecently(7, 1000 + 3 * h12));
+    CHECK(!g.askedRecently(8, 1000));                // another node is independent
+    NodeInfoGate f;
+    for (uint32_t i = 0; i < (uint32_t)NodeInfoGate::kAskers; i++) CHECK(!f.askedRecently(100 + i, 10 + i));
+    CHECK(!f.askedRecently(999, 50));                // forgets node 100, which asked first
+    CHECK(!f.askedRecently(100, 60));
+    CHECK(f.askedRecently(999, 70));
+    NodeInfoGate w;
+    CHECK(!w.askedRecently(3, 0xFFFFFF00u));
+    CHECK(w.askedRecently(3, 0x00000100u));
+    // The timeout since our last NodeInfo, and the short one for a node that waits for it.
+    NodeInfoGate t;
+    const uint32_t timeout = 30u * 60u * 1000u;
+    CHECK(t.clear(5, timeout, false));               // nothing sent yet
+    t.sent(1000);
+    CHECK(!t.clear(1000 + timeout - 1, timeout, false) && t.clear(1000 + timeout, timeout, false));
+    CHECK(!t.clear(1000 + NodeInfoGate::kShortMs - 1, timeout, true));
+    CHECK(t.clear(1000 + NodeInfoGate::kShortMs, timeout, true));
+    t.sent(0xFFFFFFF0u);
+    CHECK(!t.clear(0x00000100u, timeout, false));
 }
 
 TEST(mt_favourite_asks, "UNIT-MT-028", "Marking a favourite asks only on the change, and only when a name or key is missing") {
@@ -2109,12 +2209,12 @@ TEST(mt_ack_wants_ack, "UNIT-MT-076", "An ACK for us that asks for an ACK is ans
     frame[14] = relayByte(0xA1A1A1A1u);
     CHECK(t.a.handleFrame(frame, n, 0, t.ca, relay, &relay_len) == RX_HANDLED);
     CHECK(t.ca.acks_for_ack.size() == 3 && t.ca.acks_for_ack[2].second == h.id);
-    // A NodeInfo request carries the hops it used, for the answer's hop limit.
+    // A NodeInfo request carries the answer's hop limit: the hops it used plus two, within ours.
     n = t.b.buildNodeInfoTo(3, 0xA1A1A1A1u, true, frame, sizeof(frame));
     CHECK(parseHeader(frame, n, h));
     frame[12] = (uint8_t)((h.flags & ~0x07) | (uint8_t)(h.hopLimit() - 1));
     CHECK(t.a.handleFrame(frame, n, 0, t.ca, relay, &relay_len) == RX_HANDLED);
-    CHECK(t.ca.info_request_hops.size() == 1 && t.ca.info_request_hops[0] == 1);
+    CHECK(t.ca.asks.size() == 1 && t.ca.asks[0].reply_hops == responseHopLimit(1, t.a.hopLimit()));
 }
 
 TEST(mt_response_hop_limit, "UNIT-MT-077", "An answer to a request carries the hops it used plus two, never more than our own hop limit, and a frame we start keeps ours") {
@@ -2123,6 +2223,16 @@ TEST(mt_response_hop_limit, "UNIT-MT-077", "An answer to a request carries the h
     CHECK(responseHopLimit(5, 7) == 7);
     CHECK(responseHopLimit(6, 7) == 7);
     CHECK(responseHopLimit(0, 1) == 1);
+    CHECK(responseHopLimit(5, 3) == 5);  // farther than our limit: as far as it came
+    // A received frame: hop_start 0 without the 2.5+ bitfield is unknown, with it a zero-hop frame.
+    Header z = {};
+    z.flags = 0;
+    CHECK(responseHopLimitFor(z, false, 3) == 3);
+    CHECK(responseHopLimitFor(z, true, 3) == 0);
+    z.flags = (uint8_t)(1 | (3 << 5));  // two hops used
+    CHECK(responseHopLimitFor(z, true, 7) == 4 && responseHopLimitFor(z, false, 3) == 3);
+    z.flags = (uint8_t)(3 | (1 << 5));  // hop_start below hop_limit: unknown
+    CHECK(responseHopLimitFor(z, true, 3) == 3);
     PkiPair t;
     uint8_t frame[kMaxFrame];
     Header h;

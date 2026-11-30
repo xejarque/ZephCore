@@ -809,7 +809,7 @@
     },
     {
       "id": "UNIT-MT-025",
-      "name": "A unicast NodeInfo asking for ours reaches the sink; a broadcast one does not",
+      "name": "A NodeInfo asking for one reaches the sink; only one to us or to everyone is for us to answer",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
@@ -1750,6 +1750,31 @@
     {
       "id": "UNIT-MT-078",
       "name": "NodeInfo grants MQTT uplink on the air and a relay preserves the sender's permission",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-079",
+      "name": "Our NodeInfo answering a request goes to the asker with its id as request_id, its want_ack and the answer's hop limit",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-080",
+      "name": "Channel utilisation is the busy time of the last minute, in ten-second buckets, wrap-safe",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-081",
+      "name": "Nodes online are those heard in the last two hours; a full table forgets the one heard longest ago",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-082",
+      "name": "Our NodeInfo waits 30 minutes, longer above 40 nodes online by 2^sf/(bw*100) per node, never for a router",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-083",
+      "name": "A node that asked within 12 hours is not answered, every request restarts that, and our NodeInfo keeps its timeout",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {

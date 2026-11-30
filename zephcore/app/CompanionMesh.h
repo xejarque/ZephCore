@@ -333,8 +333,7 @@ private:
 		bool peerKey(uint32_t node, uint8_t key[32]) override;
 		void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason) override;
 		void onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4) override;
-		void onNodeInfoRequest(uint8_t channel_id, uint32_t from, int8_t snr_x4,
-				       uint8_t hops) override;
+		void onNodeInfoRequest(const mt::NodeInfoAsk &ask) override;
 		void onUnknownKey(uint32_t from) override;
 		void onPkiFailed(uint32_t from) override;
 	};
@@ -429,14 +428,10 @@ private:
 	 * with the hop limit given. */
 	void mtSendAck(uint32_t to, uint32_t request_id, int8_t snr_x4, uint8_t hop_limit);
 	/* Our NodeInfo to a node on a channel (kNoChannel: the first one), asking for
-	 * its own (name and public key) when want_response. hop_limit kOwnHopLimit keeps the
-	 * configured one; snr_x4 answers a heard frame instead of being sent unasked. */
-	void mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool want_response,
-			      uint8_t hop_limit = mt::kOwnHopLimit, const int8_t *snr_x4 = nullptr);
+	 * its own (name and public key) when want_response. */
+	void mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool want_response);
 	/* Same, once per node per hour, for NodeInfo we send unasked. */
-	void mtSendNodeInfoLimited(uint32_t node, uint8_t channel_id, bool want_response,
-				   uint8_t hop_limit = mt::kOwnHopLimit,
-				   const int8_t *snr_x4 = nullptr);
+	void mtSendNodeInfoLimited(uint32_t node, uint8_t channel_id, bool want_response);
 	bool mtFavouriteAsks(const ContactInfo &existing, uint8_t new_flags, uint32_t node);
 	int mtContactIndex(const ContactInfo &contact);
 	void mtForgetContact(const ContactInfo &contact);

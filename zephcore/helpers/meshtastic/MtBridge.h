@@ -51,8 +51,24 @@ uint32_t originWindow();
 uint32_t originDelayMs(uint32_t slot_ms, uint32_t r);
 
 /* Hop limit of the frame that answers one which crossed hops_away hops: two more than it
- * used, and never more than our own (RoutingModule::getHopLimitForResponse). */
+ * used, never more than our own, and as many as it used when that is more than our own
+ * (RoutingModule::getHopLimitForResponse). */
 uint8_t responseHopLimit(uint8_t hops_away, uint8_t own);
+/* The same for a received frame. hop_start 0 is a frame from before Meshtastic 2.3, whose
+ * hops are unknown (our own limit), unless the Data carries the bitfield of 2.5+ (getHopsAway):
+ * then it was sent with no hops and the answer gets none either. */
+uint8_t responseHopLimitFor(const Header &h, bool has_bitfield, uint8_t own);
+
+/* A NodeInfo that asks for ours (want_response). */
+struct NodeInfoAsk {
+	uint32_t from;
+	uint32_t id;          /* the answer's request_id */
+	uint8_t channel_id;   /* the channel it came on, kNoChannel when it came as PKI */
+	int8_t snr_x4;
+	uint8_t reply_hops;   /* hop limit of the answer */
+	bool want_ack;        /* the answer asks for an ACK as the request did */
+	bool to_us;           /* to us or to everyone; a request to another node is only heard */
+};
 
 /* Slots to draw r from: 2 x cw for a router (early), 2^cw for a client. */
 uint32_t relayWindow(int8_t snr_x4, bool early);
@@ -96,12 +112,8 @@ public:
 	{
 		(void)from; (void)request_id; (void)snr_x4;
 	}
-	/* A node sent us its NodeInfo asking for ours. channel_id is the channel it
-	 * came on, kNoChannel when it came as PKI. snr_x4 and hops are the request's. */
-	virtual void onNodeInfoRequest(uint8_t channel_id, uint32_t from, int8_t snr_x4, uint8_t hops)
-	{
-		(void)channel_id; (void)from; (void)snr_x4; (void)hops;
-	}
+	/* A node sent its NodeInfo asking for one back, to us, to everyone or to another node. */
+	virtual void onNodeInfoRequest(const NodeInfoAsk &ask) { (void)ask; }
 	/* A PKI message for us from a node whose key we do not hold. */
 	virtual void onUnknownKey(uint32_t from) { (void)from; }
 	/* A PKI message for us from a node whose key we hold did not open: it may
@@ -184,6 +196,8 @@ public:
 	 * header's; kOwnHopLimit (the default) keeps the configured one. */
 	size_t buildNodeInfoTo(uint8_t channel_id, uint32_t to, bool want_response, uint8_t *out,
 			       size_t cap, uint8_t hop_limit = kOwnHopLimit);
+	/* Our NodeInfo answering ask (MeshModule::setReplyTo). */
+	size_t buildNodeInfoReply(uint8_t channel_id, const NodeInfoAsk &ask, uint8_t *out, size_t cap);
 	/* PKI frames to a node whose public key is peer_pub. 0 without PKI or on a weak key.
 	 * packet_id 0 takes a new id; a retry passes the id of the first try, which the node's
 	 * ACK answers and which a node that already has the frame drops as a duplicate. */
@@ -254,6 +268,7 @@ private:
 		uint8_t hops = kOwnHopLimit;  /* hop_limit and hop_start of this frame */
 	};
 	size_t buildFrame(const TxSpec &t, uint8_t *out, size_t cap);
+	size_t buildUserFrame(TxSpec &t, uint8_t *out, size_t cap);
 	void deliverData(const Header &h, const Data &d, uint8_t channel_id, int8_t snr_x4, Sink &sink);
 	bool openPki(const Header &h, const uint8_t *raw, size_t plen, Sink &sink, uint8_t *buf,
 		     Data &d);

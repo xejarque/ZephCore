@@ -724,6 +724,9 @@ void RepeaterMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len)
 // ZEPHCORE: ours. Packet logging through helpers/PacketLog.h.
 void RepeaterMesh::logRx(mesh::Packet* pkt, int len, float score) {
   packet_log_rx(getLogDateTime(), pkt, _radio->getLastRSSI(), score, _radio->getEstAirtimeFor(len));
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+  _mtport.noteAirtime((uint32_t)_ms->getMillis());
+#endif
   if (_logging) {
     LOG_INF("RX len=%d type=%d route=%s payload_len=%d SNR=%d RSSI=%d",
       len, pkt->getPayloadType(), pkt->isRouteDirect() ? "D" : "F",
@@ -738,6 +741,9 @@ void RepeaterMesh::logRx(mesh::Packet* pkt, int len, float score) {
 // ZEPHCORE: ours. Packet logging through helpers/PacketLog.h.
 void RepeaterMesh::logTx(mesh::Packet* pkt, int len) {
   packet_log_tx(getLogDateTime(), pkt);
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+  _mtport.noteAirtime((uint32_t)_ms->getMillis());
+#endif
   if (_logging) {
     LOG_INF("TX len=%d type=%d route=%s payload_len=%d",
       len, pkt->getPayloadType(), pkt->isRouteDirect() ? "D" : "F",

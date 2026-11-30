@@ -147,6 +147,7 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
     RepeaterMesh& m;
     void onNodeInfo(uint32_t from, const mt::User& user) override;
     void onPosition(uint32_t, const mt::Position&) override {}
+    void onNodeInfoRequest(const mt::NodeInfoAsk& ask) override;
   };
   mt::Bridge _mt{MtRelayPort::aesBlock};
   MtRelayPort _mtport{*this, _mt};

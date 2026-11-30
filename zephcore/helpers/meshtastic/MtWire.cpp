@@ -328,6 +328,7 @@ bool decodeData(const uint8_t *buf, size_t len, Data &d)
 				return false;
 			}
 			d.bitfield = (uint8_t)v;
+			d.has_bitfield = true;
 		} else if (!r.skip(wt)) {
 			return false;
 		}

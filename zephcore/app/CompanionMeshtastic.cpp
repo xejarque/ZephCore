@@ -627,8 +627,12 @@ void CompanionMesh::MtSink::onNodeInfo(uint32_t from, const mt::User &user)
 void CompanionMesh::MtSink::onAck(uint32_t from, uint32_t request_id, uint32_t error_reason)
 {
 	if (error_reason == mt::ROUTING_PKI_UNKNOWN_PUBKEY) {
-		/* The node does not hold our key: send it ours. */
-		m.mtSendNodeInfoLimited(from, mt::kNoChannel, false);
+		/* The node does not hold our key: send it ours (ReliableRouter::sniffReceived). */
+		const int ch = m.mtFirstChannel();
+
+		if (ch >= 0 && m._mt.hasPki()) {
+			m._mtport.sendNodeInfoSoon(from, (uint8_t)ch, (uint32_t)m._ms->getMillis(), m.prefs.mt);
+		}
 		return;
 	}
 	if (error_reason != 0) {
@@ -656,11 +660,13 @@ void CompanionMesh::MtSink::onAckForAck(uint32_t from, uint32_t request_id, int8
 	m.mtSendAck(from, request_id, snr_x4, 0);
 }
 
-void CompanionMesh::MtSink::onNodeInfoRequest(uint8_t channel_id, uint32_t from, int8_t snr_x4,
-					      uint8_t hops)
+void CompanionMesh::MtSink::onNodeInfoRequest(const mt::NodeInfoAsk &ask)
 {
-	m.mtSendNodeInfoLimited(from, channel_id, false, mt::responseHopLimit(hops, m._mt.hopLimit()),
-				&snr_x4);
+	const int ch = m.mtFirstChannel();
+
+	if (ch >= 0) {
+		m._mtport.answerNodeInfo(ask, (uint32_t)m._ms->getMillis(), m.prefs.mt, (uint8_t)ch);
+	}
 }
 
 void CompanionMesh::MtSink::onUnknownKey(uint32_t from)
@@ -1026,8 +1032,7 @@ void CompanionMesh::mtSendAck(uint32_t to, uint32_t request_id, int8_t snr_x4, u
 	}
 }
 
-void CompanionMesh::mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool want_response,
-				     uint8_t hop_limit, const int8_t *snr_x4)
+void CompanionMesh::mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool want_response)
 {
 	if (!prefs.mt.enable) {
 		return;
@@ -1036,24 +1041,19 @@ void CompanionMesh::mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool wan
 									   : (int)channel_id;
 	uint8_t frame[mt::kMaxTxFrame];
 	size_t n = ch < 0 ? 0 : _mt.buildNodeInfoTo((uint8_t)ch, node, want_response, frame,
-						    sizeof(frame), hop_limit);
+						    sizeof(frame));
 
 	if (n > 0) {
-		if (snr_x4) {
-			_mtport.sendReply(frame, n, *snr_x4);
-		} else {
-			_mtport.send(frame, n);
-		}
+		_mtport.send(frame, n);
 	}
 }
 
 static constexpr uint32_t kMtNodeInfoIntervalMs = 3600UL * 1000UL;
 
-void CompanionMesh::mtSendNodeInfoLimited(uint32_t node, uint8_t channel_id, bool want_response,
-					  uint8_t hop_limit, const int8_t *snr_x4)
+void CompanionMesh::mtSendNodeInfoLimited(uint32_t node, uint8_t channel_id, bool want_response)
 {
 	if (_mt_info_limit.allow(node, (uint32_t)_ms->getMillis(), kMtNodeInfoIntervalMs)) {
-		mtSendNodeInfoTo(node, channel_id, want_response, hop_limit, snr_x4);
+		mtSendNodeInfoTo(node, channel_id, want_response);
 	}
 }
 

@@ -11,6 +11,7 @@
 #include <helpers/NeighbourList.h>
 #include <helpers/meshtastic/MtBridge.h>
 #include <helpers/meshtastic/MtConfig.h>
+#include <helpers/meshtastic/MtNodeInfo.h>
 #include <helpers/meshtastic/MtPolicy.h>
 #include <helpers/meshtastic/MtZeroHop.h>
 #include <mesh/Mesh.h>
@@ -55,6 +56,15 @@ public:
 	void arm(uint32_t now_ms, const mt::RepeaterPrefs &p);
 	/* Sends what is due on this channel. */
 	void tick(uint32_t now_ms, const mt::RepeaterPrefs &p, uint8_t channel, Source &src);
+
+	/* The radio may have been busy: after each frame heard or sent. */
+	void noteAirtime(uint32_t now_ms);
+	/* A node asked for a NodeInfo: ours answers it as Meshtastic's NodeInfoModule would,
+	 * on the channel it came on, or on channel when it came as PKI. */
+	void answerNodeInfo(const mt::NodeInfoAsk &ask, uint32_t now_ms, const mt::RepeaterPrefs &p,
+			    uint8_t channel);
+	/* Our NodeInfo to a node that is waiting for it (it lacks our key), on the short timeout. */
+	void sendNodeInfoSoon(uint32_t to, uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p);
 	/* The soonest deadline, false when nothing is planned. */
 	bool nextAt(uint32_t &at_ms) const;
 
@@ -91,12 +101,19 @@ private:
 	neighbours::Table _neighbours;
 	mt::ZeroHop _zerohop;
 	mt::Timer _nodeinfo, _telemetry;
+	mt::ChannelUtil _util;
+	mt::OnlineNodes _online;
+	mt::NodeInfoGate _nodeinfo_gate;
 
 	uint32_t slotMs() const;
 	uint32_t drawDelay(mt::TxWindow window, int8_t snr_x4) const;
 	bool queueOwn(const uint8_t *frame, size_t len, mt::TxWindow window, int8_t snr_x4);
 	void noteDirect(const uint8_t raw[], int len, int8_t snr_x4);
+	void noteOnline(const uint8_t raw[], int len);
 	void keepHop(const uint8_t raw[], int len, uint8_t *relay, const Policy &policy);
 	void echoHeard(const uint8_t raw[], int len);
 	void queue(const uint8_t *relay, size_t len, int8_t snr_x4, const Policy &policy);
+	/* NodeInfoModule::allocReply: the channel under 40 % and the timeout since our last NodeInfo. */
+	bool nodeInfoClear(uint32_t now_ms, const mt::RepeaterPrefs &p, bool short_timeout);
+	bool sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms, const int8_t *snr_x4);
 };

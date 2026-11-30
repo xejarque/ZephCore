@@ -209,9 +209,20 @@ uint32_t originDelayMs(uint32_t slot_ms, uint32_t r)
 
 uint8_t responseHopLimit(uint8_t hops_away, uint8_t own)
 {
+	if (hops_away > own) {
+		return hops_away;
+	}
 	const uint8_t hops = (uint8_t)(hops_away + 2);
 
 	return hops < own ? hops : own;
+}
+
+uint8_t responseHopLimitFor(const Header &h, bool has_bitfield, uint8_t own)
+{
+	if ((h.hopStart() == 0 && !has_bitfield) || h.hopStart() < h.hopLimit()) {
+		return own;
+	}
+	return h.hopStart() == 0 ? 0 : responseHopLimit(h.hopsAway(), own);
 }
 
 uint32_t earlyDelayMs(uint32_t slot_ms, uint32_t r)
@@ -437,8 +448,12 @@ void Bridge::deliverData(const Header &h, const Data &d, uint8_t channel_id, int
 
 		if (decodeUser(d.payload, d.payload_len, u)) {
 			sink.onNodeInfo(h.from, u);
-			if (d.want_response && h.to == _self) {
-				sink.onNodeInfoRequest(channel_id, h.from, snr_x4, h.hopsAway());
+			if (d.want_response) {
+				const NodeInfoAsk ask = {h.from, h.id, channel_id, snr_x4,
+							 responseHopLimitFor(h, d.has_bitfield, _hops), h.wantAck(),
+							 h.to == _self || h.to == kBroadcast};
+
+				sink.onNodeInfoRequest(ask);
 			}
 		}
 	} else if (d.portnum == PORT_POSITION) {
@@ -544,23 +559,40 @@ size_t Bridge::buildNodeInfo(uint8_t channel_id, uint8_t *out, size_t cap)
 size_t Bridge::buildNodeInfoTo(uint8_t channel_id, uint32_t to, bool want_response, uint8_t *out,
 			       size_t cap, uint8_t hop_limit)
 {
-	const Channel *ch = find(channel_id);
+	TxSpec t;
+
+	t.ch = find(channel_id);
+	t.to = to;
+	t.want_response = want_response;
+	t.hops = hop_limit;
+	return buildUserFrame(t, out, cap);
+}
+
+size_t Bridge::buildNodeInfoReply(uint8_t channel_id, const NodeInfoAsk &ask, uint8_t *out, size_t cap)
+{
+	TxSpec t;
+
+	t.ch = find(channel_id);
+	t.to = ask.from;
+	t.request_id = ask.id;
+	t.want_ack = ask.want_ack;
+	t.hops = ask.reply_hops;
+	return buildUserFrame(t, out, cap);
+}
+
+/* Our User on channel t.ch, addressed and flagged as t says. */
+size_t Bridge::buildUserFrame(TxSpec &t, uint8_t *out, size_t cap)
+{
 	uint8_t pb[104];
 
-	if (!ch) {
+	if (!t.ch) {
 		return 0;
 	}
 	size_t n = encodeUser(_user, pb, sizeof(pb));
 
-	TxSpec t;
-
-	t.ch = ch;
-	t.to = to;
 	t.port = PORT_NODEINFO;
 	t.payload = pb;
 	t.payload_len = n;
-	t.want_response = want_response;
-	t.hops = hop_limit;
 	return n ? buildFrame(t, out, cap) : 0;
 }
 

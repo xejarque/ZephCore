@@ -109,6 +109,11 @@ void RepeaterMesh::MtSink::onNodeInfo(uint32_t from, const mt::User &user)
 	m._mtport.noteRole(from, user.role);
 }
 
+void RepeaterMesh::MtSink::onNodeInfoRequest(const mt::NodeInfoAsk &ask)
+{
+	m._mtport.answerNodeInfo(ask, (uint32_t)m._ms->getMillis(), m._prefs.mt, kPrimaryChannel);
+}
+
 void RepeaterMesh::MtSink::onText(uint8_t channel_id, uint32_t from, uint32_t to, uint32_t id,
 				  uint32_t reply_id, const char *text, size_t len, int8_t snr_x4,
 				  uint8_t hops, uint8_t relay)
