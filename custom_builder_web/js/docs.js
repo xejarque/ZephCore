@@ -32,8 +32,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const cbInfoTags = document.getElementById("cbInfoTags");
 
   const categories = {
-    meshtastic: "Meshtastic (z.mt.*)",
-    meshcore: "MeshCore (z.mc.*)",
+    meshtastic: "Meshtastic (mt.*)",
+    meshcore: "MeshCore (mc.*)",
     diagnostico: t("Diagnóstico y telemetría", "Diagnostics and telemetry"),
     sistema: t("Sistema y hardware", "System and hardware")
   };
@@ -130,10 +130,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const typeStr = cmd.type || "get";
       const paramsHint = parameters(cmd);
-      const standalone = cmd.example === cmd.name;
+      const extension = /^(?:mt|mc|zc)\./.test(cmd.name);
+      const standalone = extension || cmd.example === cmd.name;
 
       // Sync action dropdown
       if (builderAction) {
+        builderAction.parentElement.hidden = standalone;
         if (!typeStr.includes("set")) {
           builderAction.value = "get";
           builderAction.disabled = true;
@@ -147,7 +149,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const action = builderAction ? builderAction.value : "get";
       if (builderParams) {
-        const canEnterParams = !standalone && !!paramsHint && (action === "set" || typeStr === "get");
+        const canEnterParams = !!paramsHint && (extension ||
+          (!standalone && (action === "set" || typeStr === "get")));
         builderParams.disabled = !canEnterParams;
         builderParams.placeholder = canEnterParams ? paramsHint : t("Sin parámetros", "No parameters");
       }

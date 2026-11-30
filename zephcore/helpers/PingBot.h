@@ -571,7 +571,7 @@ inline CmdResult handleCommand(Prefs &p, const Stats &st, const char *command, c
 		} else if (is_on && *trig && !validTrigger(trig)) {
 			snprintf(reply, cap, "Error: command is 1 to %u characters, no spaces", (unsigned)kTriggerMax);
 		} else if (is_on && !*trig && !validTrigger(x.trigger)) {
-			snprintf(reply, cap, "Error: say the command to answer to: set z.%s.ping.enable on <command>",
+			snprintf(reply, cap, "Error: say the command to answer to: %s.ping.enable on <command>",
 				 w == PROTO_MC ? "mc" : "mt");
 		} else {
 			b = is_on ? 1 : 0;

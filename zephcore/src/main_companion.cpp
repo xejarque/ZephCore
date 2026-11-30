@@ -698,9 +698,9 @@ static bool handle_vcontact_cli(const char *line, char *reply)
 		strcpy(reply,
 		/* Short: the whole reply must fit one companion frame (the
 		 * padded table this replaced lost its last line). */
-		       "Companion extras (get|set):\r\n"
+		       "get/set:\r\n"
 #if ZEPHCORE_HAS_AUTO_SHUTDOWN
-		       " autoshutdown <mV>, 0 = off\r\n"
+		       " autoshutdown <mV>|0\r\n"
 #endif
 		       " v.contact on|off\r\n"
 		       " v.batteryalert <mV>|0|default");

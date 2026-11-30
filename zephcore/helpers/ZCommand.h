@@ -1,7 +1,6 @@
 /*
  * SPDX-License-Identifier: MIT
- * What every "z." command shares: the on/off value, and the help that walks the "z." keys as a tree:
- * "help" lists the groups, "<get|set> z.<group> help" their children, "<get|set> z.<key> help" the usage.
+ * Dispatch and help for the mt., mc. and zc. command tree.
  * Pure code, host tested.
  */
 
@@ -85,70 +84,72 @@ inline const char *splitValue(const char *key, char *name, size_t cap)
 	return key[n] == ' ' ? key + n + 1 : "";
 }
 
+enum class Mode { Setting, Report, Paged, Action, Required };
+
 struct Help {
-	const char *key;   /* after "z." */
-	const char *text;  /* usage: syntax, what it does, default */
-	bool free_text;    /* "set" takes any text, so "set <key> help" sets it */
+	const char *key;
+	const char *text;
+	Mode mode;
+	const char *route = nullptr;
+	const char *fixed_arg = nullptr;
 };
 
-/* Every key of the tree, in the order the groups list them. A key that is also a group ("mt.relay" with
- * "mt.relay.opaque") says so in its usage. */
 inline constexpr Help kHelp[] = {
 #ifdef CONFIG_ZEPHTACORE_MESHTASTIC
-	{"mt.enable", "get|set on|off|1|0: Meshtastic side on or off, default on"},
-	{"mt.role", "get|set client|client_base|router|router_late|repeater (companion: client_mute|client): role; default client_base, companion client_mute"},
-	{"mt.relay", "get|set off|essential|all: what is repeated, default essential (companion off)"},
-	{"mt.relay.opaque", "get|set on|off|1|0: also repeat channels we hold no key for, default on"},
-	{"mt.hops", "get|set 0-7: hop_limit of the frames we send, default 3 (7 on the Zephtacore build)"},
-	{"mt.zerohop", "get|set off|auto: keep hop_limit of what a fixed neighbour repeated, default off"},
-	{"mt.zerohop.add", "set <node>: add a fixed neighbour, 8 hex digits, at most 8 nodes"},
-	{"mt.zerohop.remove", "set <node>: remove a fixed neighbour, 8 hex digits"},
-	{"mt.zerohop.clear", "set: remove all the fixed neighbours"},
-	{"mt.nodeinfo", "get|set 0 or 600-604800: NodeInfo interval in seconds, 0 never, default 43200"},
-	{"mt.telemetry", "get|set 0 or 60-86400: device metrics interval in seconds, 0 never, default 0 (repeater)"},
-	{"mt.channel", "get|set <name> [default|<base64 key>]: primary channel (repeater); default: no name, default key", true},
-	{"mt.channel.add", "set <name> [default|<base64 key>]: add a channel (companion)", true},
-	{"mt.channel.remove", "set <name>: remove a channel (companion)", true},
-	{"mt.channels", "get: the channels and their keys (companion)"},
-	{"mt.stats", "get: heard, relayed, opaque, dropped, shed, long, kept"},
-	{"mt.neighbors", "get [page] [recent]: Meshtastic nodes heard directly, best SNR first"},
-	{"mt.ping.enable", "get|set on [<command>]|off|1 [<command>]|0: bot on (needs a command) or off, default off"},
-	{"mt.ping.trigger", "get|set <command>: text to answer, 1-15 characters, no spaces, default none", true},
-	{"mt.ping.status", "get: state, command, answered and ignored"},
-	{"mt.hopstats", "get: frames heard by hops crossed, ? when the sender set no hop_start (repeater)"},
-	{"mt.relays", "get: relay byte of the frames heard, most frames first (repeater)"},
-	{"mt.fw.drop", "get|set <rule> on|off|1|0 or none: ports dropped: text position nodeinfo telemetry traceroute other, default none (repeater)"},
-	{"mt.fw.gap", "get|set 0-255: minutes between two NodeInfo of one node that are kept, default 0 no limit (repeater)"},
-	{"mt.fw.rate", "get|set 0-255: frames a minute from one neighbouring repeater, default 0 no limit (repeater)"},
-	{"mt.fw.stats", "get: frames dropped by each limit since boot (repeater)"},
+	{"mt.enable", "on|off. Enable Meshtastic (default on).", Mode::Setting},
+	{"mt.role", "role. Repeater: client|client_base|router|router_late|repeater. Companion: client_mute|client.", Mode::Setting},
+	{"mt.relay", "off|essential|all. Relay mode.", Mode::Setting},
+	{"mt.relay.opaque", "on|off. Relay channels with unknown keys (default on).", Mode::Setting},
+	{"mt.hops", "0-7. Outgoing hop limit (default 3, Zephtacore 7).", Mode::Setting},
+	{"mt.zerohop", "off|auto. Keep hops from fixed relays.", Mode::Setting},
+	{"mt.zerohop.add", "Add <node> to the fixed list (8 hex digits, max 8 nodes).", Mode::Required},
+	{"mt.zerohop.remove", "Remove <node> from the fixed list (8 hex digits).", Mode::Required},
+	{"mt.zerohop.clear", "Clear the fixed node list.", Mode::Action},
+	{"mt.nodeinfo.interval", "[seconds] Broadcast interval (0 off, 600-604800).", Mode::Setting, "mt.nodeinfo"},
+	{"mt.telemetry", "the metrics interval in seconds (0 off, 60-86400). Repeater.", Mode::Setting},
+	{"mt.channel", "[<name> [default|<base64 key>]] Primary channel (repeater). Lists channels on a companion.", Mode::Setting},
+	{"mt.channel.add", "Add <name> [default|<base64 key>] (companion, max 8).", Mode::Required},
+	{"mt.channel.remove", "Remove <name> (companion).", Mode::Required},
+	{"mt.stats", "Meshtastic receive and relay counters.", Mode::Report},
+	{"mt.neighbors", "[page] [recent] Meshtastic nodes heard directly.", Mode::Paged},
+	{"mt.ping.enable", "on [<command>]|off. Enabling requires a trigger.", Mode::Setting},
+	{"mt.ping.trigger", "<command> (1-15 chars, no spaces).", Mode::Setting},
+	{"mt.ping", "bot state, trigger and counters.", Mode::Report, "mt.ping.status"},
+	{"mt.hopstats", "received frames by hops crossed (repeater).", Mode::Report},
+	{"mt.relays", "last relay bytes ranked by frames heard (repeater).", Mode::Report},
+	{"mt.fw.drop", "<rule> on|off, or set none. Rules: text position nodeinfo telemetry traceroute other. Repeater.", Mode::Setting},
+	{"mt.fw.gap", "0-255 minutes between NodeInfo per node (0 off). Repeater.", Mode::Setting},
+	{"mt.fw.rate", "0-255 frames/min per relay (0 off). Repeater.", Mode::Setting},
+	{"mt.fw.stats", "drops per limit since boot (repeater).", Mode::Report},
 #endif
-	{"mc.neighbors", "get [page] [recent]: MeshCore repeaters heard directly, best SNR first"},
-	{"mc.ping.enable", "get|set on [<command>]|off|1 [<command>]|0: bot on (needs a command) or off, default off"},
-	{"mc.ping.trigger", "get|set <command>: text to answer, 1-15 characters, no spaces, default none", true},
-	{"mc.ping.status", "get: state, command, answered and ignored"},
-	{"mc.regions", "get [page]: the region map in whole lines, as region shows it (repeater, room server)"},
-	{"mc.hopstats", "get: flood frames heard by hops crossed, 7+ at the end (repeater)"},
-	{"mc.relays", "get: last-hop repeater of the flood frames heard, most frames first (repeater)"},
-	{"mc.fw.drop", "get|set <rule> on|off|1|0 or none: payload types dropped: advert request text group ack path trace, default none (repeater)"},
-	{"mc.fw.gap", "get|set 0-255: minutes between two adverts of one key that are kept, default 0 no limit (repeater)"},
-	{"mc.fw.rate", "get|set 0-255: flood frames a minute from one neighbouring repeater, default 0 no limit (repeater)"},
-	{"mc.fw.stats", "get: frames dropped by each limit since boot (repeater)"},
-	{"ping.snr", "get|set on|off|1|0: show the SNR in the answer, default on"},
-	{"ping.rssi", "get|set on|off|1|0: show the RSSI in the answer, default off"},
-	{"ping.ignore.direct", "get|set on|off|1|0: do not answer pings heard with 0 hops, default off"},
-	{"ping.ignore.remote", "get|set on|off|1|0: do not answer pings heard with 1 or more hops, default off"},
-	{"autoshutdown", "get|set 0 or 2900-4200 mV: power off under this battery voltage, 0 off, wakes on recovery; default 0 (companion nRF52: 3200)"},
-	{"info", "get: version, uptime, battery, flash, heap and contacts"},
-	{"stats", "get: MeshCore counters, then the Meshtastic ones"},
-	{"rescue", "get: the copy of identity, settings, regions and room identity, and files restored (repeater, room server)"},
-	{"tx.stalls", "get: times TX could not go out for 4 s, per cause"},
+	{"mc.neighbors", "[page] [recent] MeshCore repeaters heard directly.", Mode::Paged},
+	{"mc.ping.enable", "on [<command>]|off. Enabling requires a trigger.", Mode::Setting},
+	{"mc.ping.trigger", "<command> (1-15 chars, no spaces).", Mode::Setting},
+	{"mc.ping", "bot state, trigger and counters.", Mode::Report, "mc.ping.status"},
+	{"mc.regions", "[page] region map (repeater or room server).", Mode::Paged},
+	{"mc.hopstats", "received floods by hops crossed (repeater).", Mode::Report},
+	{"mc.relays", "last-hop repeaters ranked by floods heard (repeater).", Mode::Report},
+	{"mc.fw.drop", "<rule> on|off, or set none. Rules: advert request text group ack path trace. Repeater.", Mode::Setting},
+	{"mc.fw.gap", "0-255 minutes between adverts per key (0 off). Repeater.", Mode::Setting},
+	{"mc.fw.rate", "0-255 floods/min per relay (0 off). Repeater.", Mode::Setting},
+	{"mc.fw.stats", "drops per limit since boot (repeater).", Mode::Report},
+	{"zc.ping.snr", "on|off. Show SNR in replies (default on).", Mode::Setting},
+	{"zc.ping.rssi", "on|off. Show RSSI in replies (default off).", Mode::Setting},
+	{"zc.ping.ignore.direct", "on|off. Ignore direct pings.", Mode::Setting},
+	{"zc.ping.ignore.remote", "on|off. Ignore pings heard via a relay.", Mode::Setting},
+	{"zc.autoshutdown", "battery shutdown threshold in mV (0 off, board limits apply).", Mode::Setting},
+	{"zc.info", "version, uptime, battery, flash, heap and contacts.", Mode::Report},
+	{"zc.stats", "MeshCore and Meshtastic counters.", Mode::Report},
+	{"zc.rescue", "status of rescue and restored files (repeater or room server).", Mode::Report},
+	{"zc.tx.stalls", "TX stalls of at least 4 s by cause.", Mode::Report},
 #ifdef CONFIG_ZEPHCORE_REPEATER_ROOM
-	{"room.on", "get|set on|off|1|0: virtual Room Server in repeater, default off"},
-	{"room.access", "get|set open|readonly|private: room access policy, default open"},
-	{"room.password", "get|set <pass>|clear: room member write password (1-15 chars), default none", true},
-	{"room.post", "set <text>: post a system message to the virtual room", true},
-	{"room.advert", "set [flood]: send a virtual room advertisement now"},
-	{"room.acl", "get: list virtual room ACL entries"},
+	{"mc.room.enable", "on|off. Enable the virtual room.", Mode::Setting, "room.on"},
+	{"mc.room.access", "open|readonly|private.", Mode::Setting},
+	{"mc.room.password", "<pass>|clear (1-15 chars).", Mode::Setting},
+	{"mc.room.post", "Post <text> as a system message.", Mode::Required},
+	{"mc.room.advert", "Send a flood advert for the virtual room.", Mode::Action, "room.advert", "flood"},
+	{"mc.room.advert.zerohop", "Send a direct advert for the virtual room.", Mode::Action, "room.advert"},
+	{"mc.room.acl", "virtual room access list.", Mode::Report},
 #endif
 };
 
@@ -160,7 +161,7 @@ inline bool helpListed(const Help &h, bool meshtastic, bool vroom = false)
 	if (!meshtastic && strncmp(h.key, "mt.", 3) == 0) {
 		return false;
 	}
-	if (!vroom && strncmp(h.key, "room.", 5) == 0) {
+	if (!vroom && strncmp(h.key, "mc.room.", 8) == 0) {
 		return false;
 	}
 	return true;
@@ -253,60 +254,98 @@ inline size_t appendChildren(char *reply, size_t cap, size_t used, const char *k
 	return used;
 }
 
-/* "help" or "?" at the top: the groups of z., and what each one holds, written after lead at used.
- * Returns the bytes used. */
+/* The public command tree is shared by dispatch and help. */
+inline const Help *lookup(const char *key, size_t n, bool meshtastic, bool vroom)
+{
+	for (const Help &h : kHelp) {
+		if (helpListed(h, meshtastic, vroom) && strlen(h.key) == n && memcmp(h.key, key, n) == 0) {
+			return &h;
+		}
+	}
+	return nullptr;
+}
+
+inline bool isExtension(const char *command)
+{
+	return strncmp(command, "mt.", 3) == 0 || strncmp(command, "mc.", 3) == 0 ||
+	       strncmp(command, "zc.", 3) == 0;
+}
+
+enum class Route { Ready, Unknown, Arguments, TooLong };
+
+/* Reuse the existing handlers and their reply formats. */
+inline Route route(const char *command, bool meshtastic, bool vroom, bool standalone,
+		   char *out, size_t cap)
+{
+	const size_t n = strcspn(command, " ");
+	const Help *h = lookup(command, n, meshtastic, vroom);
+
+	if (!h) {
+		return Route::Unknown;
+	}
+	const char *arg = command + n;
+
+	while (*arg == ' ') {
+		arg++;
+	}
+	const bool has_arg = *arg != '\0';
+
+	if ((has_arg && (h->mode == Mode::Report || h->mode == Mode::Action)) ||
+	    (!has_arg && h->mode == Mode::Required)) {
+		return Route::Arguments;
+	}
+	const bool action = h->mode == Mode::Action || h->mode == Mode::Required;
+	const char *verb = action || (h->mode == Mode::Setting && has_arg) ? "set " : "get ";
+	const char *key = h->route ? h->route : h->key;
+
+	if (!h->route && (strncmp(key, "zc.", 3) == 0 || strncmp(key, "mc.room.", 8) == 0)) {
+		key += 3;
+	}
+	if (!standalone && !has_arg && strcmp(key, "mt.channel") == 0) {
+		key = "mt.channels";
+	}
+	if (h->fixed_arg) {
+		arg = h->fixed_arg;
+	}
+	const int len = snprintf(out, cap, "%sz.%s%s%s", verb, key, *arg ? " " : "", arg);
+
+	return len >= 0 && (size_t)len < cap ? Route::Ready : Route::TooLong;
+}
+
 inline size_t appendGroups(char *reply, size_t cap, size_t used, const char *lead, bool meshtastic,
 			   bool vroom = false)
 {
-	used += written(snprintf(reply + used, cap - used, "%sz. groups:", lead), cap - used);
-	return appendChildren(reply, cap, used, "", 0, meshtastic, "", vroom);
+	used += written(snprintf(reply + used, cap - used, "%sCommands:", lead), cap - used);
+	used = appendChildren(reply, cap, used, "", 0, meshtastic, "", vroom);
+	return used + written(snprintf(reply + used, cap - used, "\nhelp <key> (/ has more)"), cap - used);
 }
 
-/* "<get|set> z.<key> help": the usage of a key, or the children of a group ("get z.mt help").
- * False, with reply untouched, when the command is not that, so it goes on to its own handler.
- * "set" leaves a key that takes any text alone: "help" is a valid value for it. */
 inline bool helpReply(const char *command, bool meshtastic, char *reply, size_t cap, bool vroom = false)
 {
-	const Parsed parsed = parse(command);
-
-	if (!parsed.ok) {
+	if (strncmp(command, "help ", 5) != 0) {
 		return false;
 	}
-	const bool get = parsed.get;
-	const char *key = command + 6;
+	const char *key = command + 5;
 	size_t n = strlen(key);
 
 	while (n > 0 && key[n - 1] == ' ') {
 		n--;
 	}
-	if (n < 5 || strncmp(key + n - 4, "help", 4) != 0 || key[n - 5] != ' ') {
-		return false;
-	}
-	n -= 5;
-	while (n > 0 && key[n - 1] == ' ') {
-		n--;
-	}
-	if (n == 0) {
-		return false;
-	}
+	const Help *h = lookup(key, n, meshtastic, vroom);
+	const bool more = n > 0 && hasKeysUnder(key, n, meshtastic, vroom);
 
-	for (const Help &h : kHelp) {
-		if (helpListed(h, meshtastic, vroom) && strlen(h.key) == n && strncmp(h.key, key, n) == 0) {
-			if (!get && h.free_text) {
-				return false;
-			}
-			size_t used = written(snprintf(reply, cap, "> z.%s: %s", h.key, h.text), cap);
+	if (h) {
+		const size_t used = written(snprintf(reply, cap, "> %s: %s", h->key, h->text), cap);
 
-			if (hasKeysUnder(h.key, n, meshtastic, vroom)) {
-				appendChildren(reply, cap, used, h.key, n, meshtastic, " | more:", vroom);
-			}
-			return true;
+		if (more) {
+			appendChildren(reply, cap, used, h->key, n, meshtastic, " | more:", vroom);
 		}
+		return true;
 	}
-	if (!hasKeysUnder(key, n, meshtastic, vroom)) {
+	if (!more) {
 		return false;
 	}
-	const size_t used = written(snprintf(reply, cap, "> z.%.*s:", (int)n, key), cap);
+	const size_t used = written(snprintf(reply, cap, "> %.*s:", (int)n, key), cap);
 
 	appendChildren(reply, cap, used, key, n, meshtastic, "", vroom);
 	return true;

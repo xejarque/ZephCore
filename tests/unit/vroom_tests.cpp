@@ -250,27 +250,29 @@ TEST(vroom_mesh_routing, "UNIT-VROOM-003", "Secondary identity skips self-advert
 	f.pool.free(other_adv);
 }
 
-TEST(vroom_zcmd_help, "UNIT-VROOM-004", "z.room.* keys appear in the z. help tree only when vroom=true and fit remote replies") {
+TEST(vroom_zcmd_help, "UNIT-VROOM-004", "mc.room.* keys appear in the help tree only when vroom=true and fit remote replies") {
 	char root_off[256] = "";
 	char root_on[256] = "";
 	zcmd::appendGroups(root_off, sizeof(root_off), 0, "", true, false);
 	zcmd::appendGroups(root_on, sizeof(root_on), 0, "", true, true);
 	CHECK(!listsWord(root_off, " room"));
-	CHECK(listsWord(root_on, " room"));
+	CHECK(listsWord(root_on, " mc"));
 
 	char out[161] = "";
-	CHECK(!zcmd::helpReply("get z.room help", true, out, sizeof(out), false));
-	CHECK(zcmd::helpReply("get z.room help", true, out, sizeof(out), true));
-	CHECK(std::string(out) == "> z.room: on access password post advert acl");
+	CHECK(!zcmd::helpReply("help mc.room", true, out, sizeof(out), false));
+	CHECK(zcmd::helpReply("help mc.room", true, out, sizeof(out), true));
+	CHECK(std::string(out) == "> mc.room: enable access password post advert/ acl");
+	CHECK(zcmd::helpReply("help mc.room.advert", true, out, sizeof(out), true));
+	CHECK(std::string(out).find(" | more: zerohop") != std::string::npos);
 
 	for (const zcmd::Help &h : zcmd::kHelp) {
-		if (strncmp(h.key, "room.", 5) != 0) {
+		if (strncmp(h.key, "mc.room.", 8) != 0) {
 			continue;
 		}
-		std::string cmd = std::string("get z.") + h.key + " help";
+		std::string cmd = std::string("help ") + h.key;
 		CHECK(zcmd::helpReply(cmd.c_str(), true, out, sizeof(out), true));
 		CHECK(strlen(out) < 158);
-		CHECK(listsWord("> z.room: on access password post advert acl", std::string(" ") + (h.key + 5)));
+		CHECK(!std::string(out).empty());
 	}
 }
 

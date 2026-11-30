@@ -173,6 +173,7 @@ class CommonCLI {
 	void scheduleReboot(uint8_t type);
 	bool handleRadioCmd(uint32_t sender_timestamp, const char* command, char* reply);
 	bool handleMtCmd(uint32_t sender_timestamp, const char* command, char* reply);
+	void handleExtension(uint32_t sender_timestamp, const char *command, char *reply);
 	bool handleZCmd(uint32_t sender_timestamp, const char* command, char* reply);
 #ifndef ZEPHCORE_COMPANION
 	bool replyRegionPage(uint32_t sender_timestamp, const char* command, char* reply);

@@ -15,7 +15,23 @@
   // The ping bot answers on a companion and a repeater only, on each mesh on its own.
   const PING_BOT_ROLES = ["companion", "repeater"];
 
-  function buildConfigCommands(cfg, nowEpoch = Math.floor(Date.now() / 1000)) {
+  // Legacy spellings are also the stable keys in version 1 backup files.
+  function extensionCommand(command) {
+    const roomAdvert = /^set z\.room\.advert(?: +(flood))? *$/.exec(command);
+    if (roomAdvert) return roomAdvert[1] ? "mc.room.advert" : "mc.room.advert.zerohop";
+
+    return command.replace(/^(?:(?:get|set) )?z\.([^ ]+)(?= |$)/, (_, key) => {
+      if (key === "mt.nodeinfo") return "mt.nodeinfo.interval";
+      if (key === "mt.channels") return "mt.channel";
+      if (key === "mt.ping.status" || key === "mc.ping.status") return key.slice(0, -".status".length);
+      if (key === "room.on") return "mc.room.enable";
+      if (key.startsWith("room.")) return `mc.${key}`;
+      if (key.startsWith("mt.") || key.startsWith("mc.")) return key;
+      return `zc.${key}`;
+    });
+  }
+
+  function buildConfigCommands(cfg, nowEpoch = Math.floor(Date.now() / 1000), legacy = false) {
     const cr = firmwareCodingRate(cfg.cr);
     const pingBot = cfg.pingBot && PING_BOT_ROLES.includes(cfg.role);
     // A companion starts as client_mute, which repeats nothing whatever its relay policy says.
@@ -58,10 +74,10 @@
       Number.isInteger(nowEpoch) && nowEpoch > 0 ? `time ${nowEpoch}` : null,
       cfg.gps ? `gps ${cfg.gps}` : null,
       `reboot`
-    ].filter(Boolean);
+    ].filter(Boolean).map((cmd) => legacy ? cmd : extensionCommand(cmd));
   }
 
-  const SECRET_COMMAND = /^(password|set guest\.password|set z\.room\.password) /;
+  const SECRET_COMMAND = /^(password|set guest\.password|set z\.room\.password|mc\.room\.password) /;
 
   // What may be shown of a command that carries a password; "" when it carries none.
   function maskedCommand(cmd) {
@@ -175,7 +191,7 @@
     return hex === String(expected).toLowerCase();
   }
 
-  const api = { nodeReply, isErrorReply, nodeRole, refusalReason, skippedSetting, withDisabled, dfuProgress, maskedCommand, sha256Matches, firmwareCodingRate, buildConfigCommands, catalogFiles, findCatalogFile, formatterUrl, kconfigString, shellQuote };
+  const api = { extensionCommand, nodeReply, isErrorReply, nodeRole, refusalReason, skippedSetting, withDisabled, dfuProgress, maskedCommand, sha256Matches, firmwareCodingRate, buildConfigCommands, catalogFiles, findCatalogFile, formatterUrl, kconfigString, shellQuote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ZephtacoreLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

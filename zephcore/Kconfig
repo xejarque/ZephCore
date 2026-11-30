@@ -309,7 +309,7 @@ config ZEPHCORE_REPEATER_ROOM
 	  Adds a secondary virtual Room Server identity (ADV_TYPE_ROOM) inside
 	  the Repeater role, sharing the radio, region map and admin password
 	  while retaining full repeater discovery, neighbors and routing.
-	  Controlled at runtime via "set z.room.on on|off".
+	  Controlled at runtime via "mc.room.enable on|off".
 
 config ZEPHCORE_MAX_UNSYNCED_POSTS
 	int "Room server: max buffered posts"
@@ -1255,7 +1255,7 @@ config ZEPHCORE_AUTO_SHUTDOWN_MILLIVOLTS
 	  Companion, and repeater / room server with ZEPHCORE_BATTERY_WAKE. A
 	  companion boots with this threshold; a repeater or room server boots
 	  with auto-shutdown off, whatever the value here, until
-	  "set z.autoshutdown <mv>".
+	  "zc.autoshutdown <mv>".
 	  When the battery falls below this voltage the device
 	  shows a brief "Low Battery / Shutting Down" notice (3 s on OLED;
 	  e-paper persists without delay) and enters System OFF to protect the
@@ -1433,13 +1433,13 @@ config ZEPHTACORE_MESHTASTIC
 	  Receives MeshCore and Meshtastic with one radio (SX126x, LR1110 or
 	  LR2021, hybrid sync word) and picks the sync word per transmitted
 	  frame. Channels named "#mt-<name>" in the companion app, added with
-	  "z.mt.channel.add", carry a Meshtastic channel (name and key):
+	  "mt.channel.add", carry a Meshtastic channel (name and key):
 	  text sent on one goes out as a Meshtastic frame, and text, node
 	  names and positions heard on it reach the app as channel messages
 	  and contacts.
 
 	  The repeater repeats Meshtastic floods by default; the companion
-	  does not until "z.mt.relay" is set. Settings are under "z.mt." in
+	  does not until "mt.relay" is set. Settings are under "mt." in
 	  the CLI.
 
 	  Needs a radio family that can write the sync word (SX126x, LR1110,
@@ -1466,7 +1466,7 @@ config ZEPHTACORE_FOREIGN_TAIL_SLOTS
 	  A Packet holds 184 bytes and a Meshtastic frame can be 255. The
 	  bytes past the 184th wait in a slot of 71 bytes while their frame
 	  is queued, so each slot costs 71 bytes of RAM. With 0 a frame
-	  longer than 184 bytes is not repeated ("long" in z.mt.stats); with
+	  longer than 184 bytes is not repeated ("long" in mt.stats); with
 	  all slots in use it is counted as "shed".
 
 config ZEPHTACORE_MT_HOP_LIMIT

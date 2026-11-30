@@ -28,8 +28,8 @@ Delivering to the right slot (`channel_idx`) is not enough: the frame is correct
   renames the entry and keeps its key; the name is then in lower case. The app cannot create a `#mt-` channel: the node
   refuses it with `ERR_ILLEGAL_ARG`, because the protocol carries no message text, so a Meshtastic channel is added
   only with `z.mt.channel.add`.
-- Commands, in the `z.` namespace (ADR 0014): `set z.mt.channel.add <name> [<key>]`, `set z.mt.channel.remove <name>`,
-  `get z.mt.channels` (name, slot, key kind). `add` refuses a name whose slot name is already taken.
+- Commands, in the `mt.` namespace (ADR 0026): `mt.channel.add <name> [<key>]`, `mt.channel.remove <name>`,
+  `mt.channel` (name, slot, key kind). `add` refuses a name whose slot name is already taken.
 - Later, in a second step: `z.mc.channel.add #<name>` and `z.mc.channel.add <name> <key>` (base64 or 32 hex digits)
   with `remove` and `get z.mc.channels`, for MeshCore channels, and the same on the repeater. `add <name> <key>`
   refuses a key a slot already holds.
