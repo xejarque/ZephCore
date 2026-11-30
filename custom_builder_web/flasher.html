@@ -3,17 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zephtacore · Flasher Web USB &amp; Consola Serie</title>
+    <title data-en="Install ZephtaCore">ZephtaCore · Flasher Web USB &amp; Consola Serie</title>
     <meta
       name="description"
-      content="Instala Zephtacore desde el navegador (ESP32 y nRF52 por USB, o con un fichero UF2) y usa la consola serie integrada."
+      content="Instala ZephtaCore desde el navegador (ESP32 y nRF52 por USB, o con un fichero UF2) y usa la consola serie integrada."
     />
-    <link rel="icon" type="image/svg+xml" href="logo.svg" />
+    <link rel="icon" type="image/png" href="assets/zephtacore-mark.png" />
     <link rel="stylesheet" href="css/theme.css" />
     <link rel="stylesheet" href="css/layout.css" />
     <link rel="stylesheet" href="css/flasher.css" />
+    <link rel="stylesheet" href="css/site.css" />
+    <script src="js/site.js"></script>
     <script src="js/theme.js"></script>
-    <script src="js/navigation-menu.js"></script>
     <script src="js/boards-manifest.js" defer></script>
     <script src="js/flasher-logic.js" defer></script>
     <script src="js/flasher-serial.js" defer></script>
@@ -22,62 +23,35 @@
     <script src="js/flasher-backup.js" defer></script>
   </head>
   <body>
-    <!-- Top Navigation Bar -->
-    <header class="site-nav">
-      <div class="nav-content">
-        <div class="nav-left">
-          <a href="index.html" class="brand-logo">
-            <img src="logo.svg" alt="Zephtacore" width="30" height="30" />
-            <span>Zephtacore</span>
-          </a>
-          <span class="brand-badge">FLASHER &amp; SERIAL</span>
-        </div>
+    <header class="site-nav" data-site-header></header>
 
-        <ul class="nav-center">
-          <li><a href="index.html">Inicio</a></li>
-          <li><a href="builder.html">Web Builder</a></li>
-          <li><a href="flasher.html" class="active">Web Flasher</a></li>
-          <li><a href="docs/index.html">Documentación</a></li>
-        </ul>
-
-        <div class="nav-actions">
-          <button class="btn-open-menu" type="button" aria-label="Abrir menú de navegación">
-            <span>☰ Menú</span>
-          </button>
-          <button class="theme-icon-btn" type="button" aria-label="Cambiar tema"></button>
-          <a href="builder.html" class="nav-cta-btn">
-            <span>🚀 Abrir Builder</span>
-          </a>
-        </div>
-      </div>
-    </header>
-
-    <main class="container flasher-container" style="margin-top: 2.5rem; margin-bottom: 4rem;">
+    <main id="main" class="container flasher-container" style="margin-top: 2.5rem; margin-bottom: 4rem;">
       <div class="section-header text-left">
-        <span class="section-tag">Instalación y Grabación Directa</span>
-        <h1 class="section-title">Web Flasher</h1>
+        <h1 class="section-title"><span data-en="Install ZephtaCore">Instalar ZephtaCore</span></h1>
         <p class="section-desc">
-          Instala Zephtacore desde el navegador (Chrome o Edge en escritorio), sin Python ni controladores.
+          <span data-en="Install from Chrome or Edge on a desktop, or download firmware for your board.">Instala por USB con Chrome o Edge en un ordenador, o descarga el firmware para tu placa.</span>
         </p>
       </div>
 
       <div class="card" style="margin-bottom: 1.5rem;">
         <div class="card-header">
-          <h2 class="card-title">Placa y rol</h2>
-          <p class="card-subtitle">Elige el modelo exacto y el rol del nodo.</p>
+          <h2 class="card-title"><span data-en="Board and role">Placa y rol</span></h2>
+          <p class="card-subtitle"><span data-en="Choose the exact board model and the node&#x27;s role.">Elige el modelo exacto y el rol del nodo.</span></p>
         </div>
 
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label" for="flasherBoardSelect">Placa</label>
+            <label class="form-label" for="flasherBoardSelect"><span data-en="Board">Placa</span></label>
             <select id="flasherBoardSelect" class="form-control"></select>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="flasherRoleSelect">Rol</label>
+            <label class="form-label" for="flasherRoleSelect"><span data-en="Role">Rol</span></label>
             <select id="flasherRoleSelect" class="form-control"></select>
           </div>
         </div>
+
+        <p id="boardNotice" class="board-notice" role="status" hidden></p>
 
         <div id="boardPreviewBox" class="board-preview-box">
           <div class="board-preview-info">
@@ -87,33 +61,33 @@
           <div class="board-preview-tags">
             <span id="previewMcuTag" class="tag-badge tag-cyan"></span>
             <span id="previewRadioTag" class="tag-badge tag-emerald"></span>
-            <span id="previewFlashTag" class="tag-badge" style="background: rgba(139, 92, 246, 0.1); color: var(--brand-purple); border: 1px solid rgba(139, 92, 246, 0.3);"></span>
+            <span id="previewFlashTag" class="tag-badge" style="background: rgba(139, 92, 246, 0.1); color: var(--text-violet); border: 1px solid rgba(139, 92, 246, 0.3);"></span>
             <span id="previewBuildTag" class="tag-badge" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-card);"></span>
           </div>
         </div>
 
         <div id="installModeBox" class="install-step" style="display: none;">
-          <h2 class="card-title">Tus datos</h2>
+          <h2 class="card-title"><span data-en="Your data">Tus datos</span></h2>
           <label class="install-choice">
             <input type="radio" name="installMode" id="installKeep" value="keep" checked />
-            <span><strong>Conservar mis datos</strong><br />Solo reemplaza el firmware: la identidad y los ajustes siguen como están.</span>
+            <span><strong><span data-en="Keep my data">Conservar mis datos</span></strong><br /><span data-en="Replace the firmware and keep the node identity and settings.">Solo reemplaza el firmware: la identidad y los ajustes siguen como están.</span></span>
           </label>
           <label class="install-choice">
             <input type="radio" name="installMode" id="installClean" value="clean" />
-            <span><strong>Instalación limpia</strong><br /><span id="installCleanText"></span></span>
+            <span><strong><span data-en="Clean install">Instalación limpia</span></strong><br /><span id="installCleanText"></span></span>
           </label>
         </div>
 
         <div class="install-step">
           <button id="btnUnifiedFlash" class="btn btn-primary" type="button" style="padding: 0.85rem 1.6rem; font-size: 1rem; font-weight: 700;">
-            ⚡ Grabar firmware por USB
+            <span data-en="Install over USB">⚡ Grabar firmware por USB</span>
           </button>
-          <span class="install-hint">Requiere Web Serial (Chrome o Edge en PC o Mac).</span>
+          <span class="install-hint"><span data-en="Requires Web Serial (Chrome or Edge on a desktop).">Requiere Web Serial (Chrome o Edge en PC o Mac).</span></span>
 
           <div id="progressCard" class="flashing-progress-card" style="display: none;">
-            <div class="progress-header">
+            <div class="progress-header" role="status">
               <span id="flashStatusText"></span>
-              <span id="progressPercent" style="font-family: var(--font-mono); color: var(--brand-cyan);">0%</span>
+              <span id="progressPercent" style="font-family: var(--font-mono); color: var(--text-accent);">0%</span>
             </div>
             <div class="progress-track">
               <div id="flashProgressBar" class="progress-bar-fill"></div>
@@ -124,8 +98,8 @@
 
         <!-- Settings the Builder left waiting to be sent -->
         <div id="pendingConfigBanner" class="install-step" style="display: none;">
-          <h2 class="card-title">Ajustes por enviar</h2>
-          <p class="card-subtitle">Al terminar de grabar se envían solos si el navegador ya tiene permiso sobre el puerto de la placa. Si no, pulsa el botón cuando arranque.</p>
+          <h2 class="card-title"><span data-en="Settings ready to send">Ajustes por enviar</span></h2>
+          <p class="card-subtitle"><span data-en="After installation, settings are sent automatically if the browser already has access to the board&#x27;s serial port. Otherwise, use the button after the node boots.">Al terminar de grabar se envían solos si el navegador ya tiene permiso sobre el puerto de la placa. Si no, pulsa el botón cuando arranque.</span></p>
           <div class="config-pills-row">
             <span class="tag-badge tag-cyan" id="cfgBadgeName"></span>
             <span class="tag-badge tag-emerald" id="cfgBadgeFreq"></span>
@@ -134,26 +108,26 @@
             <span class="tag-badge" id="cfgBadgeBoard"></span>
           </div>
           <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1rem;">
-            <button id="btnInjectOnly" class="btn btn-primary btn-sm" type="button">🔌 Enviar ajustes por USB</button>
-            <a href="builder.html" class="btn btn-outline btn-sm">✏️ Editar ajustes en el Builder</a>
+            <button id="btnInjectOnly" class="btn btn-primary btn-sm" type="button"><span data-en="Send settings over USB">🔌 Enviar ajustes por USB</span></button>
+            <a href="builder.html" class="btn btn-outline btn-sm"><span data-en="Edit settings">✏️ Editar ajustes en el Builder</span></a>
           </div>
         </div>
       </div>
 
       <details id="backupSection" class="fold">
-        <summary>Respaldo del nodo</summary>
+        <summary><span data-en="Node backup">Respaldo del nodo</span></summary>
         <p class="card-subtitle">
-          Para repetidor y room server conectados por USB. Se lee del propio nodo: identidad, claves, ajustes y regiones.
+          <span data-en="For repeaters and room servers connected over USB. Includes node identity, keys, settings and regions. Client lists, virtual room identity and board-specific data such as battery calibration, LEDs, buzzer, rotations and time zone are excluded.">Para repetidor y room server conectados por USB. Se lee del propio nodo: identidad, claves, ajustes y regiones.
           No incluye las listas de clientes, la identidad de la sala virtual ni lo propio de la placa (calibración de
-          batería, LEDs, zumbador, rotaciones y zona horaria).
+          batería, LEDs, zumbador, rotaciones y zona horaria).</span>
         </p>
         <p class="card-subtitle">
-          <strong>⚠️ El fichero no va cifrado:</strong> quien lo tenga puede suplantar y administrar el nodo. Guárdalo como una contraseña.
+          <strong><span data-en="The file is unencrypted.">⚠️ El fichero no va cifrado:</span></strong> <span data-en="Anyone with the file can impersonate and administer the node. Store it like a password.">quien lo tenga puede suplantar y administrar el nodo. Guárdalo como una contraseña.</span>
         </p>
         <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1rem;">
-          <button id="btnBackupSave" class="btn btn-primary btn-sm" type="button">💾 Guardar respaldo</button>
-          <button id="btnBackupPick" class="btn btn-outline btn-sm" type="button">📂 Elegir un respaldo</button>
-          <button id="btnBackupRestore" class="btn btn-primary btn-sm" type="button" style="display: none;">♻️ Restaurar en el nodo</button>
+          <button id="btnBackupSave" class="btn btn-primary btn-sm" type="button"><span data-en="Save backup">💾 Guardar respaldo</span></button>
+          <button id="btnBackupPick" class="btn btn-outline btn-sm" type="button"><span data-en="Choose a backup">📂 Elegir un respaldo</span></button>
+          <button id="btnBackupRestore" class="btn btn-primary btn-sm" type="button" style="display: none;"><span data-en="Restore to node">♻️ Restaurar en el nodo</span></button>
           <input type="file" id="backupFileInput" accept=".json" style="display: none;" />
         </div>
         <p id="backupStatus" class="card-subtitle" role="status" style="margin-top: 0.75rem;"></p>
@@ -161,7 +135,7 @@
 
       <!-- Integrated Serial Terminal -->
       <details id="consoleSection" class="fold">
-        <summary>Consola serie</summary>
+        <summary><span data-en="Serial console">Consola serie</span></summary>
       <div class="terminal-window" id="terminal">
         <div class="terminal-titlebar">
           <div class="terminal-dots">
@@ -169,31 +143,31 @@
             <div class="terminal-dot dot-yellow"></div>
             <div class="terminal-dot dot-green"></div>
           </div>
-          <span class="terminal-title">Consola Web Serial · 115200 Baud · Zephtacore Runtime</span>
+          <span class="terminal-title"><span data-en="Web Serial console · 115200 baud">Consola Web Serial · 115200 Baud · ZephtaCore Runtime</span></span>
           <div style="display: flex; align-items: center; gap: 0.75rem;">
             <span id="serialStatusBadge" style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted);">OFFLINE</span>
-            <button id="btnSerialConnect" class="btn btn-primary btn-sm" type="button">⚡ Conectar Puerto Serie</button>
+            <button id="btnSerialConnect" class="btn btn-primary btn-sm" type="button"><span data-en="Connect serial port">⚡ Conectar Puerto Serie</span></button>
           </div>
         </div>
 
         <div id="terminalBody" class="terminal-body">
-[Zephtacore Serial Monitor]
+<span data-en="Connect the node by USB and select Connect serial port. Type a command below or use a shortcut.">[ZephtaCore Serial Monitor]
 Conecta tu dispositivo por cable USB y pulsa '⚡ Conectar Puerto Serie'.
-Los comandos CLI pueden enviarse escribiendo abajo o pulsando los atajos de telemetría.
+Los comandos CLI pueden enviarse escribiendo abajo o pulsando los atajos de telemetría.</span>
         </div>
 
         <div class="terminal-input-bar">
           <input
             type="text"
             id="terminalInput"
-            placeholder="Escribe un comando (ej. get z.info o set z.mt.relay essential) y pulsa Enter..."
+            placeholder="Escribe un comando (ej. get z.info o set z.mt.relay essential) y pulsa Enter..." data-en-placeholder="Type a command such as get z.info or set z.mt.relay essential, then press Enter…"
             autocomplete="off"
           />
         </div>
 
         <div class="diagnostic-bar">
           <span style="font-size: 0.76rem; color: var(--text-muted); font-weight: 600;">
-            Atajos 1-Clic:
+            <span data-en="Command shortcuts">Atajos 1-Clic:</span>
           </span>
           <button class="btn-command-shortcut" data-cmd="get z.info" type="button">get z.info</button>
           <button class="btn-command-shortcut" data-cmd="get z.stats" type="button">get z.stats</button>
@@ -207,27 +181,6 @@ Los comandos CLI pueden enviarse escribiendo abajo o pulsando los atajos de tele
       </details>
     </main>
 
-    <!-- Site Footer -->
-    <footer class="site-footer">
-      <div class="container">
-        <div class="footer-content">
-          <div class="footer-brand">
-            <img src="logo.svg" alt="Zephtacore" width="28" height="28" />
-            <span>Zephtacore</span>
-            <span class="brand-badge">ZEPHYR RTOS</span>
-          </div>
-          <ul class="footer-links">
-            <li><a href="index.html">Inicio</a></li>
-            <li><a href="builder.html">Web Builder</a></li>
-            <li><a href="flasher.html">Web Flasher</a></li>
-            <li><a href="docs/index.html">Documentación CLI</a></li>
-          </ul>
-        </div>
-        <div class="footer-bottom">
-          <p>© 2026 Zephtacore Flasher · Herramienta oficial de código abierto.</p>
-          <a href="index.html">Volver al Inicio</a>
-        </div>
-      </div>
-    </footer>
+    <footer class="container site-footer-links" data-site-footer></footer>
   </body>
 </html>

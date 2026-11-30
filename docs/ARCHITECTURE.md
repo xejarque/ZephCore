@@ -37,6 +37,13 @@ ZephCore is a LoRa mesh networking firmware running on Zephyr RTOS. It supports 
 
 Supported hardware: nRF52840, nRF54L15, nRF54LM20A, ESP32 (classic PICO-D4 and C3/C6/S3), EFR32MG24, and STM32WL (LoRa-E5). Radios: SX126x family (SX1261/62/68, LLCC68, STM32WL sub-GHz), LR1110, SX127x (SX1272/76/78, loramac-node backend), and LR2021 (validated on the MeshTracker X1). A native Linux port runs the full stack on SBCs (Femtofox, Raspberry Pi) via Zephyr `native_sim` — see `LINUX_NATIVE.md`.
 
+### Public installer and guides
+
+The ZephtaCore Pages site serves the installer, node configurator and guides in Spanish and English.
+Its firmware catalog comes from the selected GitHub release. The installer uses that catalog for
+board and role availability and shows the known T1000-E receive limitation alongside the board selection.
+On browsers without Web Serial, the installer downloads the matching image for manual flashing.
+
 ### Upstream Relationship
 
 ZephCore is a port of [Arduino MeshCore](https://github.com/meshcore-dev/MeshCore). The core mesh protocol (Mesh.cpp, Dispatcher.cpp, Packet.cpp, Identity.cpp, Utils.cpp) is shared code. Adapters (`adapters/`) bridge MeshCore's HAL interfaces to Zephyr APIs. Binary file formats (prefs, contacts, channels) are byte-compatible with Arduino MeshCore.

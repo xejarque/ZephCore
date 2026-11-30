@@ -103,6 +103,17 @@ test("a board with a Zephtacore build is marked and its download button stays en
   assert.equal(els.btnUnifiedFlash.disabled, false);
 });
 
+test("a selected board's reception notice is visible before flashing", async () => {
+  const board = { id: "t1000_e", name: "T1000-E", flashType: "uf2", notice: ["Pérdidas con señal fuerte", "Packet loss with strong signals"] };
+  const els = await loadPage({ boards: [board] });
+  assert.equal(els.boardNotice.hidden, false);
+  assert.equal(els.boardNotice.textContent, board.notice[0]);
+  assert.equal(els.btnUnifiedFlash.disabled, false);
+  els.flasherBoardSelect.value = "";
+  els.flasherBoardSelect.listeners.change();
+  assert.equal(els.boardNotice.hidden, true);
+});
+
 test("an unreachable catalog is reported and blocks the download", async () => {
   const els = await loadPage({ fetchOk: false });
   assert.equal(els.previewBuildTag.textContent, "Catálogo no disponible");
@@ -120,6 +131,16 @@ const espCatalog = () => {
   catalog.device[0].firmware[0].version["1.18.2"].files.push({ name: ESP_CDN_FILE, url: CDN + ESP_CDN_FILE });
 };
 const espBoards = [{ id: "heltec_v4/esp32s3/procpu", name: "Heltec V4", mcu: "ESP32-S3", radio: "SX1262", flashType: "bin", desc: "" }];
+
+test("ESP32 without Web Serial can download the merged firmware", async () => {
+  espCatalog();
+  const els = await loadPage({ board: espBoards[0].id, boards: espBoards, serial: false });
+  assert.equal(els.btnUnifiedFlash.disabled, false);
+  assert.match(els.btnUnifiedFlash.textContent, /Descargar firmware/);
+  await els.btnUnifiedFlash.listeners.click();
+  assert.deepEqual(els.downloads, [ESP_CDN_FILE]);
+  assert.equal(els.installModeBox.style.display, "none");
+});
 
 function fakeEsptool(chipName) {
   const calls = { writeFlash: [], after: [], disconnected: 0 };

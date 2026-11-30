@@ -2,6 +2,7 @@
  * Zephtacore Web Builder Engine - User-Centric Flow
  */
 document.addEventListener("DOMContentLoaded", () => {
+  const t = window.ZephtaSite?.t ?? ((es) => es);
   const { kconfigString, shellQuote } = window.ZephtacoreLogic;
   // Hardware & Role Elements
   const boardsContainer = document.getElementById("boardsGrid");
@@ -85,69 +86,77 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Render Boards
-  function renderBoards(filter = "") {
+  function renderBoards(filter = "", focusSelected = false) {
     if (!boardsContainer) return;
     boardsContainer.innerHTML = "";
     const term = filter.toLowerCase().trim();
 
     window.ZEPHTACORE_BOARDS.forEach((b) => {
+      const description = t(b.desc, b.descEn);
       const match = !term || 
         b.name.toLowerCase().includes(term) || 
         b.id.toLowerCase().includes(term) || 
         b.mcu.toLowerCase().includes(term) || 
         b.radio.toLowerCase().includes(term) || 
-        (b.desc && b.desc.toLowerCase().includes(term));
+        (description && description.toLowerCase().includes(term));
       if (!match) return;
 
-      const card = document.createElement("div");
-      card.className = `select-card ${selectedBoard.id === b.id ? "selected" : ""}`;
+      const selected = selectedBoard.id === b.id;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.ariaPressed = String(selected);
+      card.className = selected ? "select-card selected" : "select-card";
       const flashBadge = b.flashType === "uf2" 
-        ? `<span class="select-card-tag" style="background: rgba(139, 92, 246, 0.12); border-color: rgba(139, 92, 246, 0.3); color: var(--brand-purple);">UF2</span>`
+        ? `<span class="select-card-tag" style="background: rgba(139, 92, 246, 0.12); border-color: rgba(139, 92, 246, 0.3); color: var(--text-violet);">UF2</span>`
         : (b.flashType === "hex" 
-          ? `<span class="select-card-tag" style="background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.3); color: #f59e0b;">SWD/HEX</span>`
-          : `<span class="select-card-tag" style="background: rgba(0, 242, 254, 0.12); border-color: rgba(0, 242, 254, 0.3); color: var(--brand-cyan);">WebSerial</span>`);
+          ? `<span class="select-card-tag" style="background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.3); color: var(--text-warning);">SWD/HEX</span>`
+          : `<span class="select-card-tag" style="background: rgba(0, 242, 254, 0.12); border-color: rgba(0, 242, 254, 0.3); color: var(--text-accent);">WebSerial</span>`);
 
       card.innerHTML = `
-        <div class="select-card-name">${b.name}</div>
-        <div class="select-card-desc">${b.desc}</div>
-        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.4rem;">
+        <span class="select-card-name">${b.name}</span>
+        <span class="select-card-desc">${description}</span>
+        <span class="select-card-tags">
           <span class="select-card-tag">${b.mcu}</span>
-          <span class="select-card-tag" style="background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.25); color: var(--brand-emerald);">${b.radio}</span>
+          <span class="select-card-tag" style="background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.25); color: var(--text-positive);">${b.radio}</span>
           ${flashBadge}
-        </div>
+        </span>
       `;
       card.addEventListener("click", () => {
         selectedBoard = b;
-        renderBoards(boardFilterInput ? boardFilterInput.value : "");
+        renderBoards(boardFilterInput ? boardFilterInput.value : "", true);
         saveCurrentConfig();
         updateOutputs();
       });
       boardsContainer.appendChild(card);
+      if (selected && focusSelected) card.focus();
     });
   }
 
   // Render Roles
-  function renderRoles() {
+  function renderRoles(focusSelected = false) {
     if (!rolesContainer) return;
     rolesContainer.innerHTML = "";
     window.ZEPHTACORE_ROLES.forEach((r) => {
-      const card = document.createElement("div");
-      card.className = `select-card ${selectedRole.id === r.id ? "selected" : ""}`;
+      const selected = selectedRole.id === r.id;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.ariaPressed = String(selected);
+      card.className = selected ? "select-card selected" : "select-card";
       card.innerHTML = `
-        <div class="select-card-name">${r.name}</div>
-        <div class="select-card-desc">${r.desc}</div>
-        <span class="select-card-tag">Rol: ${r.id}</span>
+        <span class="select-card-name">${t(r.name, r.nameEn)}</span>
+        <span class="select-card-desc">${t(r.desc, r.descEn)}</span>
       `;
       card.addEventListener("click", () => {
         selectedRole = r;
         if (mtRelaySelect) {
           mtRelaySelect.value = r.defaultRelay;
         }
-        renderRoles();
+        renderRoles(true);
         saveCurrentConfig();
         updateOutputs();
       });
       rolesContainer.appendChild(card);
+      if (selected && focusSelected) card.focus();
     });
   }
 
@@ -283,7 +292,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (btnFlashAndApply) {
     btnFlashAndApply.addEventListener("click", () => {
       saveCurrentConfig();
-      window.location.href = `flasher.html?apply_config=1`;
+      window.location.href = window.ZephtaSite?.siteLink("flasher.html?apply_config=1") ?? "flasher.html?apply_config=1";
     });
   }
 
@@ -480,7 +489,7 @@ ${cfg.guestPass ? `CONFIG_ZEPHCORE_GUEST_PASSWORD=${kconfigString(cfg.guestPass)
         if (map) map.setView([lat, lon], 13);
         const cityStr = [data.city, data.region].filter(Boolean).join(", ");
         if (mapStatus) {
-          mapStatus.innerHTML = `📍 Ubicación por red (${escapeHtml(cityStr || "Aproximada")}): <strong>${lat.toFixed(6)}, ${lon.toFixed(6)}</strong> <span style="color: var(--brand-cyan);">(Ajustable en el mapa)</span>`;
+          mapStatus.innerHTML = `📍 Ubicación por red (${escapeHtml(cityStr || "Aproximada")}): <strong>${lat.toFixed(6)}, ${lon.toFixed(6)}</strong> <span style="color: var(--text-accent);">(Ajustable en el mapa)</span>`;
         }
       } else {
         throw new Error(data.message || "Sin respuesta");

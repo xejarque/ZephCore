@@ -1,119 +1,50 @@
 <!doctype html>
 <html lang="es" data-theme="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zephtacore · Guía de Primeros Pasos</title>
-    <meta name="description" content="Guía paso a paso para flashear, configurar y dar de alta tu primer nodo Zephtacore con canales MeshCore y Meshtastic." />
-    <link rel="icon" type="image/svg+xml" href="../logo.svg" />
-    <link rel="stylesheet" href="../css/theme.css" />
-    <link rel="stylesheet" href="../css/layout.css" />
-    <link rel="stylesheet" href="../css/docs.css" />
-    <script src="../js/theme.js"></script>
-    <script src="../js/navigation-menu.js"></script>
-  </head>
-  <body>
-    <header class="site-nav">
-      <div class="nav-content">
-        <div class="nav-left">
-          <a href="../index.html" class="brand-logo">
-            <img src="../logo.svg" alt="Zephtacore" width="30" height="30" />
-            <span>Zephtacore</span>
-          </a>
-          <span class="brand-badge">GUÍAS</span>
-        </div>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title data-en="Quick start | ZephtaCore">Primeros pasos | ZephtaCore</title>
+	<link rel="icon" href="../assets/zephtacore-mark.png" type="image/png">
+	<link rel="stylesheet" href="../css/theme.css">
+	<link rel="stylesheet" href="../css/layout.css">
+	<link rel="stylesheet" href="../css/site.css">
+	<script src="../js/site.js" defer></script>
+	<script src="../js/theme.js" defer></script>
+</head>
+<body>
+	<header class="site-nav" data-site-header></header>
+	<main id="main" class="container container-sm field-guide">
+		<h1 data-en="Quick start | Companion">Primeros pasos | Companion</h1>
+		<p data-en="Use a ZephtaCore node with the MeshCore app and try both networks on the same radio.">Usa un nodo ZephtaCore con la app MeshCore y prueba las dos redes en la misma radio.</p>
+		<ol>
+			<li data-en="Open Install on a desktop browser. Chrome or Edge can access USB serial; on other browsers, use the download if your board supports it.">Abre Instalar en un navegador de escritorio. Chrome o Edge pueden acceder a USB serie. En otros navegadores, usa la descarga si tu placa lo permite.</li>
+			<li data-en="Select the exact board revision and the companion role. Plug in with a data USB cable and follow the instructions for your board.">Selecciona la revisión exacta de la placa y el rol companion. Conéctala con un cable USB de datos y sigue las instrucciones para tu placa.</li>
+			<li data-en="Open the MeshCore app and pair the companion. The default PIN is 123456.">Abre la app MeshCore y empareja el companion. El PIN predeterminado es 123456.</li>
+			<li data-en="Try a MeshCore message and a Meshtastic channel message. For Meshtastic, look for #mt-sfnarrow in the MeshCore app. Use a second radio with matching radio parameters and channel settings.">Prueba un mensaje MeshCore y un mensaje de canal Meshtastic. Para Meshtastic, busca #mt-sfnarrow en la app MeshCore. Usa otra radio con los mismos parámetros de radio y ajustes del canal.</li>
+		</ol>
+		<a class="launch-button" href="../flasher.html" data-en="Open Install">Abrir Instalar</a>
 
-        <ul class="nav-center">
-          <li><a href="../index.html">Inicio</a></li>
-          <li><a href="../builder.html">Web Builder</a></li>
-          <li><a href="../flasher.html">Web Flasher</a></li>
-          <li><a href="index.html" class="active">Documentación</a></li>
-        </ul>
+		<h2 id="compatibilidad" data-en="Boards and known limits">Placas y limitaciones conocidas</h2>
+		<p data-en="GAT562, Heltec V3, Heltec V4, Heltec T114, ThinkNode M1, ProMicro and SenseCAP T1000-E have run ZephtaCore on the Catalonia network preset. Select your exact board and role in Install to see whether a matching binary is available.">GAT562, Heltec V3, Heltec V4, Heltec T114, ThinkNode M1, ProMicro y SenseCAP T1000-E han ejecutado ZephtaCore con el preset de la red de Cataluña. Selecciona tu placa y rol en Instalar para comprobar si hay un binario disponible.</p>
+		<p class="board-notice" data-en="SenseCAP T1000-E: Meshtastic packets can be lost when the received signal is very strong.">SenseCAP T1000-E: se han observado pérdidas de paquetes Meshtastic cuando la señal recibida es muy fuerte.</p>
+		<p data-en="Heltec V4, V4.3 and V4-R8 are different targets. Identify the revision before downloading.">Heltec V4, V4.3 y V4-R8 son destinos distintos. Identifica la revisión antes de descargar.</p>
 
-        <div class="nav-actions">
-          <button class="btn-open-menu" type="button" aria-label="Abrir menú de navegación">
-            <span>☰ Menú</span>
-          </button>
-          <button class="theme-icon-btn" type="button" aria-label="Cambiar tema"></button>
-          <a href="../builder.html" class="nav-cta-btn">
-            <span>🚀 Abrir Builder</span>
-          </a>
-        </div>
-      </div>
-    </header>
+		<h2 id="radio" data-en="Radio and channels">Radio y canales</h2>
+		<p data-en="The default is the Catalonia network preset: 869.618 MHz, 62.5 kHz bandwidth, SF7 and CR 4/6. For another network, open Configure and match its frequency, bandwidth, spreading factor and coding rate.">El perfil predeterminado es el de la red de Cataluña: 869,618 MHz, ancho de banda de 62,5 kHz, SF7 y CR 4/6. Para otra red, abre Configurar y ajusta la frecuencia, el ancho de banda, el factor de expansión y la tasa de codificación a los de esa red.</p>
+		<p><a class="launch-link" href="../builder.html" data-en="Configure a node →">Configurar un nodo →</a></p>
 
-    <main class="container container-sm" style="margin-top: 2.5rem; margin-bottom: 4rem;">
-      <a href="index.html" style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; margin-bottom: 1.5rem;">
-        ← Volver al Centro de Ayuda
-      </a>
+		<h2 id="datos" data-en="Updates and backups">Actualizaciones y copias de seguridad</h2>
+		<p data-en="When updating ZephtaCore on the same board and role, select Keep my data if that option is available. Moving from stock MeshCore or switching between companion and server layouts can reset settings. Export what you need before installing. A clean install erases node data.">Al actualizar ZephtaCore en la misma placa y rol, selecciona Conservar mis datos si aparece esa opción. Migrar desde MeshCore original o cambiar entre companion y servidor puede reiniciar los ajustes. Exporta lo que necesites antes de instalar. La instalación limpia borra los datos del nodo.</p>
+		<p><a class="launch-link" href="../flasher.html#backupSection" data-en="Open node backup →">Abrir la copia de seguridad del nodo →</a></p>
 
-      <article>
-        <span class="section-tag">Paso a Paso</span>
-        <h1 class="section-title">Primeros Pasos con Zephtacore</h1>
-        <p class="section-desc">
-          Aprende a flashear tu placa, conectarla con la app oficial de MeshCore y disfrutar de la recepción simultánea de ambas mallas.
-        </p>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">1. Flashear la Placa</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            Dependiendo del microcontrolador de tu dispositivo:
-          </p>
-          <ul style="padding-left: 1.25rem; color: var(--text-secondary); line-height: 1.7;">
-            <li><strong>Placas nRF52840 (Seeed T1000-E, Heltec T114, XIAO BLE, RAK4631):</strong> Abre el <a href="../flasher.html">Web Flasher de Zephtacore</a> en Chrome o Edge, elige tu placa y pulsa "Grabar firmware por USB". El flasher reinicia la placa en modo bootloader y graba el paquete por USB; si no está ya en ese modo, pulsa dos veces seguidas el botón RESET y elige su puerto cuando te lo pida. En un navegador sin Web Serial, o si lo prefieres, conecta el cable USB, pulsa dos veces RESET y arrastra el archivo <code>.uf2</code> a la unidad de disco que aparece.</li>
-            <li><strong>Placas ESP32-S3 (Heltec V3/V4, LilyGO T3S3):</strong> Abre el <a href="../flasher.html">Web Flasher de Zephtacore</a> en Chrome o Edge, elige tu placa y pulsa "Grabar firmware por USB": se graba el archivo <code>-merged.bin</code> en el offset 0 y la placa se reinicia. Después usa "Enviar ajustes por USB".</li>
-            <li><strong>Instalación limpia:</strong> antes de pulsar el botón, el Web Flasher te deja elegir entre conservar tus datos o hacer una instalación limpia, útil si el sistema de archivos quedó corrupto. Borra la identidad del nodo (clave nueva: tus contactos lo verán como otro nodo), los ajustes, los contactos y los emparejamientos Bluetooth. En ESP32 borra toda la flash antes de grabar. En nRF52 carga primero el formateador oficial de su SoftDevice y después instala el firmware; el navegador te pedirá elegir el puerto en cada paso.</li>
-          </ul>
-        </div>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">2. Emparejar con la App MeshCore</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            Si has seleccionado el rol <strong>Companion</strong>:
-          </p>
-          <ol style="padding-left: 1.25rem; color: var(--text-secondary); line-height: 1.7;">
-            <li>Abre la aplicación oficial de <strong>MeshCore</strong> en tu smartphone (iOS o Android).</li>
-            <li>Busca dispositivos Bluetooth cercanos. Verás tu nodo anunciado con su identificador.</li>
-            <li>Introduce el código PIN BLE estándar de ZephCore: <code>123456</code>.</li>
-            <li>¡Listo! Tu teléfono ya está conectado al nodo.</li>
-          </ol>
-        </div>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">3. Añadir Canales Meshtastic</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            Con el preset comunitario <code>SFNarrow</code> activo, tu nodo ya escuchará canales como <code>#mt-sfnarrow</code> o <code>#mt-catalunya</code>. Para añadir un canal personalizado, abre la consola serie (o la pestaña de administración) y ejecuta:
-          </p>
-          <div class="code-block">
-            <code>set z.mt.channel.add MiCanal AQ==</code>
-          </div>
-          <p style="margin: 0.5rem 0; color: var(--text-secondary); font-size: 0.88rem;">
-            En la app de MeshCore aparecerá de inmediato el canal con nombre <code>#mt-micanal</code>.
-          </p>
-        </div>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">4. Comprobar Telemetría y Estado</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            Puedes verificar en cualquier momento el estado de tu enlace mediante el comando:
-          </p>
-          <div class="code-block">
-            <code>get z.info</code>
-          </div>
-          <p style="color: var(--text-secondary); font-size: 0.88rem;">
-            Obtendrás en una sola línea la versión de firmware, tiempo encendido, voltaje de batería en milivoltios, memoria libre y contactos en caché.
-          </p>
-        </div>
-      </article>
-    </main>
-
-    <footer class="site-footer">
-      <div class="container">
-        <div class="footer-bottom">
-          <p>© 2026 Zephtacore · Guías de Usuario.</p>
-          <a href="index.html">Volver a Documentación</a>
-        </div>
-      </div>
-    </footer>
-  </body>
+		<h2 id="problemas" data-en="Troubleshooting">Solución de problemas</h2>
+		<ul>
+			<li data-en="Board missing from the USB dialog: use a data cable and try the board's bootloader mode. Close other programs and tabs using the serial port.">Si el selector USB no muestra la placa, usa un cable de datos y prueba el modo bootloader de la placa. Cierra otros programas y pestañas que usen el puerto.</li>
+			<li data-en="No firmware for the selected role: check the exact board revision and role. Releases also provides manual downloads.">Si no aparece firmware para ese rol, comprueba la revisión exacta y el rol. En Releases también hay descargas para instalación manual.</li>
+			<li data-en="A message does not cross to Meshtastic: check the radio profile, channel and key on both devices. Recheck the T1000-E signal limit if it is part of the test.">Si un mensaje no llega a Meshtastic, comprueba el perfil de radio, el canal y la clave en ambos dispositivos. Ten en cuenta la limitación de señal si usas un T1000-E.</li>
+		</ul>
+		<a class="launch-link" href="https://github.com/xejarque/ZephtaCore/issues/new/choose" data-en="Report an issue →">Reportar un fallo →</a>
+	</main>
+	<footer class="container site-footer-links" data-site-footer></footer>
+</body>
 </html>

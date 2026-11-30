@@ -1,0 +1,32 @@
+name: Bug report / Reportar un fallo
+description: Share a problem with the firmware or Pages. Comparte un fallo del firmware o de Pages.
+body:
+  - type: input
+    id: build
+    attributes:
+      label: Firmware version or commit / Versión de firmware o commit
+      description: Use the release tag or the output of ver. Usa la etiqueta de la release o la salida de ver.
+      placeholder: "Example / Ejemplo: 1.18.2-ztc.1"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Exact board and role / Placa exacta y rol
+      placeholder: "Example / Ejemplo: Heltec T114, companion"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Pasos para reproducirlo
+      description: For USB problems, include the operating system and browser. Para problemas por USB, indica el sistema operativo y el navegador.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: What happened and what did you expect? / ¿Qué ocurrió y qué esperabas?
+      description: Share relevant logs after removing credentials, private keys and backups. Comparte los registros relevantes tras quitar credenciales, claves privadas y copias de seguridad.
+    validations:
+      required: true

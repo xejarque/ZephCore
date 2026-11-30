@@ -3,6 +3,7 @@
  * one from a file. node-backup.js knows what is read and sent; this file drives the page.
  */
 function initFlasherBackup() {
+  const t = window.ZephtaSite?.t ?? ((es) => es);
   const section = document.getElementById("backupSection");
   const saveButton = document.getElementById("btnBackupSave");
   const pickButton = document.getElementById("btnBackupPick");
@@ -27,8 +28,8 @@ function initFlasherBackup() {
   async function answerTo(command, options) {
     const reply = await window.ZephtacoreSerial.sendCommandAndWait(command, { timeoutMs: REPLY_TIMEOUT_MS, ...options });
     const name = options.secret || command;
-    if (!reply.sent) throw new Error(`no se pudo enviar "${name}"`);
-    if (reply.timedOut) throw new Error(`el nodo no respondió a "${name}"`);
+    if (!reply.sent) throw new Error(t(`no se pudo enviar "${name}"`, `could not send "${name}"`));
+    if (reply.timedOut) throw new Error(t(`el nodo no respondió a "${name}"`, `the node did not respond to "${name}"`));
     return { reply: reply.text, refused: window.ZephtacoreLogic.isErrorReply(reply.text) };
   }
 
@@ -37,7 +38,7 @@ function initFlasherBackup() {
   async function send(step) {
     if (step.wait) return answerTo(step.cmd, step.secret ? { secret: step.shown } : { raw: true });
     if (!(await window.ZephtacoreSerial.writeLine(step.cmd, step.shown))) {
-      throw new Error(`no se pudo enviar "${step.shown}"`);
+      throw new Error(t(`no se pudo enviar "${step.shown}"`, `could not send "${step.shown}"`));
     }
     await new Promise((resolve) => setTimeout(resolve, NO_REPLY_PAUSE_MS));
     return { reply: "", refused: false };
@@ -86,13 +87,13 @@ function initFlasherBackup() {
   }
 
   async function save() {
-    say("Leyendo el nodo, no lo desconectes...");
+    say(t("Leyendo el nodo, no lo desconectes...", "Reading the node. Keep the cable connected…"));
     try {
       const { backup, warnings } = await window.ZephtacoreBackup.collect(ask, askPassword);
       download(fileName(backup), JSON.stringify(backup, null, 2));
-      say([`Respaldo guardado en "${fileName(backup)}".`, ...warnings].join(" "));
+      say([t(`Respaldo guardado en "${fileName(backup)}".`, `Backup saved to "${fileName(backup)}".`), ...warnings].join(" "));
     } catch (err) {
-      say(`No se ha guardado ningún respaldo: ${err.message}.`);
+      say(t(`No se ha guardado ningún respaldo: ${err.message}.`, `Backup was not saved: ${err.message}.`));
     }
   }
 
@@ -102,42 +103,42 @@ function initFlasherBackup() {
     try {
       loaded = window.ZephtacoreBackup.parseBackup(await file.text());
     } catch (err) {
-      say(`No se puede usar "${file.name}": ${err.message}.`);
+      say(t(`No se puede usar "${file.name}": ${err.message}.`, `Could not load "${file.name}": ${err.message}.`));
       return;
     }
     restoreButton.style.display = "";
-    say(`Cargado el respaldo de "${loaded.settings.name}" (${loaded.role}, ${loaded.created.slice(0, 10)}).`);
+    say(t(`Cargado el respaldo de "${loaded.settings.name}" (${loaded.role}, ${loaded.created.slice(0, 10)}).`, `Loaded the backup of "${loaded.settings.name}" (${loaded.role}, ${loaded.created.slice(0, 10)}).`));
   }
 
   function confirmation(backup, nodeRole) {
     const lines = [
-      `Se va a restaurar "${backup.settings.name}" en el nodo conectado.`,
-      "Sustituye su identidad, sus claves y sus ajustes, y lo reinicia."
+      t(`Se va a restaurar "${backup.settings.name}" en el nodo conectado.`, `Restore the backup for "${backup.settings.name}" to the connected node?`),
+      t("Sustituye su identidad, sus claves y sus ajustes, y lo reinicia.", "This replaces the node identity, keys and settings, then restarts the node.")
     ];
-    if (nodeRole !== backup.role) lines.push(`Atención: el nodo es ${nodeRole} y el respaldo es de ${backup.role}.`);
-    lines.push("No dejes encendidos a la vez dos nodos con la misma identidad.");
+    if (nodeRole !== backup.role) lines.push(t(`Atención: el nodo es ${nodeRole} y el respaldo es de ${backup.role}.`, `The connected node is ${nodeRole} and the backup was made on ${backup.role}.`));
+    lines.push(t("No dejes encendidos a la vez dos nodos con la misma identidad.", "Keep only one node with this identity powered on at a time."));
     return lines.join("\n\n");
   }
 
   function summary(refused) {
-    if (!refused.length) return "Respaldo restaurado. El nodo se reinicia.";
+    if (!refused.length) return t("Respaldo restaurado. El nodo se reinicia.", "Backup restored. The node is restarting.");
     const list = refused.map((r) => (r.reply ? `${r.command} (${r.reply})` : r.command)).join("; ");
-    const identity = refused.some((r) => r.command.startsWith("set prv.key")) ? "La identidad NO se ha restaurado. " : "";
-    return `${identity}El nodo se reinicia. Rechazó: ${list}.`;
+    const identity = refused.some((r) => r.command.startsWith("set prv.key")) ? t("La identidad NO se ha restaurado. ", "The identity was not restored. ") : "";
+    return t(`${identity}El nodo se reinicia. Rechazó: ${list}.`, `${identity}The node is restarting. It refused: ${list}.`);
   }
 
   async function restore() {
     try {
       const nodeRole = (await ask("get role")).reply.replace(/^>\s*/, "");
       if (!["repeater", "room_server"].includes(nodeRole)) {
-        say(`No se ha enviado nada: el nodo conectado es ${nodeRole}, y el respaldo es para repetidor o room server.`);
+        say(t(`No se ha enviado nada: el nodo conectado es ${nodeRole}, y el respaldo es para repetidor o room server.`, `Nothing was sent. The connected node is ${nodeRole}. Backups are for repeaters and room servers.`));
         return;
       }
       if (!window.confirm(confirmation(loaded, nodeRole))) return;
-      say("Restaurando, no desconectes el nodo...");
+      say(t("Restaurando, no desconectes el nodo...", "Restoring. Keep the node connected…"));
       say(summary(await window.ZephtacoreBackup.restore(loaded, send)));
     } catch (err) {
-      say(`Restauración interrumpida: ${err.message}. El nodo puede haber quedado a medias: vuelve a restaurar.`);
+      say(t(`Restauración interrumpida: ${err.message}. El nodo puede haber quedado a medias: vuelve a restaurar.`, `Restore interrupted: ${err.message}. It may be incomplete. Run the restore again.`));
     }
   }
 

@@ -145,6 +145,8 @@
 }
 
 .terminal-titlebar {
+  flex-wrap: wrap;
+  gap: .65rem;
   background: var(--bg-surface-elevated);
   padding: 0.75rem 1.25rem;
   display: flex;
@@ -196,6 +198,7 @@
 
 .terminal-input-bar input {
   flex-grow: 1;
+  min-width: 0;
   background: transparent;
   border: none;
   padding: 0.85rem 1.25rem;
@@ -226,15 +229,15 @@
   padding: 0.4rem 0.75rem;
   background: var(--bg-surface);
   border: 1px solid var(--border-card);
-  color: var(--brand-cyan);
+  color: var(--text-accent);
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: all var(--transition-fast);
 }
 
 .btn-command-shortcut:hover {
-  background: var(--brand-cyan);
-  color: #050811;
-  border-color: var(--brand-cyan);
+  background: var(--action-bg);
+  color: var(--action-text);
+  border-color: var(--action-bg);
   transform: translateY(-1px);
 }
