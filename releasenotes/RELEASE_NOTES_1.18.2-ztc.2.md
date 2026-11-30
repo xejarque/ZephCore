@@ -38,5 +38,5 @@ Based on ZephCore `1.18.2-zephcore`.
 ## MeshCore repeater
 
 - The `#bot` ping reply shows the names of repeaters along the path when their adverts have been heard, including
-  adverts received through another repeater. The bot keeps the 128 most recently advertised names in RAM, up to 10
-  bytes each. Unknown or ambiguous hashes are still shown in hex.
+  adverts received through another repeater, when the path uses hashes of 2 or more bytes. The bot keeps the 128 most
+  recently advertised names in RAM, up to 10 bytes each. Unknown, ambiguous and 1-byte hashes are still shown in hex.

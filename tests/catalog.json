@@ -1599,12 +1599,27 @@
     },
     {
       "id": "UNIT-PING-017",
-      "name": "The repeater labels known path hashes and keeps unknown or ambiguous hashes in hex",
+      "name": "The repeater labels known path hashes and keeps unknown, ambiguous or 1-byte hashes in hex",
       "source": "tests/unit/ping_tests.cpp"
     },
     {
       "id": "UNIT-PING-018",
       "name": "The repeater keeps the 128 most recently advertised names",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
+      "id": "UNIT-PING-019",
+      "name": "An advert older than the kept one does not bring back an old name",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
+      "id": "UNIT-PING-020",
+      "name": "A learned name cannot break the answer's lines or start a mention",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
+      "id": "UNIT-PING-021",
+      "name": "The repeater learns names only from named repeater adverts while the MeshCore bot is on",
       "source": "tests/unit/ping_tests.cpp"
     },
     {

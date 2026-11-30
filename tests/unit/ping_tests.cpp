@@ -77,7 +77,7 @@ TEST(ping_mc_route, "UNIT-PING-002", "MeshCore: the whole route, a name when the
     CHECK(mc(p, "Ana: /ping", 1, 30, -88, path) == "@[Ana] 1 hop\n" ARROW "Montjuic RPT(-88/+7.5)");
 }
 
-TEST(ping_mc_names, "UNIT-PING-017", "The repeater labels known path hashes and keeps unknown or ambiguous hashes in hex") {
+TEST(ping_mc_names, "UNIT-PING-017", "The repeater labels known path hashes and keeps unknown, ambiguous or 1-byte hashes in hex") {
 	ping::MeshCoreNames cache;
 	const uint8_t first[] = {0x3f, 0x9a, 0x01};
 	const uint8_t second[] = {0x77, 0x01, 0x02};
@@ -88,11 +88,12 @@ TEST(ping_mc_names, "UNIT-PING-017", "The repeater labels known path hashes and 
 	const uint8_t path[] = {0x77, 0x01, 0xab, 0xcd, 0x3f, 0x9a};
 	const ping::Heard heard = {3, 30, -92, {path, 2, 3}};
 
-	cache.note(first, "Montjuic RPT");
-	cache.note(second, "Tibidaboo\xC3\xA9");
-	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, first, 1, out, sizeof(out)) == 1);
+	cache.note(first, "Montjuic RPT", 100);
+	cache.note(second, "Tibidaboo\xC3\xA9", 100);
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, first, 1, out, sizeof(out)) == 0);
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, first, 2, out, sizeof(out)) == 1);
 	CHECK(std::string(out) == "Montjuic R");
-	cache.note(collision, "Gracia");
+	cache.note(collision, "Gracia", 100);
 	ping::reply(prefs, counters, ping::PROTO_MC, "Ana: /ping", heard, ping::MeshCoreNames::lookup, &cache,
 		    out, sizeof(out));
 	CHECK(std::string(out) == "@[Ana] 3 hops\n" ARROW "Tibidaboo\n" ARROW "abcd\n" ARROW "3f9a(+7.5)");
@@ -107,12 +108,12 @@ TEST(ping_mc_names_rotation, "UNIT-PING-018", "The repeater keeps the 128 most r
 
 	for (int i = 0; i < 128; i++) {
 		key[2] = (uint8_t)i;
-		cache.note(key, "Repeater");
+		cache.note(key, "Repeater", 100);
 	}
 	key[2] = 0;
-	cache.note(key, "Renamed");
+	cache.note(key, "Renamed", 101);
 	key[2] = 128;
-	cache.note(key, "New");
+	cache.note(key, "New", 100);
 	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, key, 3, out, sizeof(out)) == 1);
 	CHECK(std::string(out) == "New");
 	key[2] = 1;
@@ -120,6 +121,38 @@ TEST(ping_mc_names_rotation, "UNIT-PING-018", "The repeater keeps the 128 most r
 	key[2] = 0;
 	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, key, 3, out, sizeof(out)) == 1);
 	CHECK(std::string(out) == "Renamed");
+}
+
+TEST(ping_mc_names_stale, "UNIT-PING-019", "An advert older than the kept one does not bring back an old name") {
+	ping::MeshCoreNames cache;
+	const uint8_t key[] = {0x3f, 0x9a, 0x01};
+	char out[16];
+
+	cache.note(key, "New", 200);
+	cache.note(key, "Old", 100);
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, key, 2, out, sizeof(out)) == 1);
+	CHECK(std::string(out) == "New");
+	cache.note(key, "Newer", 200);
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, key, 2, out, sizeof(out)) == 1);
+	CHECK(std::string(out) == "Newer");
+}
+
+TEST(ping_mc_names_sanitize, "UNIT-PING-020", "A learned name cannot break the answer's lines or start a mention") {
+	ping::MeshCoreNames cache;
+	const uint8_t key[] = {0x3f, 0x9a, 0x01};
+	char out[16];
+
+	cache.note(key, "X\n@[Bob]\t", 100);
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, key, 2, out, sizeof(out)) == 1);
+	CHECK(std::string(out) == "X__[Bob]_");
+}
+
+TEST(ping_mc_names_filter, "UNIT-PING-021", "The repeater learns names only from named repeater adverts while the MeshCore bot is on") {
+	CHECK(ping::learnsName(true, true, "Montjuic"));
+	CHECK(!ping::learnsName(false, true, "Montjuic"));
+	CHECK(!ping::learnsName(true, false, "Ana"));
+	CHECK(!ping::learnsName(true, true, nullptr));
+	CHECK(!ping::learnsName(true, true, ""));
 }
 
 TEST(ping_mt_route, "UNIT-PING-003", "Meshtastic: the last relay only, by name or in hex") {

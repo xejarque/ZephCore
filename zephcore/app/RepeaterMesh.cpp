@@ -900,14 +900,13 @@ void RepeaterMesh::onAdvertRecv(mesh::Packet* packet, const mesh::Identity& id, 
 	_timesync.onAdvertHeard(id.pub_key, timestamp, hops, (uint32_t)(k_uptime_get() / 1000));
 	if (hops == 0 || _prefs.ping.mc.enable) {
 		AdvertDataParser parser(app_data, app_data_len);
+		const bool repeater = parser.isValid() && parser.getType() == ADV_TYPE_REPEATER;
 
-		if (parser.isValid() && parser.getType() == ADV_TYPE_REPEATER) {
-			if (hops == 0) {
-				putNeighbour(id, timestamp, packet->getSNR());
-			}
-			if (_prefs.ping.mc.enable && parser.hasName() && parser.getName()[0]) {
-				_ping_mc_names.note(id.pub_key, parser.getName());
-			}
+		if (repeater && hops == 0) {
+			putNeighbour(id, timestamp, packet->getSNR());
+		}
+		if (ping::learnsName(_prefs.ping.mc.enable, repeater, parser.hasName() ? parser.getName() : nullptr)) {
+			_ping_mc_names.note(id.pub_key, parser.getName(), timestamp);
 		}
 	}
 }
