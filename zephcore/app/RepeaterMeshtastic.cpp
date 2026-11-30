@@ -251,6 +251,14 @@ void RepeaterMesh::mtTick()
 	_mtport.tick((uint32_t)_ms->getMillis(), _prefs.mt, kPrimaryChannel, _mt_source);
 }
 
+const char* RepeaterMesh::sendMtNodeInfo()
+{
+	if (!_prefs.mt.enable) {
+		return "Error: Meshtastic is off";
+	}
+	return _mtport.sendNodeInfo(kPrimaryChannel, (uint32_t)_ms->getMillis(), _prefs.mt) ? "OK - NodeInfo queued" : "Error: NodeInfo busy, rate limited or TX queue full";
+}
+
 namespace {
 class MtNeighbours : public neighbours::TableList {
 public:

@@ -437,6 +437,7 @@ public:
 #if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
   bool mtStandalone() const override { return true; }
   void onMtPrefsChanged() override { mtApplyPrefs(); }
+	const char* sendMtNodeInfo() override;
   void formatMtStatsReply(char* reply, size_t cap) override { mtFormatStats(reply, cap); }
   void formatMtNeighbours(char* reply, size_t cap, size_t page, bool recent) override { mtFormatNeighbours(reply, cap, page, recent); }
 #endif

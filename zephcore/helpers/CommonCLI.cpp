@@ -592,6 +592,12 @@ void CommonCLI::handleExtension(uint32_t sender_timestamp, const char *command, 
 
 	switch (result) {
 	case zcmd::Route::Ready:
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+		if (strcmp(routed, "mt.nodeinfo") == 0) {
+			snprintf(reply, cap, "%s", _callbacks->sendMtNodeInfo());
+			return;
+		}
+#endif
 		if (handleZCmd(sender_timestamp, routed, reply) || handleMtCmd(sender_timestamp, routed, reply)) {
 			return;
 		}

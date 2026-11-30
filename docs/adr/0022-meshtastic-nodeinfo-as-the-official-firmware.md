@@ -37,6 +37,8 @@ Meshtastic's `NodeInfoModule` (firmware `develop`, 2026-11-07) answers a request
   a PKI message from a node with no key, or one that does not open, still asks for its NodeInfo under the hourly
   limit of ADR 0012.
 
+- A manual broadcast through `mt.nodeinfo` uses the 60 s NodeInfo timeout and the same channel-utilisation gate. A queued broadcast counts toward the next automatic timeout.
+
 ## Consequences
 
 - An app's "request user info" gets an answer from a repeater, and from a companion when it was broadcast.

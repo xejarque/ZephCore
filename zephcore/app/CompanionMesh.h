@@ -446,6 +446,7 @@ public:
 	void mtAddDefaultChannels();
 	/* z.mt.* settings changed through the CLI, and its stats. */
 	void mtPrefsChanged();
+	const char* sendMtNodeInfo();
 	/* z.mt.channel.add: creates its slot; false when the app cannot hold it. */
 	bool mtChannelAdded(const char *slot);
 	/* The app is about to write slot idx. A #mt- name that carries its own secret is taken when the table

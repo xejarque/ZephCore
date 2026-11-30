@@ -145,6 +145,18 @@ void MtRelayPort::arm(uint32_t now_ms, const mt::RepeaterPrefs &p)
 	}
 }
 
+bool MtRelayPort::sendNodeInfo(uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p)
+{
+	if (!nodeInfoClear(now_ms, p, true)) {
+		return false;
+	}
+
+	uint8_t frame[mt::kMaxTxFrame];
+	const size_t n = _bridge.buildNodeInfo(channel, frame, sizeof(frame));
+
+	return n > 0 && sendNodeInfoFrame(frame, n, now_ms, nullptr);
+}
+
 void MtRelayPort::tick(uint32_t now_ms, const mt::RepeaterPrefs &p, uint8_t channel, Source &src)
 {
 	uint8_t frame[mt::kMaxTxFrame];

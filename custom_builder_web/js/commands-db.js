@@ -137,6 +137,17 @@ window.ZEPHTACORE_COMMANDS = [
     tags: ["meshtastic", "saltos", "routing"]
   },
   {
+    name: "mt.nodeinfo",
+    category: "meshtastic",
+    type: "action",
+    params: "",
+    default: "-",
+    desc: "Solicita un anuncio NodeInfo ahora.",
+    descEn: "Queue a NodeInfo broadcast now.",
+    example: "mt.nodeinfo",
+    tags: ["meshtastic", "nodeinfo", "anuncio"]
+  },
+  {
     name: "mt.nodeinfo.interval",
     category: "meshtastic",
     type: "setting",

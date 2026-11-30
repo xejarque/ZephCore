@@ -104,6 +104,7 @@ public:
 
 	/* A frame we originate, after 0 to 7 slots. */
 	bool send(const uint8_t *frame, size_t len);
+	bool sendNodeInfo(uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p);
 	/* A frame that answers one heard at snr_x4, in the window of a client's repeat:
 	 * several nodes may answer the same frame at once. */
 	bool sendReply(const uint8_t *frame, size_t len, int8_t snr_x4);

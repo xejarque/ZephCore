@@ -9,7 +9,7 @@ The `z.` CLI mixed verb-prefixed settings and bare actions. Protocol prefixes al
 ## Decision
 
 - Use `mt.*` for Meshtastic, `mc.*` for MeshCore extensions including virtual rooms, and `zc.*` for shared firmware commands.
-- Read a setting with its bare name and change it by appending a value. Run actions by name with any arguments they require. Give an action and its configuration distinct keys, for example `mc.room.advert` and `mc.room.enable`.
+- Read a setting with its bare name and change it by appending a value. Run actions by name with any arguments they require. Give an action and its configuration distinct keys, for example `mt.nodeinfo` and `mt.nodeinfo.interval`.
 - `help` lists the namespaces and `help <key>` shows usage and child keys.
 - Preserve the names and behavior of MeshCore commands and those ZephCore already provides outside these namespaces.
 

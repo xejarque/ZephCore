@@ -79,6 +79,7 @@ public:
 	virtual fw::Firewall* firewall(bool meshtastic) { (void)meshtastic; return nullptr; }  /* null: the role has no receive limits */
 	virtual bool mtStandalone() const { return false; }
 	virtual void onMtPrefsChanged() {}
+	virtual const char* sendMtNodeInfo() { return "Error: not available in this role"; }
 	/* False when the app has no room for the channel just added. */
 	virtual bool onMtChannelAdded(const char* slot) { (void)slot; return true; }
 	virtual void onMtChannelRemoved(const char* slot) { (void)slot; }

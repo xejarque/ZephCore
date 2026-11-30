@@ -84,7 +84,7 @@ inline const char *splitValue(const char *key, char *name, size_t cap)
 	return key[n] == ' ' ? key + n + 1 : "";
 }
 
-enum class Mode { Setting, Report, Paged, Action, Required };
+enum class Mode { Setting, Report, Paged, Action, Required, Direct };
 
 struct Help {
 	const char *key;
@@ -105,6 +105,7 @@ inline constexpr Help kHelp[] = {
 	{"mt.zerohop.add", "Add <node> to the fixed list (8 hex digits, max 8 nodes).", Mode::Required},
 	{"mt.zerohop.remove", "Remove <node> from the fixed list (8 hex digits).", Mode::Required},
 	{"mt.zerohop.clear", "Clear the fixed node list.", Mode::Action},
+	{"mt.nodeinfo", "Queue NodeInfo now (60 s cooldown).", Mode::Direct},
 	{"mt.nodeinfo.interval", "[seconds] Broadcast interval (0 off, 600-604800).", Mode::Setting, "mt.nodeinfo"},
 	{"mt.telemetry", "the metrics interval in seconds (0 off, 60-86400). Repeater.", Mode::Setting},
 	{"mt.channel", "[<name> [default|<base64 key>]] Primary channel (repeater). Lists channels on a companion.", Mode::Setting},
@@ -290,7 +291,7 @@ inline Route route(const char *command, bool meshtastic, bool vroom, bool standa
 	}
 	const bool has_arg = *arg != '\0';
 
-	if ((has_arg && (h->mode == Mode::Report || h->mode == Mode::Action)) ||
+	if ((has_arg && (h->mode == Mode::Report || h->mode == Mode::Action || h->mode == Mode::Direct)) ||
 	    (!has_arg && h->mode == Mode::Required)) {
 		return Route::Arguments;
 	}
@@ -307,7 +308,8 @@ inline Route route(const char *command, bool meshtastic, bool vroom, bool standa
 	if (h->fixed_arg) {
 		arg = h->fixed_arg;
 	}
-	const int len = snprintf(out, cap, "%sz.%s%s%s", verb, key, *arg ? " " : "", arg);
+	const int len = h->mode == Mode::Direct ? snprintf(out, cap, "%s", key)
+					       : snprintf(out, cap, "%sz.%s%s%s", verb, key, *arg ? " " : "", arg);
 
 	return len >= 0 && (size_t)len < cap ? Route::Ready : Route::TooLong;
 }

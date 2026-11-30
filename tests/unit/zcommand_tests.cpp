@@ -48,6 +48,8 @@ TEST(zcmd_help_key, "UNIT-ZCMD-002", "help <key> gives the usage of that key") {
     CHECK(help("help mc.ping.enable   ") == help("help mc.ping.enable"));
     CHECK(help("help zc.ping.snr").find("SNR") != std::string::npos);
     CHECK(help("help zc.tx.stalls").find("> zc.tx.stalls:") == 0);
+    CHECK(help("help mt.nodeinfo").find("Queue NodeInfo now") != std::string::npos);
+    CHECK(help("help mt.nodeinfo").find(" | more: interval") != std::string::npos);
     CHECK(help("help mt.neighbors").find("Meshtastic") != std::string::npos);
 }
 
@@ -167,6 +169,7 @@ TEST(zcmd_public_routes, "UNIT-ZCMD-012", "Public extension syntax routes querie
     };
     CHECK(routes("mt.role", "get z.mt.role"));
     CHECK(routes("mt.role router", "set z.mt.role router"));
+    CHECK(routes("mt.nodeinfo", "mt.nodeinfo"));
     CHECK(routes("mt.nodeinfo.interval", "get z.mt.nodeinfo"));
     CHECK(routes("mt.nodeinfo.interval 3600", "set z.mt.nodeinfo 3600"));
     CHECK(routes("mt.channel", "get z.mt.channel"));
@@ -181,7 +184,7 @@ TEST(zcmd_public_routes, "UNIT-ZCMD-012", "Public extension syntax routes querie
     CHECK(routes("mc.room.advert.zerohop", "set z.room.advert"));
     CHECK(routes("mc.room.post hello there", "set z.room.post hello there"));
     CHECK(routes("zc.tx.stalls", "get z.tx.stalls"));
-    for (const char *command : {"mc.room.advert flood", "zc.info more", "mc.room.post", "mt.zerohop.clear all"}) {
+    for (const char *command : {"mt.nodeinfo 60", "mc.room.advert flood", "zc.info more", "mc.room.post", "mt.zerohop.clear all"}) {
         CHECK(zcmd::route(command, true, true, true, out, sizeof(out)) == zcmd::Route::Arguments);
     }
     for (const char *command : {"get z.mt.role", "set z.mt.role router", "mt.nodeinfo.send", "mt.channels"}) {

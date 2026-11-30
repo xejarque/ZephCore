@@ -24,6 +24,8 @@ Based on ZephCore `1.18.2-zephcore`.
   share, at most once every 3 minutes; a node that shares none says so at once. A companion that shares its location
   in adverts now also sends it on Meshtastic after each NodeInfo.
 
+- Run `mt.nodeinfo` to queue a NodeInfo broadcast on demand. The command is available over MeshCore remote admin on repeaters and from the console on repeaters and companions.
+
 ## CLI
 
 - Extensions now use `mt.*`, `mc.*` or `zc.*`. Run a setting alone to read it, or add a value to change it. For example, `mt.relay essential` sets the relay mode. Use `help` and `help <key>` to browse the tree.

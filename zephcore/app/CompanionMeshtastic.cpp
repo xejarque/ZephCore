@@ -1040,6 +1040,22 @@ void CompanionMesh::mtForgetContact(const ContactInfo &contact)
 	}
 }
 
+const char* CompanionMesh::sendMtNodeInfo()
+{
+	if (!prefs.mt.enable) {
+		return "Error: Meshtastic is off";
+	}
+	if (!_mt_ready) {
+		mtSetup();
+	}
+	const int ch = mtFirstChannel();
+
+	if (ch < 0) {
+		return "Error: no Meshtastic channel";
+	}
+	return _mtport.sendNodeInfo((uint8_t)ch, (uint32_t)_ms->getMillis(), prefs.mt) ? "OK - NodeInfo queued" : "Error: NodeInfo busy, rate limited or TX queue full";
+}
+
 /* Our NodeInfo on every Meshtastic channel is too chatty: the first one only,
  * as Meshtastic's own default sends it on the primary channel. */
 void CompanionMesh::mtNodeInfoTick()
