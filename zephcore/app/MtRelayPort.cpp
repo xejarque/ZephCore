@@ -14,6 +14,7 @@
 #include <mesh/Utils.h>
 #include <psa/crypto.h>
 #include <zephyr/kernel.h>
+#include <zephyr/random/random.h>
 #include <string.h>
 
 #include <zephyr/logging/log.h>
@@ -66,6 +67,31 @@ void MtRelayPort::initSelf(mt::Bridge &bridge, const mesh::LocalIdentity &id, co
 	rng.random((uint8_t *)&seed, sizeof(seed));
 	mt::shortName(name, short_name);
 	bridge.setSelf(mt::nodeFromPublicKey(id.pub_key), name, short_name, seed);
+}
+
+void MtRelayPort::sha256(const uint8_t *msg, size_t len, uint8_t out[32])
+{
+	mesh::Utils::sha256(out, 32, msg, (int)len);
+}
+
+static uint32_t random32()
+{
+	uint32_t r = 0;
+
+	sys_csrand_get(&r, sizeof(r));
+	return r;
+}
+
+static const mt::PkiCrypto kPki = {MtRelayPort::aesBlock256, MtRelayPort::sha256, random32};
+
+void MtRelayPort::initPki(mt::Bridge &bridge, const mesh::LocalIdentity &id)
+{
+	uint8_t identity[PRV_KEY_SIZE + PUB_KEY_SIZE];
+
+	if (id.writeTo(identity, PRV_KEY_SIZE) == PRV_KEY_SIZE) {
+		bridge.setPki(&kPki, identity);
+	}
+	memset(identity, 0, sizeof(identity));
 }
 
 void MtRelayPort::renameSelf(mt::Bridge &bridge, const char *name)
@@ -191,10 +217,36 @@ void MtRelayPort::sendNodeInfoSoon(uint32_t to, uint8_t channel, uint32_t now_ms
 	uint8_t frame[mt::kMaxTxFrame];
 	size_t n;
 
-	if (nodeInfoClear(now_ms, p, true) &&
+	if (_bridge.hasPki() && nodeInfoClear(now_ms, p, true) &&
 	    (n = _bridge.buildNodeInfoTo(channel, to, false, frame, sizeof(frame))) > 0) {
 		sendNodeInfoFrame(frame, n, now_ms, nullptr);
 	}
+}
+
+void MtRelayPort::sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], int8_t snr_x4,
+			  uint8_t hop_limit)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	const size_t n = _bridge.buildAck(to, request_id, peer_pub, frame, sizeof(frame), hop_limit);
+
+	if (n > 0) {
+		sendReply(frame, n, snr_x4);
+	}
+}
+
+void MtRelayPort::sendNak(const mt::Nak &nak, uint8_t channel)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	const size_t n = _bridge.buildNak(channel, nak, frame, sizeof(frame));
+
+	if (n > 0) {
+		sendReply(frame, n, nak.snr_x4);
+	}
+}
+
+bool MtRelayPort::isOnline(uint32_t node) const
+{
+	return _online.has(node, uptimeS());
 }
 
 bool MtRelayPort::nextAt(uint32_t &at_ms) const

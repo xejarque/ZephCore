@@ -814,12 +814,7 @@
     },
     {
       "id": "UNIT-MT-026",
-      "name": "A PKI frame for us from a node with no key calls the sink once; known keys do not",
-      "source": "tests/unit/meshtastic_tests.cpp"
-    },
-    {
-      "id": "UNIT-MT-027",
-      "name": "A node is let through once per interval, wrap-safe, with a bounded table",
+      "name": "A PKI frame for us asking for an ACK from a node with no key gets one PKI_UNKNOWN_PUBKEY NAK; none without want_ack, for another node, or once the key is known",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
@@ -1479,7 +1474,7 @@
     },
     {
       "id": "UNIT-MT-063",
-      "name": "A key we hold that no longer opens a PKI frame is reported, an unknown key is not",
+      "name": "A PKI frame for us asking for an ACK that the key we hold does not open gets a NO_CHANNEL NAK",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
@@ -1678,11 +1673,6 @@
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
-      "id": "UNIT-MT-072",
-      "name": "Our own NodeInfo goes out once per node per interval and one per gap overall, whatever the node ids",
-      "source": "tests/unit/meshtastic_tests.cpp"
-    },
-    {
       "id": "UNIT-MT-073",
       "name": "Each role draws from its window, and a late router that heard a copy goes after the worst case of the client window",
       "source": "tests/unit/meshtastic_tests.cpp"
@@ -1775,6 +1765,21 @@
     {
       "id": "UNIT-MT-083",
       "name": "A node that asked within 12 hours is not answered, every request restarts that, and our NodeInfo keeps its timeout",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-084",
+      "name": "A NAK goes on a channel to the sender with the frame's id as request_id and its reason, and reaches the sender as one",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-085",
+      "name": "A channel frame for us asking for an ACK on a channel we do not hold gets one NO_CHANNEL NAK; without want_ack none",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-086",
+      "name": "The ACK of a PKI direct text takes the hop limit of an answer to it",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {

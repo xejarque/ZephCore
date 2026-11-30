@@ -70,6 +70,15 @@ struct NodeInfoAsk {
 	bool to_us;           /* to us or to everyone; a request to another node is only heard */
 };
 
+/* The NAK a frame for us gets when it asks for an ACK and does not open (ReliableRouter). */
+struct Nak {
+	uint32_t to;
+	uint32_t request_id;
+	uint32_t reason;      /* ROUTING_PKI_UNKNOWN_PUBKEY: we hold no key for to; else ROUTING_NO_CHANNEL */
+	int8_t snr_x4;
+	uint8_t hops;         /* hop limit of the NAK */
+};
+
 /* Slots to draw r from: 2 x cw for a router (early), 2^cw for a client. */
 uint32_t relayWindow(int8_t snr_x4, bool early);
 
@@ -88,18 +97,20 @@ public:
 			    uint8_t hops, uint8_t relay) = 0;
 	virtual void onNodeInfo(uint32_t from, const User &user) = 0;
 	virtual void onPosition(uint32_t from, const Position &pos) = 0;
-	/* A PKI direct message for us. want_ack: the sender asks for an ACK. */
+	/* A PKI direct message for us. want_ack: the sender asks for an ACK, sent with hop limit
+	 * ack_hops. */
 	virtual void onDirectText(uint32_t from, uint32_t id, uint32_t reply_id, bool want_ack,
-				  const char *text, size_t len, int8_t snr_x4, uint8_t hops)
+				  const char *text, size_t len, int8_t snr_x4, uint8_t hops,
+				  uint8_t ack_hops)
 	{
 		(void)from; (void)id; (void)reply_id; (void)want_ack;
-		(void)text; (void)len; (void)snr_x4; (void)hops;
+		(void)text; (void)len; (void)snr_x4; (void)hops; (void)ack_hops;
 	}
 	/* A frame for us that we already took came again, heard straight from its sender and
-	 * asking for an ACK: answer its ACK again. Nothing is delivered twice. */
-	virtual void onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4, uint8_t hops)
+	 * asking for an ACK: answer its ACK again at hop limit 0. Nothing is delivered twice. */
+	virtual void onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4)
 	{
-		(void)from; (void)id; (void)snr_x4; (void)hops;
+		(void)from; (void)id; (void)snr_x4;
 	}
 	/* An ACK (error_reason 0) or NAK for a packet of ours, from a node. */
 	virtual void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason)
@@ -114,11 +125,8 @@ public:
 	}
 	/* A node sent its NodeInfo asking for one back, to us, to everyone or to another node. */
 	virtual void onNodeInfoRequest(const NodeInfoAsk &ask) { (void)ask; }
-	/* A PKI message for us from a node whose key we do not hold. */
-	virtual void onUnknownKey(uint32_t from) { (void)from; }
-	/* A PKI message for us from a node whose key we hold did not open: it may
-	 * have a new key. */
-	virtual void onPkiFailed(uint32_t from) { (void)from; }
+	/* A frame for us asking for an ACK did not open: send nak. */
+	virtual void onNakDue(const Nak &nak) { (void)nak; }
 	/* X25519 public key of a node, false when unknown. */
 	virtual bool peerKey(uint32_t node, uint8_t key[32])
 	{
@@ -206,6 +214,8 @@ public:
 			       uint32_t packet_id = 0);
 	size_t buildAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], uint8_t *out,
 			size_t cap, uint8_t hop_limit = kOwnHopLimit);
+	/* nak on a channel: the node may not hold our key, and no Routing goes as PKI. */
+	size_t buildNak(uint8_t channel_id, const Nak &nak, uint8_t *out, size_t cap);
 
 private:
 	struct Channel {
@@ -219,6 +229,7 @@ private:
 		uint32_t from;
 		uint32_t id;
 		bool relayed;
+		bool sealed;  /* for us and not opened: a copy that opens is still delivered */
 	};
 
 	AesBlockFn _aes;
@@ -273,6 +284,8 @@ private:
 	bool openPki(const Header &h, const uint8_t *raw, size_t plen, Sink &sink, uint8_t *buf,
 		     Data &d);
 	void deliverPki(const Header &h, const Data &d, int8_t snr_x4, Sink &sink);
+	/* A frame for us that no key opens: a NAK when it asks for an ACK, the first time. */
+	RxResult refuse(const Header &h, int8_t snr_x4, Sink &sink);
 	/* A copy of a frame we already took, heard straight from its sender and asking for an
 	 * ACK: ask the sink to answer it again. Only a copy that opens counts. */
 	void repeatAck(const Header &h, const uint8_t *raw, size_t plen, int8_t snr_x4, Sink &sink,

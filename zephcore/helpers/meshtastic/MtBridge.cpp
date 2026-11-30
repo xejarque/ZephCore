@@ -125,7 +125,7 @@ Bridge::Seen *Bridge::remember(uint32_t from, uint32_t id)
 {
 	Seen *s = &_seen[_seen_next];
 
-	*s = {from, id, false};
+	*s = {from, id, false, false};
 	_seen_next = (uint8_t)((_seen_next + 1) % kDedupSize);
 	return s;
 }
@@ -286,7 +286,9 @@ RxResult Bridge::handleFrame(const uint8_t *raw, size_t len, int8_t snr_x4, Sink
 	/* Channel 0 to us alone is PKI; one that does not open may still be a
 	 * channel whose hash is 0. */
 	if (_pki && h.channel == 0 && h.to == _self && plen > kPkiOverhead) {
-		if (h.from == _self || findSeen(h.from, h.id)) {
+		Seen *seen = findSeen(h.from, h.id);
+
+		if (h.from == _self || (seen && !seen->sealed)) {
 			repeatAck(h, raw, plen, snr_x4, sink, buf, d);
 			return RX_DUPLICATE;
 		}
@@ -294,7 +296,11 @@ RxResult Bridge::handleFrame(const uint8_t *raw, size_t len, int8_t snr_x4, Sink
 			if (_screen && _screen->drops(h, d.portnum)) {
 				return RX_DROPPED;
 			}
-			remember(h.from, h.id);
+			if (seen) {
+				seen->sealed = false;
+			} else {
+				remember(h.from, h.id);
+			}
 			deliverPki(h, d, snr_x4, sink);
 			return RX_HANDLED;
 		}
@@ -314,6 +320,9 @@ RxResult Bridge::handleFrame(const uint8_t *raw, size_t len, int8_t snr_x4, Sink
 		}
 	}
 	if (!match) {
+		if (h.to == _self) {
+			return refuse(h, snr_x4, sink);
+		}
 		if (!_relay || !_relay_opaque || looksLikeMeshCore(raw, len, _self)) {
 			return RX_NOT_MESHTASTIC;
 		}
@@ -326,10 +335,6 @@ RxResult Bridge::handleFrame(const uint8_t *raw, size_t len, int8_t snr_x4, Sink
 		}
 		if (_screen && _screen->drops(h, 0)) {
 			return RX_DROPPED;
-		}
-		/* A frame to us alone is not repeated, and a retry of it may open once the key is known. */
-		if (h.to == _self) {
-			return RX_OPAQUE;
 		}
 		Seen *s = remember(h.from, h.id);
 
@@ -386,7 +391,6 @@ bool Bridge::openPki(const Header &h, const uint8_t *raw, size_t plen, Sink &sin
 	uint8_t peer[32], key[32];
 
 	if (!sink.peerKey(h.from, peer)) {
-		sink.onUnknownKey(h.from);
 		return false;
 	}
 	if (!pkiSharedKey(*_pki, _pki_priv, peer, key)) {
@@ -395,11 +399,27 @@ bool Bridge::openPki(const Header &h, const uint8_t *raw, size_t plen, Sink &sin
 	int n = pkiOpen(*_pki, key, h.from, h.id, raw + kHeaderLen, plen, buf, plen);
 
 	crypto_wipe(key, sizeof(key));
-	if (n <= 0) {
-		sink.onPkiFailed(h.from);
-		return false;
+	return n > 0 && decodeData(buf, (size_t)n, d);
+}
+
+RxResult Bridge::refuse(const Header &h, int8_t snr_x4, Sink &sink)
+{
+	if (h.from == _self || findSeen(h.from, h.id)) {
+		return RX_DUPLICATE;
 	}
-	return decodeData(buf, (size_t)n, d);
+	if (_screen && _screen->drops(h, 0)) {
+		return RX_DROPPED;
+	}
+	remember(h.from, h.id)->sealed = true;
+	if (h.wantAck()) {
+		uint8_t peer[32];
+		const bool unknown = h.channel == 0 && !sink.peerKey(h.from, peer);
+		const Nak nak = {h.from, h.id, unknown ? ROUTING_PKI_UNKNOWN_PUBKEY : ROUTING_NO_CHANNEL,
+				 snr_x4, responseHopLimitFor(h, false, _hops)};
+
+		sink.onNakDue(nak);
+	}
+	return RX_OPAQUE;
 }
 
 /* A copy of a frame we already took. A sender repeats a frame until it hears its ACK, so one
@@ -415,7 +435,7 @@ void Bridge::repeatAck(const Header &h, const uint8_t *raw, size_t plen, int8_t 
 		return;
 	}
 	if (d.portnum == PORT_TEXT && d.payload_len > 0) {
-		sink.onDirectRepeat(h.from, h.id, snr_x4, h.hopsAway());
+		sink.onDirectRepeat(h.from, h.id, snr_x4);
 	} else if (d.portnum == PORT_ROUTING && d.request_id != 0) {
 		uint32_t reason;
 
@@ -432,7 +452,8 @@ void Bridge::deliverPki(const Header &h, const Data &d, int8_t snr_x4, Sink &sin
 
 		if (d.payload_len > 0) {
 			sink.onDirectText(h.from, h.id, d.reply_id, h.wantAck(),
-					  (const char *)d.payload, d.payload_len, snr_x4, hops);
+					  (const char *)d.payload, d.payload_len, snr_x4, hops,
+					  responseHopLimitFor(h, d.has_bitfield, _hops));
 		}
 		return;
 	}
@@ -644,6 +665,27 @@ size_t Bridge::buildAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub
 
 	crypto_wipe(key, sizeof(key));
 	return n;
+}
+
+size_t Bridge::buildNak(uint8_t channel_id, const Nak &nak, uint8_t *out, size_t cap)
+{
+	const Channel *c = find(channel_id);
+
+	if (!c || nak.reason > 0x7F) {
+		return 0;
+	}
+	/* Routing { error_reason }, one varint byte. */
+	const uint8_t routing[] = {0x18, (uint8_t)nak.reason};
+	TxSpec t;
+
+	t.ch = c;
+	t.to = nak.to;
+	t.port = PORT_ROUTING;
+	t.payload = routing;
+	t.payload_len = sizeof(routing);
+	t.request_id = nak.request_id;
+	t.hops = nak.hops;
+	return buildFrame(t, out, cap);
 }
 
 size_t Bridge::buildPosition(uint8_t channel_id, const Position &pos, uint8_t *out, size_t cap)

@@ -41,9 +41,15 @@ public:
 	static bool aesBlock(const uint8_t key[16], const uint8_t in[16], uint8_t out[16]);
 	/* The same with an AES-256 key, for the PKI code. */
 	static bool aesBlock256(const uint8_t key[32], const uint8_t in[16], uint8_t out[16]);
+	/* SHA-256 through PSA, like the rest of the crypto. */
+	static void sha256(const uint8_t *msg, size_t len, uint8_t out[32]);
 	/* Our node number, names and packet id seed. */
 	static void initSelf(mt::Bridge &bridge, const mesh::LocalIdentity &id, const char *name,
 			     mesh::RNG &rng);
+
+	/* Our PKI key pair, derived from the node identity (ADR 0012); our NodeInfo then carries
+	 * the public key. */
+	static void initPki(mt::Bridge &bridge, const mesh::LocalIdentity &id);
 
 	/* The node was renamed. */
 	static void renameSelf(mt::Bridge &bridge, const char *name);
@@ -63,8 +69,16 @@ public:
 	 * on the channel it came on, or on channel when it came as PKI. */
 	void answerNodeInfo(const mt::NodeInfoAsk &ask, uint32_t now_ms, const mt::RepeaterPrefs &p,
 			    uint8_t channel);
-	/* Our NodeInfo to a node that is waiting for it (it lacks our key), on the short timeout. */
+	/* Our NodeInfo to a node that is waiting for it (it lacks our key), on the short timeout,
+	 * once we have a key. */
 	void sendNodeInfoSoon(uint32_t to, uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p);
+	/* The ACK of request_id to its sender, sealed with its key peer_pub. */
+	void sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], int8_t snr_x4,
+		     uint8_t hop_limit);
+	/* The NAK the bridge asks for, on channel. */
+	void sendNak(const mt::Nak &nak, uint8_t channel);
+	/* Heard in the last two hours (NodeDB's nodes online). */
+	bool isOnline(uint32_t node) const;
 	/* The soonest deadline, false when nothing is planned. */
 	bool nextAt(uint32_t &at_ms) const;
 

@@ -80,6 +80,7 @@ void RepeaterMesh::mtApplyPrefs()
 	_mt.setScreen(&_mt_screen);
 	if (!_mt_ready) {
 		MtRelayPort::initSelf(_mt, self_id, _prefs.node_name, *getRNG());
+		MtRelayPort::initPki(_mt, self_id);
 		_mt_ready = true;
 	} else {
 		MtRelayPort::renameSelf(_mt, _prefs.node_name);
@@ -103,15 +104,90 @@ void RepeaterMesh::mtSetChannels()
 	}
 }
 
+/* Keys kept, as many as Meshtastic's NodeDB holds on nRF52 (MAX_NUM_NODES). */
+static constexpr uint32_t kMtMaxKeys = 120;
+
+/* At kMtMaxKeys, the keys of nodes not heard in two hours make room first. */
+void RepeaterMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
+{
+	auto online = [](uint32_t n, void *self) { return static_cast<RepeaterMesh *>(self)->_mtport.isOnline(n); };
+	const uint32_t hour = (uint32_t)(k_uptime_get() / (3600 * 1000));
+
+	switch (_store->putMtKey(node, key, kMtMaxKeys, online, this, hour)) {
+	case MTKEY_STORED:
+		LOG_INF("mt: key of %08x stored", (unsigned)node);
+		break;
+	case MTKEY_CONFLICT:
+		LOG_WRN("mt: node %08x sent another key, keeping the first", (unsigned)node);
+		break;
+	case MTKEY_FAILED:
+		LOG_WRN("mt: key of %08x not stored", (unsigned)node);
+		break;
+	default:
+		break;
+	}
+}
+
+void RepeaterMesh::mtSendAck(uint32_t to, uint32_t request_id, int8_t snr_x4, uint8_t hop_limit)
+{
+	uint8_t key[32];
+
+	if (_store->getMtKey(to, key)) {
+		_mtport.sendAck(to, request_id, key, snr_x4, hop_limit);
+	}
+}
+
 void RepeaterMesh::MtSink::onNodeInfo(uint32_t from, const mt::User &user)
 {
 	m._mtport.neighbours().setName(from, user.short_name);
 	m._mtport.noteRole(from, user.role);
+	if (user.has_public_key) {
+		m.mtStoreKey(from, user.public_key);
+	}
 }
 
 void RepeaterMesh::MtSink::onNodeInfoRequest(const mt::NodeInfoAsk &ask)
 {
 	m._mtport.answerNodeInfo(ask, (uint32_t)m._ms->getMillis(), m._prefs.mt, kPrimaryChannel);
+}
+
+bool RepeaterMesh::MtSink::peerKey(uint32_t node, uint8_t key[32])
+{
+	return m._store->getMtKey(node, key);
+}
+
+/* A repeater shows no message, but acknowledges it as a router does. */
+void RepeaterMesh::MtSink::onDirectText(uint32_t from, uint32_t id, uint32_t reply_id, bool want_ack,
+					const char *text, size_t len, int8_t snr_x4, uint8_t hops,
+					uint8_t ack_hops)
+{
+	(void)reply_id; (void)text; (void)len; (void)hops;
+	if (want_ack) {
+		m.mtSendAck(from, id, snr_x4, ack_hops);
+	}
+}
+
+void RepeaterMesh::MtSink::onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4)
+{
+	m.mtSendAck(from, id, snr_x4, 0);
+}
+
+void RepeaterMesh::MtSink::onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4)
+{
+	m.mtSendAck(from, request_id, snr_x4, 0);
+}
+
+void RepeaterMesh::MtSink::onAck(uint32_t from, uint32_t request_id, uint32_t error_reason)
+{
+	(void)request_id;
+	if (error_reason == mt::ROUTING_PKI_UNKNOWN_PUBKEY) {
+		m._mtport.sendNodeInfoSoon(from, kPrimaryChannel, (uint32_t)m._ms->getMillis(), m._prefs.mt);
+	}
+}
+
+void RepeaterMesh::MtSink::onNakDue(const mt::Nak &nak)
+{
+	m._mtport.sendNak(nak, kPrimaryChannel);
 }
 
 void RepeaterMesh::MtSink::onText(uint8_t channel_id, uint32_t from, uint32_t to, uint32_t id,

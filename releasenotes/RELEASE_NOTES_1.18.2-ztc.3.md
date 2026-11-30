@@ -13,3 +13,8 @@ Based on ZephCore `1.18.2-zephcore`.
   NodeInfo (longer on a mesh of more than 40 nodes, except for a router), and nothing with the channel busy 40 % of
   the last minute. A request sent to everyone is answered too. The companion's limit of one answer per node per hour
   is gone.
+- A repeater now has a Meshtastic key, as every official node does: the app shows it, a direct message to it is
+  acknowledged, and it keeps the keys of up to 120 nodes it hears.
+- A message to the node that it cannot open, when the sender asks for an ACK, is answered as an official node
+  answers it: "unknown public key" when we lack the sender's key, so it sends us its NodeInfo at once and the next
+  message opens; "no channel" otherwise. The companion no longer asks such a node for its NodeInfo once an hour.

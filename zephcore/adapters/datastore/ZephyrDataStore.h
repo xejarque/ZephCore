@@ -13,7 +13,7 @@
 #include <NodePrefs.h>
 #include <ContactInfo.h>
 #include <ChannelDetails.h>
-#include <helpers/meshtastic/MtKeyCache.h>
+#include "MtKeyFile.h"
 #include <zephyr/sys/util_macro.h>
 
 class DataStoreHost {
@@ -35,14 +35,8 @@ public:
 	bool savePrefs(const NodePrefs &prefs);
 	void loadContacts(DataStoreHost *host);
 	void saveContacts(DataStoreHost *host);
-	/* Meshtastic node public keys (Zephtacore PKI): 36 byte records, node (u32 LE)
-	 * then the X25519 key, appended as learned. */
-	enum MtKeyResult { MTKEY_STORED, MTKEY_SAME, MTKEY_CONFLICT, MTKEY_FAILED };
-	typedef bool (*MtKeyKeep)(uint32_t node, void *ctx);
+	/* Meshtastic node public keys (Zephtacore PKI), see MtKeyFile. */
 	bool getMtKey(uint32_t node, uint8_t key[32]);
-	/* A node's first key is kept: a different one is MTKEY_CONFLICT, as in
-	 * Meshtastic. At max_keys records, those keep() refuses are dropped first; when
-	 * every record is kept, the file is not rewritten again until epoch changes. */
 	MtKeyResult putMtKey(uint32_t node, const uint8_t key[32], uint32_t max_keys, MtKeyKeep keep,
 			     void *ctx, uint32_t epoch);
 	bool removeMtKey(uint32_t node);
@@ -104,16 +98,13 @@ private:
 
 	mesh::RTCClock *_clock;
 	bool _has_ext_fs;
-	bool _mtkeys_all_in_use = false;
-	uint32_t _mtkeys_epoch = 0;
 	/* Only builds with the Meshtastic bridge look keys up. */
-	mt::KeyCache<IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC) ? 4 : 1> _mtkeys_cache;
+	MtKeyFile<IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC) ? 4 : 1> _mtkeys;
 
 	/* Get path based on external availability */
 	const char *contactsFile() const { return _has_ext_fs ? EXT_CONTACTS_FILE : INT_CONTACTS_FILE; }
 	const char *mtKeysFile() const { return _has_ext_fs ? EXT_MTKEYS_FILE : INT_MTKEYS_FILE; }
 	const char *mtRevFile() const { return _has_ext_fs ? EXT_MT_REV_FILE : INT_MT_REV_FILE; }
-	bool rewriteMtKeys(MtKeyKeep keep, void *ctx, uint32_t *kept);
 	const char *channelsFile() const { return _has_ext_fs ? EXT_CHANNELS_FILE : INT_CHANNELS_FILE; }
 	const char *advBlobsFile() const { return _has_ext_fs ? EXT_ADV_BLOBS_FILE : INT_ADV_BLOBS_FILE; }
 	int maxBlobRecs() const { return _has_ext_fs ? 100 : 20; }

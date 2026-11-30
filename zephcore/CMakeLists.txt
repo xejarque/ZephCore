@@ -577,7 +577,7 @@ if(CONFIG_ZEPHCORE_ROLE_REPEATER OR CONFIG_ZEPHCORE_ROLE_ROOM_SERVER)
     )
     if(CONFIG_ZEPHTACORE_MESHTASTIC)
       message(STATUS "Zephtacore: Meshtastic repeater")
-      target_sources(app PRIVATE app/RepeaterMeshtastic.cpp ${ZEPHTACORE_MT_SOURCES})
+      target_sources(app PRIVATE app/RepeaterMeshtastic.cpp adapters/datastore/MtKeyFile.cpp ${ZEPHTACORE_MT_SOURCES})
     endif()
     if(CONFIG_ZEPHCORE_REPEATER_ROOM)
       message(STATUS "ZephCore Repeater: virtual Room Server enabled")
@@ -689,6 +689,7 @@ else()
   target_sources(app PRIVATE
     src/main_companion.cpp
     adapters/datastore/ZephyrDataStore.cpp
+    adapters/datastore/MtKeyFile.cpp
     helpers/BaseChatMesh.cpp
     helpers/TransportKeyStore.cpp
     helpers/compat/SHA256.cpp

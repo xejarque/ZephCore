@@ -1,6 +1,7 @@
 # ADR 0022 — Meshtastic NodeInfo as the official firmware sends it
 
-Status: accepted (2026-11-30). Amends ADR 0012 for the NodeInfo we answer and send unasked.
+Status: accepted (2026-11-30). Amends ADR 0012 for the NodeInfo we answer and send unasked. ADR 0023 replaces the
+NodeInfo request for a PKI message that does not open with a NAK.
 
 ## Context
 

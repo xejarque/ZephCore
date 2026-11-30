@@ -95,6 +95,16 @@ public:
 		_at_s[slot] = now_s;
 	}
 
+	bool has(uint32_t node, uint32_t now_s) const
+	{
+		for (int i = 0; i < kSlots; i++) {
+			if (_node[i] == node && online(i, now_s)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	uint32_t count(uint32_t now_s) const
 	{
 		uint32_t n = 0;

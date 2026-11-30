@@ -138,25 +138,26 @@ struct Capture : Sink {
     }
     void onNodeInfo(uint32_t from, const User& u) override { users.push_back({from, u}); }
     void onPosition(uint32_t from, const Position& p) override { positions.push_back({from, p}); }
-    struct Direct { uint32_t from, id, reply; bool want_ack; std::string text; };
+    struct Direct { uint32_t from, id, reply; bool want_ack; std::string text; uint8_t ack_hops; };
     std::vector<Direct> directs;
     std::vector<std::pair<uint32_t, std::vector<uint8_t>>> keys;  // known peer keys
-    void onDirectText(uint32_t from, uint32_t id, uint32_t reply, bool want_ack, const char* t, size_t n, int8_t, uint8_t) override {
-        directs.push_back({from, id, reply, want_ack, std::string(t, n)});
+    void onDirectText(uint32_t from, uint32_t id, uint32_t reply, bool want_ack, const char* t, size_t n, int8_t, uint8_t,
+                      uint8_t ack_hops) override {
+        directs.push_back({from, id, reply, want_ack, std::string(t, n), ack_hops});
     }
     struct Ack { uint32_t from, id, reason; };
     std::vector<Ack> acks;
     std::vector<std::pair<uint32_t, uint32_t>> repeats;  // (from, packet id) of a frame it already took
     std::vector<std::pair<uint32_t, uint32_t>> acks_for_ack;  // (from, request id)
     std::vector<NodeInfoAsk> asks;
-    std::vector<uint32_t> unknown_keys;
+    std::vector<Nak> naks;
     void onAck(uint32_t from, uint32_t id, uint32_t reason) override { acks.push_back({from, id, reason}); }
-    void onDirectRepeat(uint32_t from, uint32_t id, int8_t, uint8_t) override { repeats.push_back({from, id}); }
+    void onDirectRepeat(uint32_t from, uint32_t id, int8_t) override { repeats.push_back({from, id}); }
     void onAckForAck(uint32_t from, uint32_t id, int8_t) override { acks_for_ack.push_back({from, id}); }
     void onNodeInfoRequest(const NodeInfoAsk& ask) override {
         asks.push_back(ask);
     }
-    void onUnknownKey(uint32_t from) override { unknown_keys.push_back(from); }
+    void onNakDue(const Nak& nak) override { naks.push_back(nak); }
     bool peerKey(uint32_t node, uint8_t key[32]) override {
         for (auto& k : keys) if (k.first == node) { std::memcpy(key, k.second.data(), 32); return true; }
         return false;
@@ -704,10 +705,10 @@ TEST(mt_pki_direct, "UNIT-MT-020", "A PKI direct text reaches only its addressee
     CHECK(cb.texts.empty());
     CHECK(b.handleFrame(frame, n, 8, cb, relay, &relay_len) == RX_DUPLICATE && cb.directs.size() == 1);
 
-    // Without the sender's key the frame is not opened.
+    // Without the sender's key the frame is not opened, and stays Meshtastic: it is for our node number.
     Capture nokey;
     Bridge d = makePkiNode(0xB2B2B2B2u, "beta", 2, 9);
-    CHECK(d.handleFrame(frame, n, 0, nokey, relay, &relay_len) == RX_NOT_MESHTASTIC && nokey.directs.empty());
+    CHECK(d.handleFrame(frame, n, 0, nokey, relay, &relay_len) == RX_OPAQUE && nokey.directs.empty());
 
     // The ACK is a PKI frame whose Data answers the packet id.
     size_t k = b.buildAck(0xA1A1A1A1u, h.id, qa, frame, sizeof(frame));
@@ -865,60 +866,83 @@ TEST(mt_nodeinfo_reply, "UNIT-MT-079", "Our NodeInfo answering a request goes to
     CHECK(b.buildNodeInfoReply(9, ask, frame, sizeof(frame)) == 0);  // no such channel
 }
 
-TEST(mt_unknown_key, "UNIT-MT-026", "A PKI frame for us from a node with no key calls the sink once; known keys do not") {
+TEST(mt_unknown_key_nak, "UNIT-MT-026", "A PKI frame for us asking for an ACK from a node with no key gets one PKI_UNKNOWN_PUBKEY NAK; none without want_ack, for another node, or once the key is known") {
     PkiPair t;
     uint8_t frame[kMaxFrame], relay[kMaxFrame];
     size_t relay_len;
-    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame));
+    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame), 0, true);
+    Header h;
+    CHECK(n > 0 && parseHeader(frame, n, h));
     Capture strangers;  // knows nobody
-    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_NOT_MESHTASTIC);
-    CHECK(strangers.unknown_keys.size() == 1 && strangers.unknown_keys[0] == 0xA1A1A1A1u && strangers.directs.empty());
-    CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED && t.cb.unknown_keys.empty());
-    // Not for us: no call.
+    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_OPAQUE && relay_len == 0);
+    CHECK(strangers.naks.size() == 1 && strangers.naks[0].to == 0xA1A1A1A1u && strangers.naks[0].request_id == h.id &&
+          strangers.naks[0].reason == ROUTING_PKI_UNKNOWN_PUBKEY && strangers.naks[0].hops == 2 && strangers.directs.empty());
+    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_DUPLICATE && strangers.naks.size() == 1);
+    // Not for us: no NAK.
     Bridge c = makePkiNode(0xC3C3C3C3u, "gamma", 3, 11);
     Capture cc;
-    CHECK(c.handleFrame(frame, n, 0, cc, relay, &relay_len) == RX_NOT_MESHTASTIC && cc.unknown_keys.empty());
+    CHECK(c.handleFrame(frame, n, 0, cc, relay, &relay_len) == RX_NOT_MESHTASTIC && cc.naks.empty());
+    // No ACK asked: no NAK.
+    n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "sin", 3, frame, sizeof(frame));
+    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_OPAQUE && strangers.naks.size() == 1);
+    // The key known: it opens.
+    n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "otra", 4, frame, sizeof(frame), 0, true);
+    CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED && t.cb.naks.empty());
 }
 
-TEST(mt_node_rate_limit, "UNIT-MT-027", "A node is let through once per interval, wrap-safe, with a bounded table") {
-    NodeRateLimit l;
-    CHECK(l.allow(1, 1000, 500));
-    CHECK(!l.allow(1, 1400, 500));
-    CHECK(l.allow(2, 1400, 500));        // another node is independent
-    CHECK(l.allow(1, 1500, 500));        // interval elapsed
-    CHECK(!l.allow(1, 1999, 500));
-    // The clock wrapping around 2^32 does not open or close the window by mistake.
-    NodeRateLimit w;
-    CHECK(w.allow(7, 0xFFFFFF00u, 1000));
-    CHECK(!w.allow(7, 0x00000010u, 1000));
-    CHECK(w.allow(7, 0x00000500u, 1000));
-    // More nodes than slots: the oldest is forgotten, so it is let through again.
-    NodeRateLimit f;
-    for (uint32_t i = 0; i < (uint32_t)NodeRateLimit::kSlots; i++) CHECK(f.allow(100 + i, 10 + i, 100000));
-    CHECK(f.allow(999, 50, 100000));     // evicts node 100, the oldest
-    CHECK(f.allow(100, 60, 100000));     // forgotten
-    CHECK(!f.allow(999, 70, 100000));    // still held
+TEST(mt_nak_frame, "UNIT-MT-084", "A NAK goes on a channel to the sender with the frame's id as request_id and its reason, and reaches the sender as one") {
+    PkiPair t;
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame];
+    size_t relay_len;
+    const Nak nak = {0xA1A1A1A1u, 0x4321u, ROUTING_PKI_UNKNOWN_PUBKEY, 0, 1};
+    size_t n = t.b.buildNak(3, nak, frame, sizeof(frame));
+    Header h;
+    CHECK(n > 0 && parseHeader(frame, n, h) && h.to == 0xA1A1A1A1u && h.from == 0xB2B2B2B2u && h.channel != 0 &&
+          !h.wantAck() && h.hopLimit() == 1 && h.hopStart() == 1);
+    memcpy(plain, frame + kHeaderLen, n - kHeaderLen);
+    CHECK(ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, n - kHeaderLen));
+    Data d;
+    uint32_t reason = 0;
+    CHECK(decodeData(plain, n - kHeaderLen, d) && d.portnum == PORT_ROUTING && d.request_id == 0x4321u &&
+          decodeRouting(d.payload, d.payload_len, reason) && reason == ROUTING_PKI_UNKNOWN_PUBKEY);
+    CHECK(t.a.handleFrame(frame, n, 0, t.ca, relay, &relay_len) == RX_HANDLED && t.ca.acks.size() == 1 &&
+          t.ca.acks[0].from == 0xB2B2B2B2u && t.ca.acks[0].id == 0x4321u && t.ca.acks[0].reason == ROUTING_PKI_UNKNOWN_PUBKEY);
+    CHECK(t.b.buildNak(9, nak, frame, sizeof(frame)) == 0);  // no such channel
 }
 
-TEST(mt_nodeinfo_limit, "UNIT-MT-072", "Our own NodeInfo goes out once per node per interval and one per gap overall, whatever the node ids") {
-    NodeInfoLimit l;
-    const uint32_t hour = 3600u * 1000u;
-    CHECK(l.allow(1, 1000, hour));
-    CHECK(!l.allow(2, 1000 + NodeInfoLimit::kGapMs - 1, hour));
-    CHECK(l.allow(2, 1000 + NodeInfoLimit::kGapMs, hour));
-    CHECK(!l.allow(1, 1000 + 2 * NodeInfoLimit::kGapMs, hour));
-    NodeInfoLimit f;
-    uint32_t now = 10;
-    int sent = 0;
-    for (uint32_t i = 0; i < 4 * (uint32_t)NodeRateLimit::kSlots; i++) {
-        sent += f.allow(5000 + i, now, hour) ? 1 : 0;
-        now += 100;
-    }
-    CHECK(sent == 1);
-    NodeInfoLimit w;
-    CHECK(w.allow(9, 0xFFFFFFF0u, hour));
-    CHECK(!w.allow(10, 0x00000010u, hour));
-    CHECK(w.allow(10, 0xFFFFFFF0u + NodeInfoLimit::kGapMs, hour));
+TEST(mt_no_channel_nak, "UNIT-MT-085", "A channel frame for us asking for an ACK on a channel we do not hold gets one NO_CHANNEL NAK; without want_ack none") {
+    Bridge a(refAes), b = makeNode(0xB2B2B2B2u, "beta", 2);
+    a.setSelf(0xA1A1A1A1u, "alpha", "AL", 7);
+    const uint8_t psk = 2;
+    CHECK(a.setChannel(4, "Privado", &psk, 1));
+    uint8_t frame[kMaxFrame], relay[kMaxFrame];
+    size_t relay_len;
+    size_t n = a.buildText(4, 0xB2B2B2B2u, "hola", 4, frame, sizeof(frame));
+    Header h;
+    CHECK(n > 0 && parseHeader(frame, n, h));
+    Capture cap;
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_OPAQUE && cap.naks.empty() && cap.texts.empty());
+    n = a.buildText(4, 0xB2B2B2B2u, "otra", 4, frame, sizeof(frame));
+    frame[12] |= 0x08;  // want_ack
+    CHECK(parseHeader(frame, n, h));
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_OPAQUE);
+    CHECK(cap.naks.size() == 1 && cap.naks[0].to == 0xA1A1A1A1u && cap.naks[0].request_id == h.id &&
+          cap.naks[0].reason == ROUTING_NO_CHANNEL && cap.naks[0].hops == 2);
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_DUPLICATE && cap.naks.size() == 1);
+}
+
+TEST(mt_direct_ack_hops, "UNIT-MT-086", "The ACK of a PKI direct text takes the hop limit of an answer to it") {
+    PkiPair t;
+    uint8_t frame[kMaxFrame], relay[kMaxFrame];
+    size_t relay_len;
+    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame), 0, true);
+    CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED);
+    CHECK(t.cb.directs.size() == 1 && t.cb.directs[0].ack_hops == 2);  // heard directly, own limit 3: hops + 2
+    t.a.setHopLimit(7);
+    n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "lejos", 5, frame, sizeof(frame), 0, true);
+    frame[12] = (uint8_t)((frame[12] & ~0x07) | 2);  // 5 of 7 hops spent
+    CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED);
+    CHECK(t.cb.directs.size() == 2 && t.cb.directs[1].ack_hops == 5);  // more than our 3: the same 5
 }
 
 TEST(mt_channel_util, "UNIT-MT-080", "Channel utilisation is the busy time of the last minute, in ten-second buckets, wrap-safe") {
@@ -957,6 +981,7 @@ TEST(mt_online_nodes, "UNIT-MT-081", "Nodes online are those heard in the last t
     OnlineNodes w;
     w.heard(5, 0xFFFFFFF0u);
     CHECK(w.count(0x00000100u) == 1);
+    CHECK(w.has(5, 0x00000100u) && !w.has(6, 0x00000100u) && !w.has(5, 0xFFFFFFF0u + OnlineNodes::kOnlineS));
 }
 
 TEST(mt_nodeinfo_timeout, "UNIT-MT-082", "Our NodeInfo waits 30 minutes, longer above 40 nodes online by 2^sf/(bw*100) per node, never for a router") {
@@ -1782,7 +1807,7 @@ TEST(mt_pki_retry_after_key, "UNIT-MT-056", "A PKI direct text from a node with 
     size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "reintento", 9, frame, sizeof(frame));
     Capture strangers;
     CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_OPAQUE && relay_len == 0);
-    CHECK(strangers.unknown_keys.size() == 1 && strangers.directs.empty());
+    CHECK(strangers.directs.empty());
     CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED);
     CHECK(t.cb.directs.size() == 1 && t.cb.directs[0].text == "reintento");
     CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_DUPLICATE && t.cb.directs.size() == 1);
@@ -1934,24 +1959,18 @@ TEST(mt_discriminate_minimums, "UNIT-MT-062", "An advert, ACK or trace shorter t
     }
 }
 
-TEST(mt_pki_failed, "UNIT-MT-063", "A key we hold that no longer opens a PKI frame is reported, an unknown key is not") {
-    struct Failed : Capture {
-        std::vector<uint32_t> failed;
-        void onPkiFailed(uint32_t from) override { failed.push_back(from); }
-    };
+TEST(mt_pki_failed_nak, "UNIT-MT-063", "A PKI frame for us asking for an ACK that the key we hold does not open gets a NO_CHANNEL NAK") {
     PkiPair t;
     uint8_t frame[kMaxFrame], relay[kMaxFrame];
     size_t relay_len;
-    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame));
-    Failed stale;
+    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame), 0, true);
+    Capture stale;
     uint8_t other[32], other_pub[32];
     ownKey(21, other, other_pub);   // the peer's key changed: we hold an old one
     stale.keys.push_back({0xA1A1A1A1u, std::vector<uint8_t>(other_pub, other_pub + 32)});
-    CHECK(t.b.handleFrame(frame, n, 0, stale, relay, &relay_len) == RX_NOT_MESHTASTIC);
-    CHECK(stale.failed.size() == 1 && stale.failed[0] == 0xA1A1A1A1u && stale.directs.empty());
-    Failed strangers;
-    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_NOT_MESHTASTIC);
-    CHECK(strangers.failed.empty() && strangers.unknown_keys.size() == 1);
+    CHECK(t.b.handleFrame(frame, n, 0, stale, relay, &relay_len) == RX_OPAQUE);
+    CHECK(stale.naks.size() == 1 && stale.naks[0].to == 0xA1A1A1A1u && stale.naks[0].reason == ROUTING_NO_CHANNEL &&
+          stale.directs.empty());
 }
 
 TEST(mt_direct_retry_id, "UNIT-MT-064", "A direct text sent with the id of the first try carries that id; without one it takes a new id each time") {

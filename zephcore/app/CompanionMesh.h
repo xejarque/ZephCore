@@ -328,14 +328,14 @@ private:
 		void onNodeInfo(uint32_t from, const mt::User &user) override;
 		void onPosition(uint32_t from, const mt::Position &pos) override;
 		void onDirectText(uint32_t from, uint32_t id, uint32_t reply_id, bool want_ack,
-				  const char *text, size_t len, int8_t snr_x4, uint8_t hops) override;
-		void onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4, uint8_t hops) override;
+				  const char *text, size_t len, int8_t snr_x4, uint8_t hops,
+				  uint8_t ack_hops) override;
+		void onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4) override;
 		bool peerKey(uint32_t node, uint8_t key[32]) override;
 		void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason) override;
 		void onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4) override;
 		void onNodeInfoRequest(const mt::NodeInfoAsk &ask) override;
-		void onUnknownKey(uint32_t from) override;
-		void onPkiFailed(uint32_t from) override;
+		void onNakDue(const mt::Nak &nak) override;
 	};
 	struct MtKey {
 		uint32_t node;
@@ -352,9 +352,6 @@ private:
 	uint32_t _mt_key_stored[MT_KEY_CACHE] = {};  /* nodes whose key is in the file: no scan for their NodeInfo */
 	uint8_t _mt_key_stored_next = 0;
 	bool _mt_ready = false;
-	/* NodeInfo we send to a node on our own account (answering its request,
-	 * asking for a key we lack): once per node per interval, and one at a time. */
-	mt::NodeInfoLimit _mt_info_limit;
 	/* Text sent on a Meshtastic channel ("#mt-<name>"), kept so that hearing a node repeat the frame
 	 * can be shown to the app as a MeshCore repeat of the same message. */
 	struct MtSent {
@@ -430,8 +427,6 @@ private:
 	/* Our NodeInfo to a node on a channel (kNoChannel: the first one), asking for
 	 * its own (name and public key) when want_response. */
 	void mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool want_response);
-	/* Same, once per node per hour, for NodeInfo we send unasked. */
-	void mtSendNodeInfoLimited(uint32_t node, uint8_t channel_id, bool want_response);
 	bool mtFavouriteAsks(const ContactInfo &existing, uint8_t new_flags, uint32_t node);
 	int mtContactIndex(const ContactInfo &contact);
 	void mtForgetContact(const ContactInfo &contact);

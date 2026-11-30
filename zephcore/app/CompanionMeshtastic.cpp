@@ -25,8 +25,6 @@
 #include <mesh/Utils.h>
 #include <string.h>
 #include <stdio.h>
-#include <psa/crypto.h>
-#include <zephyr/random/random.h>
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zephcore_companion, CONFIG_ZEPHCORE_MAIN_LOG_LEVEL);
@@ -67,22 +65,6 @@ static bool mtContactBase(const char *contact, char *out, size_t cap)
 	return false;
 }
 
-/* SHA-256 for the PKI code, through PSA like the rest of the crypto. */
-static void mtSha256(const uint8_t *msg, size_t len, uint8_t out[32])
-{
-	mesh::Utils::sha256(out, 32, msg, (int)len);
-}
-
-static uint32_t mtRandom32()
-{
-	uint32_t r = 0;
-
-	sys_csrand_get(&r, sizeof(r));
-	return r;
-}
-
-static const mt::PkiCrypto kMtPki = {MtRelayPort::aesBlock256, mtSha256, mtRandom32};
-
 static const char *const kMcHashtagDefaults[] = {"#test", "#bot"};
 
 void CompanionMesh::mtAddDefaultChannels()
@@ -112,13 +94,7 @@ void CompanionMesh::mtSetup()
 {
 	MtRelayPort::initSelf(_mt, self_id, prefs.node_name, *getRNG());
 	_mtport.apply(prefs.mt);
-
-	uint8_t identity[PRV_KEY_SIZE + PUB_KEY_SIZE];
-
-	if (self_id.writeTo(identity, PRV_KEY_SIZE) == PRV_KEY_SIZE) {
-		_mt.setPki(&kMtPki, identity);
-	}
-	memset(identity, 0, sizeof(identity));
+	MtRelayPort::initPki(_mt, self_id);
 	mtSyncChannels();
 	/* Channels are loaded once the app side is up; with none yet, try again. */
 	_mt_ready = getNumChannels() > 0;
@@ -209,7 +185,7 @@ const mt::ChannelEntry *CompanionMesh::mtEntryOfSlot(int idx)
 	if (!e) {
 		return nullptr;
 	}
-	mt::slotSecret(ch.name, mtSha256, secret);
+	mt::slotSecret(ch.name, MtRelayPort::sha256, secret);
 	return memcmp(ch.channel.secret, secret, sizeof(secret)) == 0 ? e : nullptr;
 }
 
@@ -255,7 +231,7 @@ bool CompanionMesh::mtChannelAdded(const char *slot)
 	if (idx >= 0) {
 		return mtEntryOfSlot(idx) != nullptr; /* a slot with another key is the app's own */
 	}
-	mt::slotSecret(slot, mtSha256, secret);
+	mt::slotSecret(slot, MtRelayPort::sha256, secret);
 	if (!mtPlaceChannel(slot, secret)) {
 		return false;
 	}
@@ -287,7 +263,7 @@ bool CompanionMesh::mtSlotRewritten(int idx, const ChannelDetails &next)
 	if (getChannel(idx, cur) && mtEntryOfSlot(idx)) {
 		held = mt::findChannel(prefs.mt, cur.name);
 	}
-	switch (mt::slotWrite(prefs.mt, held, next.name, next.channel.secret, mtSha256)) {
+	switch (mt::slotWrite(prefs.mt, held, next.name, next.channel.secret, MtRelayPort::sha256)) {
 	case mt::SLOT_WRITE_REFUSED:
 		return false;
 	case mt::SLOT_WRITE_RENAMED:
@@ -323,7 +299,7 @@ void CompanionMesh::mtChannelRemoved(const char *slot)
 	if (idx < 0 || !getChannel(idx, ch)) {
 		return;
 	}
-	mt::slotSecret(slot, mtSha256, secret);
+	mt::slotSecret(slot, MtRelayPort::sha256, secret);
 	if (memcmp(ch.channel.secret, secret, sizeof(secret)) != 0) {
 		return; /* the app's own channel by that name */
 	}
@@ -389,7 +365,7 @@ bool CompanionMesh::mtKeyFor(uint32_t node, uint8_t key[PUB_KEY_SIZE])
 	uint8_t seed[SEED_SIZE];
 	mesh::LocalIdentity id;
 
-	mt::contactSeed(mtSha256, _mt_node_secret, node, seed);
+	mt::contactSeed(MtRelayPort::sha256, _mt_node_secret, node, seed);
 	id.fromSeed(seed);
 	mesh::Utils::secureZeroize(seed, sizeof(seed));
 
@@ -630,7 +606,7 @@ void CompanionMesh::MtSink::onAck(uint32_t from, uint32_t request_id, uint32_t e
 		/* The node does not hold our key: send it ours (ReliableRouter::sniffReceived). */
 		const int ch = m.mtFirstChannel();
 
-		if (ch >= 0 && m._mt.hasPki()) {
+		if (ch >= 0) {
 			m._mtport.sendNodeInfoSoon(from, (uint8_t)ch, (uint32_t)m._ms->getMillis(), m.prefs.mt);
 		}
 		return;
@@ -669,16 +645,13 @@ void CompanionMesh::MtSink::onNodeInfoRequest(const mt::NodeInfoAsk &ask)
 	}
 }
 
-void CompanionMesh::MtSink::onUnknownKey(uint32_t from)
+void CompanionMesh::MtSink::onNakDue(const mt::Nak &nak)
 {
-	/* Our NodeInfo carries our key; asking for theirs gets us theirs. */
-	m.mtSendNodeInfoLimited(from, mt::kNoChannel, true);
-}
+	const int ch = m.mtFirstChannel();
 
-void CompanionMesh::MtSink::onPkiFailed(uint32_t from)
-{
-	/* A key that no longer opens its messages may have changed: ask for the new one. */
-	m.mtSendNodeInfoLimited(from, mt::kNoChannel, true);
+	if (ch >= 0) {
+		m._mtport.sendNak(nak, (uint8_t)ch);
+	}
 }
 
 bool CompanionMesh::MtSink::peerKey(uint32_t node, uint8_t key[32])
@@ -688,7 +661,7 @@ bool CompanionMesh::MtSink::peerKey(uint32_t node, uint8_t key[32])
 
 void CompanionMesh::MtSink::onDirectText(uint32_t from, uint32_t id, uint32_t reply_id,
 					 bool want_ack, const char *text, size_t len,
-					 int8_t snr_x4, uint8_t hops)
+					 int8_t snr_x4, uint8_t hops, uint8_t ack_hops)
 {
 	(void)reply_id;
 
@@ -725,14 +698,14 @@ void CompanionMesh::MtSink::onDirectText(uint32_t from, uint32_t id, uint32_t re
 		m.releasePacket(pkt);
 	}
 	if (want_ack) {
-		m.mtSendAck(from, id, snr_x4, mt::responseHopLimit(hops, m._mt.hopLimit()));
+		m.mtSendAck(from, id, snr_x4, ack_hops);
 	}
 }
 
-void CompanionMesh::MtSink::onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4, uint8_t hops)
+void CompanionMesh::MtSink::onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4)
 {
 	/* It reached us on the first try and its ACK was lost: answer it again, deliver nothing. */
-	m.mtSendAck(from, id, snr_x4, mt::responseHopLimit(hops, m._mt.hopLimit()));
+	m.mtSendAck(from, id, snr_x4, 0);
 }
 
 void CompanionMesh::MtSink::onPosition(uint32_t from, const mt::Position &pos)
@@ -996,21 +969,21 @@ void CompanionMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
 			return;
 		}
 	}
-	const ZephyrDataStore::MtKeyResult r =
+	const MtKeyResult r =
 		_store->putMtKey(node, key, MAX_CONTACTS, in_use, this, mtKeyUsers());
 
-	if (r == ZephyrDataStore::MTKEY_STORED || r == ZephyrDataStore::MTKEY_SAME) {
+	if (r == MTKEY_STORED || r == MTKEY_SAME) {
 		_mt_key_stored[_mt_key_stored_next] = node;
 		_mt_key_stored_next = (uint8_t)((_mt_key_stored_next + 1) % MT_KEY_CACHE);
 	}
 	switch (r) {
-	case ZephyrDataStore::MTKEY_STORED:
+	case MTKEY_STORED:
 		LOG_INF("mt: key of %08x stored", (unsigned)node);
 		break;
-	case ZephyrDataStore::MTKEY_CONFLICT:
+	case MTKEY_CONFLICT:
 		LOG_WRN("mt: node %08x sent another key, keeping the first", (unsigned)node);
 		break;
-	case ZephyrDataStore::MTKEY_FAILED:
+	case MTKEY_FAILED:
 		LOG_WRN("mt: key of %08x not stored", (unsigned)node);
 		break;
 	default:
@@ -1020,15 +993,10 @@ void CompanionMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
 
 void CompanionMesh::mtSendAck(uint32_t to, uint32_t request_id, int8_t snr_x4, uint8_t hop_limit)
 {
-	uint8_t key[32], frame[mt::kMaxTxFrame];
+	uint8_t key[32];
 
-	if (!_store || !_store->getMtKey(to, key)) {
-		return;
-	}
-	size_t n = _mt.buildAck(to, request_id, key, frame, sizeof(frame), hop_limit);
-
-	if (n > 0) {
-		_mtport.sendReply(frame, n, snr_x4);
+	if (_store && _store->getMtKey(to, key)) {
+		_mtport.sendAck(to, request_id, key, snr_x4, hop_limit);
 	}
 }
 
@@ -1045,15 +1013,6 @@ void CompanionMesh::mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool wan
 
 	if (n > 0) {
 		_mtport.send(frame, n);
-	}
-}
-
-static constexpr uint32_t kMtNodeInfoIntervalMs = 3600UL * 1000UL;
-
-void CompanionMesh::mtSendNodeInfoLimited(uint32_t node, uint8_t channel_id, bool want_response)
-{
-	if (_mt_info_limit.allow(node, (uint32_t)_ms->getMillis(), kMtNodeInfoIntervalMs)) {
-		mtSendNodeInfoTo(node, channel_id, want_response);
 	}
 }
 

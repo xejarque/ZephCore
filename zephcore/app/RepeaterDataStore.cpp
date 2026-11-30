@@ -264,6 +264,9 @@ bool RepeaterDataStore::formatFileSystem() {
 	_rescue.stopWriting();
 #endif
 	bool mounted = zephcore_fs_format_all(nullptr);
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+	_mtkeys.forget();
+#endif
 	if (!mounted) {
 		LOG_ERR("Factory reset: /lfs did not remount");
 		return false;
