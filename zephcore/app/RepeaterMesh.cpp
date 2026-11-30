@@ -599,8 +599,8 @@ void RepeaterMesh::onGroupDataRecv(mesh::Packet* packet, uint8_t type, const mes
   const ping::Heard heard = {hops, packet->_snr, (int16_t)_radio->getLastRSSI(),
                              {packet->path, packet->getPathHashSize(), hops}};
 
-  /* No names: a repeater keeps only the keys of its neighbours, so the route is in hex. */
-  if (ping::reply(_prefs.ping, _ping_stats.mc, ping::PROTO_MC, (const char*)&data[5], heard, nullptr, nullptr,
+  if (ping::reply(_prefs.ping, _ping_stats.mc, ping::PROTO_MC, (const char*)&data[5], heard,
+                  ping::MeshCoreNames::lookup, &_ping_mc_names,
                   out, sizeof(out), &_ping_limit_mc, getRTCClock()->getCurrentTime()) == 0) {
     return;
   }
@@ -892,17 +892,24 @@ void RepeaterMesh::onAdvertRecv(mesh::Packet* packet, const mesh::Identity& id, 
   /* Signature already verified by mesh::Mesh before this hook fires.
    * Skip share rebroadcasts — they replay stale stored adverts and would
    * churn the original sender's tenure. */
-  if (!isShare(packet)) {
-    _timesync.onAdvertHeard(id.pub_key, timestamp, packet->getPathHashCount(),
-          (uint32_t)(k_uptime_get() / 1000));
-  }
+	if (isShare(packet)) {
+		return;
+	}
+	const uint8_t hops = packet->getPathHashCount();
 
-  if (packet->getPathHashCount() == 0 && !isShare(packet)) {
-    AdvertDataParser parser(app_data, app_data_len);
-    if (parser.isValid() && parser.getType() == ADV_TYPE_REPEATER) {
-      putNeighbour(id, timestamp, packet->getSNR());
-    }
-  }
+	_timesync.onAdvertHeard(id.pub_key, timestamp, hops, (uint32_t)(k_uptime_get() / 1000));
+	if (hops == 0 || _prefs.ping.mc.enable) {
+		AdvertDataParser parser(app_data, app_data_len);
+
+		if (parser.isValid() && parser.getType() == ADV_TYPE_REPEATER) {
+			if (hops == 0) {
+				putNeighbour(id, timestamp, packet->getSNR());
+			}
+			if (_prefs.ping.mc.enable && parser.hasName() && parser.getName()[0]) {
+				_ping_mc_names.note(id.pub_key, parser.getName());
+			}
+		}
+	}
 }
 
 void RepeaterMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx, const uint8_t *secret,

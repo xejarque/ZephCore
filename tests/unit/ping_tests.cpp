@@ -77,6 +77,51 @@ TEST(ping_mc_route, "UNIT-PING-002", "MeshCore: the whole route, a name when the
     CHECK(mc(p, "Ana: /ping", 1, 30, -88, path) == "@[Ana] 1 hop\n" ARROW "Montjuic RPT(-88/+7.5)");
 }
 
+TEST(ping_mc_names, "UNIT-PING-017", "The repeater labels known path hashes and keeps unknown or ambiguous hashes in hex") {
+	ping::MeshCoreNames cache;
+	const uint8_t first[] = {0x3f, 0x9a, 0x01};
+	const uint8_t second[] = {0x77, 0x01, 0x02};
+	const uint8_t collision[] = {0x3f, 0x9a, 0x03};
+	char out[96];
+	ping::Counters counters = {};
+	const ping::Prefs prefs = on();
+	const uint8_t path[] = {0x77, 0x01, 0xab, 0xcd, 0x3f, 0x9a};
+	const ping::Heard heard = {3, 30, -92, {path, 2, 3}};
+
+	cache.note(first, "Montjuic RPT");
+	cache.note(second, "Tibidaboo\xC3\xA9");
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, first, 1, out, sizeof(out)) == 1);
+	CHECK(std::string(out) == "Montjuic R");
+	cache.note(collision, "Gracia");
+	ping::reply(prefs, counters, ping::PROTO_MC, "Ana: /ping", heard, ping::MeshCoreNames::lookup, &cache,
+		    out, sizeof(out));
+	CHECK(std::string(out) == "@[Ana] 3 hops\n" ARROW "Tibidaboo\n" ARROW "abcd\n" ARROW "3f9a(+7.5)");
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, first, 3, out, sizeof(out)) == 1);
+	CHECK(std::string(out) == "Montjuic R");
+}
+
+TEST(ping_mc_names_rotation, "UNIT-PING-018", "The repeater keeps the 128 most recently advertised names") {
+	ping::MeshCoreNames cache;
+	uint8_t key[] = {0x3f, 0x9a, 0};
+	char out[16];
+
+	for (int i = 0; i < 128; i++) {
+		key[2] = (uint8_t)i;
+		cache.note(key, "Repeater");
+	}
+	key[2] = 0;
+	cache.note(key, "Renamed");
+	key[2] = 128;
+	cache.note(key, "New");
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, key, 3, out, sizeof(out)) == 1);
+	CHECK(std::string(out) == "New");
+	key[2] = 1;
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, key, 3, out, sizeof(out)) == 0);
+	key[2] = 0;
+	CHECK(ping::MeshCoreNames::lookup(&cache, ping::PROTO_MC, key, 3, out, sizeof(out)) == 1);
+	CHECK(std::string(out) == "Renamed");
+}
+
 TEST(ping_mt_route, "UNIT-PING-003", "Meshtastic: the last relay only, by name or in hex") {
     ping::Prefs p = on();
     ping::Counters c = {};

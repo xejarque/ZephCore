@@ -1598,6 +1598,16 @@
       "source": "tests/unit/ping_tests.cpp"
     },
     {
+      "id": "UNIT-PING-017",
+      "name": "The repeater labels known path hashes and keeps unknown or ambiguous hashes in hex",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
+      "id": "UNIT-PING-018",
+      "name": "The repeater keeps the 128 most recently advertised names",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
       "id": "UNIT-UIDASH-008",
       "name": "the frequency is in MHz rounded to the kHz, a round up that reaches the next MHz carries",
       "source": "tests/unit/uidash_tests.cpp"

@@ -138,6 +138,65 @@ struct Heard {
 /* The name of the node behind a hash: 0 unknown, 1 known, 2 known among several that share it. */
 typedef int (*NameFn)(void *ctx, Protocol w, const uint8_t *hash, uint8_t size, char *out, size_t cap);
 
+class MeshCoreNames {
+public:
+	void note(const uint8_t *key, const char *name)
+	{
+		size_t i = 0;
+
+		for (; i < _count; i++) {
+			if (memcmp(_entries[i].prefix, key, sizeof(Entry::prefix)) == 0) {
+				break;
+			}
+		}
+		if (i == _count) {
+			if (_count < kCapacity) {
+				_count++;
+			} else {
+				i = 0;
+			}
+		}
+		memmove(_entries + i, _entries + i + 1, (_count - i - 1) * sizeof(Entry));
+		Entry &last = _entries[_count - 1];
+
+		memcpy(last.prefix, key, sizeof(last.prefix));
+		memset(last.name, 0, sizeof(last.name));
+		memcpy(last.name, name, zcmd::utf8Cut(name, sizeof(last.name)));
+	}
+
+	static int lookup(void *ctx, Protocol, const uint8_t *hash, uint8_t size, char *out, size_t cap)
+	{
+		const auto &names = *static_cast<const MeshCoreNames *>(ctx);
+		const Entry *match = nullptr;
+
+		for (size_t i = 0; i < names._count; i++) {
+			const Entry &entry = names._entries[i];
+
+			if (memcmp(entry.prefix, hash, size) == 0) {
+				if (match) {
+					return 0;
+				}
+				match = &entry;
+			}
+		}
+		if (!match) {
+			return 0;
+		}
+		snprintf(out, cap, "%.*s", (int)sizeof(match->name), match->name);
+		return 1;
+	}
+
+private:
+	struct Entry {
+		uint8_t prefix[3];
+		char name[10];
+	};
+
+	static constexpr size_t kCapacity = 128;
+	Entry _entries[kCapacity];  /* Oldest advert first. */
+	uint8_t _count = 0;
+};
+
 /* A channel line is "<sender>: <text>". */
 inline const char *messageOf(const char *line, char *sender, size_t cap)
 {

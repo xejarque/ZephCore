@@ -830,8 +830,8 @@ A Meshtastic node becomes a contact from a NodeInfo that carries both a name and
 The ping bot (`helpers/PingBot.h`, pure code, host tested) answers a command of the operator's choice on two fixed channels,
 MeshCore `#bot` and Meshtastic `Bots`, in the companion and the repeater (not the room server). Each protocol has its own enable and
 command and cannot be turned on without one; SNR, RSSI and the hop filters are shared. The reply carries the hops, the SNR and the route:
-MeshCore's path hashes in full, one hop per line with the RSSI/SNR after the last, Meshtastic's last relay byte. Names come from the contacts on the companion; the repeater keeps none and
-answers in hex. A protocol answers at most 6 pings a minute (`ping::kAnswersPerWindow`, a turned-away one counts as `ignored`); the companion also queues the answer for the app, which does not hear its own sends. The repeater opens group packets only for a protocol whose bot is on, so with
+MeshCore's path hashes in full, one hop per line with the RSSI/SNR after the last, Meshtastic's last relay byte. The companion takes names from contacts. While its MeshCore bot is on, the repeater learns names from verified repeater adverts, including forwarded adverts. `ping::MeshCoreNames` holds the 128 most recently advertised names in RAM (3 key bytes and up to 10 UTF-8 bytes per entry). A unique prefix match labels a hop. Unknown or ambiguous MeshCore hashes and the repeater's Meshtastic relay byte are shown in hex.
+A protocol answers at most 6 pings a minute (`ping::kAnswersPerWindow`, a turned-away one counts as `ignored`); the companion also queues the answer for the app, which does not hear its own sends. The repeater opens group packets only for a protocol whose bot is on, so with
 both off its receive path is unchanged. The bot adds the `ping` field to `NodePrefs` (prefs.json `zc{}`, `ping_*`) and a `ping::Stats` of 8 bytes
 per role.
 
