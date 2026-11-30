@@ -479,6 +479,7 @@ size_t Bridge::buildFrame(const TxSpec &t, uint8_t *out, size_t cap)
 	d.reply_id = t.reply_id;
 	d.request_id = t.request_id;
 	d.want_response = t.want_response;
+	d.bitfield = DATA_OK_TO_MQTT | (t.want_response ? DATA_WANT_RESPONSE : 0);
 
 	size_t limit = pki_key ? kMaxTxFrame : kMaxChannelFrame;
 	size_t room = (cap < limit ? cap : limit) - kHeaderLen;

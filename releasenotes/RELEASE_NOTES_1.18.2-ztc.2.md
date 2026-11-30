@@ -4,6 +4,10 @@ Based on ZephCore `1.18.2-zephcore`.
 
 ---
 
+## Meshtastic
+
+- Packets originated by Zephtacore, including `NodeInfo`, position, telemetry and text, now allow MQTT uplink by default. A Meshtastic gateway with uplink enabled can publish them after receiving them over LoRa. Relayed packets keep their sender's original permission.
+
 ## Web builder and flasher
 
 - The builder no longer sends a TX power unless one is typed: the node keeps its board's default, and the downloaded

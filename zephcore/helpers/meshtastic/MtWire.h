@@ -70,6 +70,12 @@ bool expandPsk(const uint8_t *psk, size_t psk_len, uint8_t key[16], bool &encryp
 /* xor of the name bytes xor the key bytes (none when the channel is clear). */
 uint8_t channelHash(const char *name, const uint8_t key[16], bool encrypted);
 
+/* Flags inside Data.bitfield. */
+enum : uint8_t {
+	DATA_OK_TO_MQTT = 0x01,
+	DATA_WANT_RESPONSE = 0x02,
+};
+
 struct Data {
 	uint32_t portnum;
 	const uint8_t *payload;  /* points into the decoded buffer */
@@ -80,6 +86,7 @@ struct Data {
 	uint32_t reply_id;  /* packet id of the text this one answers (or reacts to) */
 	uint32_t emoji;     /* non zero: the payload is a reaction to reply_id */
 	bool want_response;
+	uint8_t bitfield;
 };
 
 /* False when the buffer is not well formed protobuf or has no portnum in 1..511. */

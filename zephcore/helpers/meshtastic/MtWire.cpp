@@ -323,6 +323,11 @@ bool decodeData(const uint8_t *buf, size_t len, Data &d)
 			} else {
 				d.emoji = f;
 			}
+		} else if (num == 9 && wt == WT_VARINT) {
+			if (!r.varint(v)) {
+				return false;
+			}
+			d.bitfield = (uint8_t)v;
 		} else if (!r.skip(wt)) {
 			return false;
 		}
@@ -355,6 +360,9 @@ size_t encodeData(const Data &d, uint8_t *out, size_t cap)
 	}
 	if (d.emoji) {
 		w.fixed32(8, d.emoji);
+	}
+	if (d.bitfield) {
+		w.uint(9, d.bitfield);
 	}
 	return w.ok ? (size_t)(w.p - out) : 0;
 }

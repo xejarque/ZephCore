@@ -301,6 +301,49 @@ static Bridge makeNode(uint32_t node, const char* name, uint32_t seed) {
     return b;
 }
 
+TEST(mt_ok_to_mqtt, "UNIT-MT-078", "NodeInfo grants MQTT uplink on the air and a relay preserves the sender's permission") {
+	Bridge a = makeNode(0xA1A1A1A1u, "alpha", 7);
+	Bridge r = makeNode(0xB2B2B2B2u, "relay", 9);
+	r.setRelay(true);
+	uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame];
+	Header h;
+	size_t n = a.buildNodeInfo(3, frame, sizeof(frame));
+	CHECK(parseHeader(frame, n, h) && (h.flags & 0x10) == 0);
+	size_t len = n - kHeaderLen;
+	CHECK(len >= 2);
+	std::memcpy(plain, frame + kHeaderLen, len);
+	CHECK(ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, len));
+	CHECK(plain[len - 2] == 0x48 && plain[len - 1] == 0x01);  // Data.bitfield (9), bit 0
+	Data d;
+	CHECK(decodeData(plain, len, d) && d.portnum == PORT_NODEINFO && d.bitfield == 1);
+
+	Capture cap;
+	size_t relay_len;
+	CHECK(r.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && relay_len == n);
+	CHECK(std::memcmp(relay + kHeaderLen, frame + kHeaderLen, len) == 0);
+
+	// A sender that declines MQTT keeps its original Data when relayed.
+	const uint8_t declined[] = {0x08, 0x01, 0x12, 0x02, 'h', 'i', 0x48, 0x00};
+	h.id++;
+	writeHeader(h, frame);
+	std::memcpy(frame + kHeaderLen, declined, sizeof(declined));
+	CHECK(ctrCrypt(refAes, kDefaultKey, h.from, h.id, frame + kHeaderLen, sizeof(declined)));
+	n = kHeaderLen + sizeof(declined);
+	CHECK(r.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && relay_len == n);
+	CHECK(std::memcmp(relay + kHeaderLen, frame + kHeaderLen, sizeof(declined)) == 0);
+
+	n = a.buildNodeInfoTo(3, 0xB2B2B2B2u, true, frame, sizeof(frame));
+	CHECK(parseHeader(frame, n, h) && n > kHeaderLen);
+	len = n - kHeaderLen;
+	std::memcpy(plain, frame + kHeaderLen, len);
+	CHECK(ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, len));
+	CHECK(decodeData(plain, len, d) && d.want_response && d.bitfield == 3);
+
+	const std::string text(160, 'a');
+	n = a.buildText(3, kBroadcast, text.data(), text.size(), frame, sizeof(frame));
+	CHECK(n > kHeaderLen && n <= kMaxChannelFrame);
+}
+
 TEST(mt_bridge_text, "UNIT-MT-007", "Text sent by one node is delivered once on the other") {
     Bridge a = makeNode(0xA1A1A1A1u, "alpha", 7), b = makeNode(0xB2B2B2B2u, "beta", 9);
     uint8_t frame[kMaxFrame], relay[kMaxFrame];
