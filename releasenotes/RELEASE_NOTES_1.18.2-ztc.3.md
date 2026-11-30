@@ -18,3 +18,5 @@ Based on ZephCore `1.18.2-zephcore`.
 - A message to the node that it cannot open, when the sender asks for an ACK, is answered as an official node
   answers it: "unknown public key" when we lack the sender's key, so it sends us its NodeInfo at once and the next
   message opens; "no channel" otherwise. The companion no longer asks such a node for its NodeInfo once an hour.
+- A Meshtastic app's traceroute to a companion or repeater is answered; it used to time out. A traceroute that a
+  repeater passes on now names it, with the SNR it heard it at, instead of an unknown hop.

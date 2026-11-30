@@ -1788,6 +1788,21 @@
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
+      "id": "UNIT-MT-087",
+      "name": "A RouteDiscovery is written packed as nanopb writes it, read packed or not, and refused past 8 entries or an SNR out of int8",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-088",
+      "name": "A node adds itself and its SNR to a traceroute, towards or back, filling hops nobody added, never past 8",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-089",
+      "name": "A traceroute's repeat carries our hop, one to us is answered with the route and our SNR, and a multi-hop one to everyone is not",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
       "id": "UNIT-CLIPARSE-001",
       "name": "A plain decimal timestamp is accepted",
       "source": "tests/unit/cli_parse_tests.cpp"

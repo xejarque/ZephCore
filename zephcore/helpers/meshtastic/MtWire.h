@@ -95,6 +95,26 @@ bool decodeData(const uint8_t *buf, size_t len, Data &d);
 /* Bytes written, 0 when cap is too small. */
 size_t encodeData(const Data &d, uint8_t *out, size_t cap);
 
+/* A traceroute's RouteDiscovery: the nodes it went through and the SNR (dB x 4) each heard it
+ * at, towards the destination and back. kBroadcast is a node and kUnknownSnr an SNR not known. */
+static constexpr int kRouteSize = 8;
+static constexpr int8_t kUnknownSnr = -128;
+struct RouteDiscovery {
+	uint8_t route_count;
+	uint8_t snr_towards_count;
+	uint8_t route_back_count;
+	uint8_t snr_back_count;
+	uint32_t route[kRouteSize];
+	int8_t snr_towards[kRouteSize];
+	uint32_t route_back[kRouteSize];
+	int8_t snr_back[kRouteSize];
+};
+
+/* Packed or not; false past kRouteSize entries or an SNR out of int8, as nanopb refuses them. */
+bool decodeRouteDiscovery(const uint8_t *buf, size_t len, RouteDiscovery &r);
+/* Packed, as nanopb writes it. Bytes written, 0 when cap is too small. */
+size_t encodeRouteDiscovery(const RouteDiscovery &r, uint8_t *out, size_t cap);
+
 /* Routing.error_reason of a routing payload: 0 is an ACK, anything else a NAK
  * (PKI_UNKNOWN_PUBKEY is 35). False when the payload carries none. */
 static constexpr uint32_t ROUTING_NO_CHANNEL = 6;

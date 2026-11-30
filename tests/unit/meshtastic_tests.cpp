@@ -158,6 +158,8 @@ struct Capture : Sink {
         asks.push_back(ask);
     }
     void onNakDue(const Nak& nak) override { naks.push_back(nak); }
+    std::vector<TraceAsk> traces;
+    void onTraceRequest(const TraceAsk& ask) override { traces.push_back(ask); }
     bool peerKey(uint32_t node, uint8_t key[32]) override {
         for (auto& k : keys) if (k.first == node) { std::memcpy(key, k.second.data(), 32); return true; }
         return false;
@@ -943,6 +945,122 @@ TEST(mt_direct_ack_hops, "UNIT-MT-086", "The ACK of a PKI direct text takes the 
     frame[12] = (uint8_t)((frame[12] & ~0x07) | 2);  // 5 of 7 hops spent
     CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED);
     CHECK(t.cb.directs.size() == 2 && t.cb.directs[1].ack_hops == 5);  // more than our 3: the same 5
+}
+
+TEST(mt_route_discovery_codec, "UNIT-MT-087", "A RouteDiscovery is written packed as nanopb writes it, read packed or not, and refused past 8 entries or an SNR out of int8") {
+    RouteDiscovery r = {};
+    r.route_count = 1; r.route[0] = 0x11223344u;
+    r.snr_towards_count = 2; r.snr_towards[0] = -20; r.snr_towards[1] = 24;
+    uint8_t buf[300];
+    size_t n = encodeRouteDiscovery(r, buf, sizeof(buf));
+    const std::vector<uint8_t> expect = {0x0A, 0x04, 0x44, 0x33, 0x22, 0x11, 0x12, 0x0B, 0xEC, 0xFF, 0xFF, 0xFF,
+                                         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x18};
+    CHECK(std::vector<uint8_t>(buf, buf + n) == expect);
+    CHECK(encodeRouteDiscovery(r, buf, 10) == 0);
+    RouteDiscovery back;
+    CHECK(decodeRouteDiscovery(expect.data(), expect.size(), back) && back.route_count == 1 &&
+          back.route[0] == 0x11223344u && back.snr_towards_count == 2 && back.snr_towards[0] == -20 &&
+          back.snr_towards[1] == 24 && back.route_back_count == 0 && back.snr_back_count == 0);
+    // Unpacked entries, and an unknown field skipped.
+    const uint8_t loose[] = {0x1D, 0x01, 0x00, 0x00, 0x00, 0x20, 0x08, 0x28, 0x05};
+    CHECK(decodeRouteDiscovery(loose, sizeof(loose), back) && back.route_back_count == 1 && back.route_back[0] == 1 &&
+          back.snr_back_count == 1 && back.snr_back[0] == 8 && back.route_count == 0);
+    RouteDiscovery full = {};
+    full.route_count = kRouteSize;
+    n = encodeRouteDiscovery(full, buf, sizeof(buf));
+    buf[1] += 4;                                        // a ninth node
+    uint8_t nine[64];
+    std::memcpy(nine, buf, n);
+    std::memset(nine + n, 0, 4);
+    CHECK(!decodeRouteDiscovery(nine, n + 4, back));
+    const uint8_t loud[] = {0x10, 0xC8, 0x01};          // SNR 200
+    CHECK(!decodeRouteDiscovery(loud, sizeof(loud), back));
+    CHECK(!decodeRouteDiscovery(expect.data(), expect.size() - 1, back));
+}
+
+TEST(mt_trace_append, "UNIT-MT-088", "A node adds itself and its SNR to a traceroute, towards or back, filling hops nobody added, never past 8") {
+    RouteDiscovery r = {};
+    traceAppend(r, true, 0, 10, 0xB2u, false);
+    CHECK(r.route_count == 1 && r.route[0] == 0xB2u && r.snr_towards_count == 1 && r.snr_towards[0] == 10);
+    traceAppend(r, true, 3, -128, 0xC3u, false);        // two hops added nothing
+    CHECK(r.route_count == 4 && r.route[1] == kBroadcast && r.route[2] == kBroadcast && r.route[3] == 0xC3u);
+    CHECK(r.snr_towards_count == 4 && r.snr_towards[1] == kUnknownSnr && r.snr_towards[2] == kUnknownSnr &&
+          r.snr_towards[3] == -127);
+    traceAppend(r, false, -1, 5, 0xD4u, true);          // back, to us: the SNR alone; hops unknown
+    CHECK(r.route_back_count == 0 && r.snr_back_count == 1 && r.snr_back[0] == 5 && r.route_count == 4);
+    RouteDiscovery f = {};
+    for (int i = 0; i < 10; i++) traceAppend(f, true, -1, 1, 0x100u + (uint32_t)i, false);
+    CHECK(f.route_count == kRouteSize && f.snr_towards_count == kRouteSize && f.route[7] == 0x107u);
+}
+
+namespace {
+size_t traceFrame(uint32_t to, uint32_t from, uint32_t id, uint8_t flags, const RouteDiscovery& r,
+                  uint32_t request_id, bool want_response, uint8_t* frame) {
+    uint8_t route[255], pb[255];
+    Data d = {};
+    d.portnum = PORT_TRACEROUTE;
+    d.payload = route;
+    d.payload_len = encodeRouteDiscovery(r, route, sizeof(route));
+    d.request_id = request_id;
+    d.want_response = want_response;
+    d.has_bitfield = true;
+    size_t n = encodeData(d, pb, sizeof(pb));
+    Header h = {to, from, id, flags, 0x08, 0, 0};
+    writeHeader(h, frame);
+    std::memcpy(frame + kHeaderLen, pb, n);
+    ctrCrypt(refAes, kDefaultKey, from, id, frame + kHeaderLen, n);
+    return kHeaderLen + n;
+}
+
+bool openTrace(const uint8_t* frame, size_t n, Header& h, Data& d, RouteDiscovery& r, uint8_t* plain) {
+    if (!parseHeader(frame, n, h)) return false;
+    std::memcpy(plain, frame + kHeaderLen, n - kHeaderLen);
+    return ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, n - kHeaderLen) &&
+           decodeData(plain, n - kHeaderLen, d) && d.portnum == PORT_TRACEROUTE &&
+           decodeRouteDiscovery(d.payload, d.payload_len, r);
+}
+}  // namespace
+
+TEST(mt_traceroute, "UNIT-MT-089", "A traceroute's repeat carries our hop, one to us is answered with the route and our SNR, and a multi-hop one to everyone is not") {
+    Bridge rl = makeNode(0xB2B2B2B2u, "relay", 9), c = makeNode(0xC3C3C3C3u, "gamma", 3);
+    rl.setRelay(true);
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame], reply[kMaxFrame];
+    size_t relay_len;
+    Header h;
+    Data d;
+    RouteDiscovery r = {};
+    // A asks C; the relay repeats it with itself and its SNR added, request intact.
+    size_t n = traceFrame(0xC3C3C3C3u, 0xA1A1A1A1u, 0x501u, 0x63, r, 0, true, frame);
+    Capture cr;
+    CHECK(rl.handleFrame(frame, n, 10, cr, relay, &relay_len) == RX_HANDLED && relay_len > n && cr.traces.empty());
+    CHECK(openTrace(relay, relay_len, h, d, r, plain) && h.id == 0x501u && h.hopLimit() == 2 && d.want_response &&
+          d.has_bitfield && r.route_count == 1 && r.route[0] == 0xB2B2B2B2u && r.snr_towards_count == 1 &&
+          r.snr_towards[0] == 10);
+    // C answers: the route, its SNR after it, the request's id, back on the channel.
+    Capture cc;
+    CHECK(c.handleFrame(relay, relay_len, -6, cc, frame, &n) == RX_HANDLED && cc.traces.size() == 1);
+    const TraceAsk& ask = cc.traces[0];
+    CHECK(ask.from == 0xA1A1A1A1u && ask.id == 0x501u && ask.channel_id == 3 && ask.reply_hops == 3 &&
+          ask.route.route_count == 1 && ask.route.snr_towards_count == 2 && ask.route.snr_towards[1] == -6);
+    size_t k = c.buildTraceReply(ask, reply, sizeof(reply));
+    CHECK(k > 0 && openTrace(reply, k, h, d, r, plain) && h.to == 0xA1A1A1A1u && h.from == 0xC3C3C3C3u &&
+          h.hopLimit() == 3 && d.request_id == 0x501u && !d.want_response && r.route_count == 1 &&
+          r.snr_towards_count == 2);
+    // The answer through the relay: the relay goes on the way back.
+    CHECK(rl.handleFrame(reply, k, 7, cr, relay, &relay_len) == RX_HANDLED && relay_len > 0);
+    CHECK(openTrace(relay, relay_len, h, d, r, plain) && d.request_id == 0x501u && r.route_back_count == 1 &&
+          r.route_back[0] == 0xB2B2B2B2u && r.snr_back_count == 1 && r.snr_back[0] == 7 && r.route_count == 1);
+    // No answer asked, a multi-hop one to everyone: nothing. A zero-hop one to everyone: answered, with us in it.
+    RouteDiscovery empty = {};
+    Capture quiet;
+    n = traceFrame(0xC3C3C3C3u, 0xA1A1A1A1u, 0x502u, 0x63, empty, 0, false, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED);
+    n = traceFrame(kBroadcast, 0xA1A1A1A1u, 0x503u, 0x62, empty, 0, true, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.traces.empty());
+    n = traceFrame(kBroadcast, 0xA1A1A1A1u, 0x504u, 0x00, empty, 0, true, frame);
+    CHECK(c.handleFrame(frame, n, 4, quiet, relay, &relay_len) == RX_HANDLED && quiet.traces.size() == 1 &&
+          quiet.traces[0].route.route_count == 1 && quiet.traces[0].route.route[0] == 0xC3C3C3C3u &&
+          quiet.traces[0].reply_hops == 0);
 }
 
 TEST(mt_channel_util, "UNIT-MT-080", "Channel utilisation is the busy time of the last minute, in ten-second buckets, wrap-safe") {

@@ -336,6 +336,7 @@ private:
 		void onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4) override;
 		void onNodeInfoRequest(const mt::NodeInfoAsk &ask) override;
 		void onNakDue(const mt::Nak &nak) override;
+		void onTraceRequest(const mt::TraceAsk &ask) override;
 	};
 	struct MtKey {
 		uint32_t node;

@@ -188,6 +188,11 @@ void RepeaterMesh::MtSink::onAck(uint32_t from, uint32_t request_id, uint32_t er
 	}
 }
 
+void RepeaterMesh::MtSink::onTraceRequest(const mt::TraceAsk &ask)
+{
+	m._mtport.answerTrace(ask);
+}
+
 void RepeaterMesh::MtSink::onNakDue(const mt::Nak &nak)
 {
 	m._mtport.sendNak(nak, kPrimaryChannel);

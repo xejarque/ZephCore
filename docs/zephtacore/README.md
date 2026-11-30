@@ -18,6 +18,7 @@ is the client. The project is preparing a **public beta**. See [Verification](#v
 | Nodes in the contact list | A NodeInfo with a name and a public key creates a contact `<long name> (MT)`, and so does a direct text we can open (`!<node number> (MT)`); a Position does not. |
 | Nodes on the map | Position packets set the coordinates of a node that is already a contact. |
 | Our name on Meshtastic | A NodeInfo is broadcast 30 s after boot, then every `z.mt.nodeinfo` seconds (12 h), on the first Meshtastic channel, unless one of ours went out in the last 30 minutes or the channel is busy (ADR 0022). |
+| Traceroute | A Meshtastic traceroute to the node is answered, and one it repeats carries the node and the SNR it heard it at, as on an official node (ADR 0024). |
 | Repeat Meshtastic floods | `z.mt.relay off\|essential\|all` (default `off` on the companion): repeats frames with `hop_limit` lowered, with the role's timing; same settings and code as the repeater. `essential` (default on the repeater): text, direct messages, ACKs, NodeInfo, traceroute and position, on every channel including those without a key. `all` adds telemetry and the other ports. |
 
 MeshCore behaves as before. A frame that does not decrypt on one of our Meshtastic channels is handled as MeshCore.

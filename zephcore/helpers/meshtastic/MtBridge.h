@@ -70,6 +70,27 @@ struct NodeInfoAsk {
 	bool to_us;           /* to us or to everyone; a request to another node is only heard */
 };
 
+/* Hops a frame took (getHopsAway), -1 when not known. */
+int hopsTaken(const Header &h, bool has_bitfield);
+
+/* What a node adds to a traceroute it hears (TraceRouteModule::insertUnknownHops and
+ * appendMyIDandSNR): towards the destination for a request, back for its answer. Hops taken
+ * that no node added are filled with kBroadcast; snr_only adds the SNR and not the node, for a
+ * frame to it. */
+void traceAppend(RouteDiscovery &r, bool towards, int hops_taken, int8_t snr_x4, uint32_t self,
+		 bool snr_only);
+
+/* A traceroute to us, or a 0-hop one to everyone, asking for an answer. */
+struct TraceAsk {
+	uint32_t from;
+	uint32_t id;          /* the answer's request_id */
+	uint8_t channel_id;   /* the answer goes on the channel it came on */
+	int8_t snr_x4;
+	uint8_t reply_hops;
+	bool want_ack;
+	RouteDiscovery route; /* with our part added */
+};
+
 /* The NAK a frame for us gets when it asks for an ACK and does not open (ReliableRouter). */
 struct Nak {
 	uint32_t to;
@@ -125,6 +146,8 @@ public:
 	}
 	/* A node sent its NodeInfo asking for one back, to us, to everyone or to another node. */
 	virtual void onNodeInfoRequest(const NodeInfoAsk &ask) { (void)ask; }
+	/* A traceroute asks for our answer. */
+	virtual void onTraceRequest(const TraceAsk &ask) { (void)ask; }
 	/* A frame for us asking for an ACK did not open: send nak. */
 	virtual void onNakDue(const Nak &nak) { (void)nak; }
 	/* X25519 public key of a node, false when unknown. */
@@ -214,6 +237,8 @@ public:
 			       uint32_t packet_id = 0);
 	size_t buildAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], uint8_t *out,
 			size_t cap, uint8_t hop_limit = kOwnHopLimit);
+	/* The traceroute answering ask (TraceRouteModule::allocReply, setReplyTo). */
+	size_t buildTraceReply(const TraceAsk &ask, uint8_t *out, size_t cap);
 	/* nak on a channel: the node may not hold our key, and no Routing goes as PKI. */
 	size_t buildNak(uint8_t channel_id, const Nak &nak, uint8_t *out, size_t cap);
 
@@ -284,6 +309,10 @@ private:
 	bool openPki(const Header &h, const uint8_t *raw, size_t plen, Sink &sink, uint8_t *buf,
 		     Data &d);
 	void deliverPki(const Header &h, const Data &d, int8_t snr_x4, Sink &sink);
+	/* A traceroute we hear is answered when it asks us, and its repeat carries our hop. */
+	void traceRequest(const Header &h, const Data &d, uint8_t channel_id, int8_t snr_x4, Sink &sink);
+	void traceRelay(const Header &h, const Data &d, const Channel &c, int8_t snr_x4, uint8_t *relay_out,
+			size_t *relay_len);
 	/* A frame for us that no key opens: a NAK when it asks for an ACK, the first time. */
 	RxResult refuse(const Header &h, int8_t snr_x4, Sink &sink);
 	/* A copy of a frame we already took, heard straight from its sender and asking for an

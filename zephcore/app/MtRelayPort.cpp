@@ -234,6 +234,16 @@ void MtRelayPort::sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_p
 	}
 }
 
+void MtRelayPort::answerTrace(const mt::TraceAsk &ask)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	const size_t n = _bridge.buildTraceReply(ask, frame, sizeof(frame));
+
+	if (n > 0) {
+		sendReply(frame, n, ask.snr_x4);
+	}
+}
+
 void MtRelayPort::sendNak(const mt::Nak &nak, uint8_t channel)
 {
 	uint8_t frame[mt::kMaxTxFrame];

@@ -267,6 +267,38 @@ struct Writer {
 		memcpy(p, d, n);
 		p += n;
 	}
+
+	void packedFixed32(uint32_t num, const uint32_t *v, size_t n)
+	{
+		if (n == 0) {
+			return;
+		}
+		tag(num, WT_LEN);
+		varint(4 * n);
+		for (size_t i = 0; i < n; i++) {
+			for (int b = 0; b < 4; b++) {
+				put((uint8_t)(v[i] >> (8 * b)));
+			}
+		}
+	}
+
+	/* int32 values: a negative one is sign-extended to ten bytes. */
+	void packedInt32(uint32_t num, const int8_t *v, size_t n)
+	{
+		size_t len = 0;
+
+		if (n == 0) {
+			return;
+		}
+		for (size_t i = 0; i < n; i++) {
+			len += v[i] < 0 ? 10 : 1;
+		}
+		tag(num, WT_LEN);
+		varint(len);
+		for (size_t i = 0; i < n; i++) {
+			varint((uint64_t)(int64_t)v[i]);
+		}
+	}
 };
 
 void copyStr(char *dst, size_t cap, const uint8_t *src, size_t n)
@@ -362,9 +394,107 @@ size_t encodeData(const Data &d, uint8_t *out, size_t cap)
 	if (d.emoji) {
 		w.fixed32(8, d.emoji);
 	}
-	if (d.bitfield) {
+	if (d.has_bitfield || d.bitfield) {
 		w.uint(9, d.bitfield);
 	}
+	return w.ok ? (size_t)(w.p - out) : 0;
+}
+
+static bool readNodes(Reader &r, uint32_t wt, uint32_t *list, uint8_t &count)
+{
+	const uint8_t *p;
+	size_t n;
+
+	if (wt == WT_I32) {
+		return count < kRouteSize && r.fixed32(list[count++]);
+	}
+	if (wt != WT_LEN || !r.bytes(p, n) || n % 4 != 0) {
+		return false;
+	}
+	for (size_t i = 0; i < n; i += 4) {
+		if (count >= kRouteSize) {
+			return false;
+		}
+		list[count++] = rd32(p + i);
+	}
+	return true;
+}
+
+static bool snrOf(uint64_t v, int8_t &snr)
+{
+	const int32_t s = (int32_t)(uint32_t)v;
+
+	if (s < -128 || s > 127) {
+		return false;
+	}
+	snr = (int8_t)s;
+	return true;
+}
+
+static bool readSnrs(Reader &r, uint32_t wt, int8_t *list, uint8_t &count)
+{
+	const uint8_t *p;
+	size_t n;
+	uint64_t v;
+
+	if (wt == WT_VARINT) {
+		return count < kRouteSize && r.varint(v) && snrOf(v, list[count++]);
+	}
+	if (wt != WT_LEN || !r.bytes(p, n)) {
+		return false;
+	}
+	Reader in{p, p + n};
+
+	while (in.p < in.end) {
+		if (count >= kRouteSize || !in.varint(v) || !snrOf(v, list[count++])) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool decodeRouteDiscovery(const uint8_t *buf, size_t len, RouteDiscovery &rd)
+{
+	Reader r{buf, buf + len};
+	bool err = false;
+	uint32_t num, wt;
+
+	rd = {};
+	while (r.field(num, wt, err)) {
+		bool ok;
+
+		switch (num) {
+		case 1:
+			ok = readNodes(r, wt, rd.route, rd.route_count);
+			break;
+		case 2:
+			ok = readSnrs(r, wt, rd.snr_towards, rd.snr_towards_count);
+			break;
+		case 3:
+			ok = readNodes(r, wt, rd.route_back, rd.route_back_count);
+			break;
+		case 4:
+			ok = readSnrs(r, wt, rd.snr_back, rd.snr_back_count);
+			break;
+		default:
+			ok = r.skip(wt);
+			break;
+		}
+		if (!ok) {
+			return false;
+		}
+	}
+	return !err;
+}
+
+size_t encodeRouteDiscovery(const RouteDiscovery &rd, uint8_t *out, size_t cap)
+{
+	Writer w{out, out + cap};
+
+	w.packedFixed32(1, rd.route, rd.route_count);
+	w.packedInt32(2, rd.snr_towards, rd.snr_towards_count);
+	w.packedFixed32(3, rd.route_back, rd.route_back_count);
+	w.packedInt32(4, rd.snr_back, rd.snr_back_count);
 	return w.ok ? (size_t)(w.p - out) : 0;
 }
 

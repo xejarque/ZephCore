@@ -27,3 +27,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0021](0021-rescue-copy-in-settings-nvs.md) | Zephtacore: a repeater or room server keeps a copy of its identity, `prefs.json` and regions in the settings NVS and restores it when a file is lost |
 | [0022](0022-meshtastic-nodeinfo-as-the-official-firmware.md) | Zephtacore: companion and repeater answer a Meshtastic NodeInfo request, and send their own, with the timeouts of Meshtastic's NodeInfoModule |
 | [0023](0023-meshtastic-keys-acks-and-naks-as-the-official-firmware.md) | Zephtacore: the repeater has a Meshtastic key and keeps those of other nodes; both roles NAK a frame for them that does not open, as Meshtastic's ReliableRouter |
+| [0024](0024-meshtastic-traceroute-as-the-official-firmware.md) | Zephtacore: both roles answer a Meshtastic traceroute and add their hop to one they repeat, as Meshtastic's TraceRouteModule |

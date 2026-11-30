@@ -654,6 +654,11 @@ void CompanionMesh::MtSink::onNakDue(const mt::Nak &nak)
 	}
 }
 
+void CompanionMesh::MtSink::onTraceRequest(const mt::TraceAsk &ask)
+{
+	m._mtport.answerTrace(ask);
+}
+
 bool CompanionMesh::MtSink::peerKey(uint32_t node, uint8_t key[32])
 {
 	return m._store && m._store->getMtKey(node, key);

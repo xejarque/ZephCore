@@ -154,6 +154,7 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
     void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason) override;
     void onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4) override;
     void onNakDue(const mt::Nak& nak) override;
+    void onTraceRequest(const mt::TraceAsk& ask) override;
     bool peerKey(uint32_t node, uint8_t key[32]) override;
   };
   mt::Bridge _mt{MtRelayPort::aesBlock};

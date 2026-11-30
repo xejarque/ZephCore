@@ -75,6 +75,8 @@ public:
 	/* The ACK of request_id to its sender, sealed with its key peer_pub. */
 	void sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], int8_t snr_x4,
 		     uint8_t hop_limit);
+	/* Our answer to a traceroute, as TraceRouteModule's. */
+	void answerTrace(const mt::TraceAsk &ask);
 	/* The NAK the bridge asks for, on channel. */
 	void sendNak(const mt::Nak &nak, uint8_t channel);
 	/* Heard in the last two hours (NodeDB's nodes online). */

@@ -217,6 +217,39 @@ uint8_t responseHopLimit(uint8_t hops_away, uint8_t own)
 	return hops < own ? hops : own;
 }
 
+int hopsTaken(const Header &h, bool has_bitfield)
+{
+	if ((h.hopStart() == 0 && !has_bitfield) || h.hopStart() < h.hopLimit()) {
+		return -1;
+	}
+	return h.hopStart() - h.hopLimit();
+}
+
+void traceAppend(RouteDiscovery &r, bool towards, int hops_taken, int8_t snr_x4, uint32_t self,
+		 bool snr_only)
+{
+	uint8_t &route_count = towards ? r.route_count : r.route_back_count;
+	uint32_t *route = towards ? r.route : r.route_back;
+	uint8_t &snr_count = towards ? r.snr_towards_count : r.snr_back_count;
+	int8_t *snr = towards ? r.snr_towards : r.snr_back;
+
+	if (hops_taken >= 0) {
+		while (route_count < hops_taken && route_count < kRouteSize) {
+			route[route_count++] = kBroadcast;
+		}
+		while (snr_count < route_count) {
+			snr[snr_count++] = kUnknownSnr;
+		}
+	}
+	if (snr_count < kRouteSize) {
+		/* kUnknownSnr is kept for the unknown: a real reading stops one above it. */
+		snr[snr_count++] = snr_x4 == kUnknownSnr ? kUnknownSnr + 1 : snr_x4;
+	}
+	if (!snr_only && route_count < kRouteSize) {
+		route[route_count++] = self;
+	}
+}
+
 uint8_t responseHopLimitFor(const Header &h, bool has_bitfield, uint8_t own)
 {
 	if ((h.hopStart() == 0 && !has_bitfield) || h.hopStart() < h.hopLimit()) {
@@ -348,6 +381,7 @@ RxResult Bridge::handleFrame(const uint8_t *raw, size_t len, int8_t snr_x4, Sink
 		*relay_class = relayClassOf(d.portnum);
 	}
 	if (heardBefore(h, raw, len, relay_out, relay_len)) {
+		traceRelay(h, d, *match, snr_x4, relay_out, relay_len);
 		return RX_DUPLICATE;
 	}
 	if (_screen && _screen->drops(h, d.portnum)) {
@@ -359,6 +393,7 @@ RxResult Bridge::handleFrame(const uint8_t *raw, size_t len, int8_t snr_x4, Sink
 
 	if (fillRelay(h, raw, len, relay_out, relay_len)) {
 		seen_now->relayed = true;
+		traceRelay(h, d, *match, snr_x4, relay_out, relay_len);
 	}
 	if (d.portnum == PORT_TEXT) {
 		if ((h.to == kBroadcast || h.to == _self) && d.payload_len > 0) {
@@ -485,6 +520,8 @@ void Bridge::deliverData(const Header &h, const Data &d, uint8_t channel_id, int
 		    p.lon_i >= -1800000000 && p.lon_i <= 1800000000) {
 			sink.onPosition(h.from, p);
 		}
+	} else if (d.portnum == PORT_TRACEROUTE && channel_id != kNoChannel) {
+		traceRequest(h, d, channel_id, snr_x4, sink);
 	} else if (d.portnum == PORT_ROUTING && h.to == _self && d.request_id != 0) {
 		uint32_t reason;
 
@@ -498,6 +535,65 @@ void Bridge::deliverData(const Header &h, const Data &d, uint8_t channel_id, int
 			}
 		}
 	}
+}
+
+void Bridge::traceRequest(const Header &h, const Data &d, uint8_t channel_id, int8_t snr_x4, Sink &sink)
+{
+	const bool to_us = h.to == _self || (h.to == kBroadcast && h.hopLimit() >= h.hopStart());
+	TraceAsk ask;
+
+	if (!d.want_response || !to_us || !decodeRouteDiscovery(d.payload, d.payload_len, ask.route)) {
+		return;
+	}
+	traceAppend(ask.route, d.request_id == 0, hopsTaken(h, d.has_bitfield), snr_x4, _self, h.to == _self);
+	ask.from = h.from;
+	ask.id = h.id;
+	ask.channel_id = channel_id;
+	ask.snr_x4 = snr_x4;
+	ask.reply_hops = responseHopLimitFor(h, d.has_bitfield, _hops);
+	ask.want_ack = h.wantAck();
+	sink.onTraceRequest(ask);
+}
+
+/* The repeat of a traceroute carries our hop, re-encrypted under the same nonce. Left as it
+ * came when the route does not decode or the result does not fit a frame. */
+void Bridge::traceRelay(const Header &h, const Data &d, const Channel &c, int8_t snr_x4, uint8_t *relay_out,
+			size_t *relay_len)
+{
+	RouteDiscovery r;
+	uint8_t route[kMaxFrame], data[kMaxFrame];
+
+	if (*relay_len == 0 || d.portnum != PORT_TRACEROUTE || !decodeRouteDiscovery(d.payload, d.payload_len, r)) {
+		return;
+	}
+	traceAppend(r, d.request_id == 0, hopsTaken(h, d.has_bitfield), snr_x4, _self, false);
+	Data out = d;
+
+	out.payload = route;
+	out.payload_len = encodeRouteDiscovery(r, route, sizeof(route));
+	const size_t n = out.payload_len ? encodeData(out, data, kMaxFrame - kHeaderLen) : 0;
+
+	if (n == 0 || (c.encrypted && !ctrCrypt(_aes, c.key, h.from, h.id, data, n))) {
+		return;
+	}
+	memcpy(relay_out + kHeaderLen, data, n);
+	*relay_len = kHeaderLen + n;
+}
+
+size_t Bridge::buildTraceReply(const TraceAsk &ask, uint8_t *out, size_t cap)
+{
+	uint8_t route[kMaxFrame];
+	TxSpec t;
+
+	t.ch = find(ask.channel_id);
+	t.to = ask.from;
+	t.port = PORT_TRACEROUTE;
+	t.payload = route;
+	t.payload_len = encodeRouteDiscovery(ask.route, route, sizeof(route));
+	t.request_id = ask.id;
+	t.want_ack = ask.want_ack;
+	t.hops = ask.reply_hops;
+	return t.ch && t.payload_len ? buildFrame(t, out, cap) : 0;
 }
 
 size_t Bridge::buildFrame(const TxSpec &t, uint8_t *out, size_t cap)
