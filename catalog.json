@@ -1,0 +1,3035 @@
+{
+  "description": "ZephCore is an independent, ground-up implementation of the MeshCore protocol on the Zephyr RTOS. It is wire-compatible with stock MeshCore and adds features such as an adaptive contention window, LoRa RX duty-cycling, and support for additional boards. Companion (BLE + USB), Repeater, and native-Linux builds are provided.",
+  "maker": {
+    "Ikoka": {
+      "name": "Ikoka"
+    },
+    "elecrow": {
+      "name": "Elecrow"
+    },
+    "gat-iot": {
+      "name": "GAT-IoT"
+    },
+    "heltec": {
+      "name": "Heltec"
+    },
+    "lilygo": {
+      "name": "LilyGo"
+    },
+    "meshnology": {
+      "name": "Meshnology"
+    },
+    "minewsemi": {
+      "name": "MinewSemi"
+    },
+    "muziworks": {
+      "name": "muzi works"
+    },
+    "promicro": {
+      "name": "ProMicro"
+    },
+    "rak": {
+      "name": "RAK Wireless"
+    },
+    "seeed": {
+      "name": "Seeed Studio"
+    },
+    "uniteng": {
+      "name": "UnitEng"
+    }
+  },
+  "device": [
+    {
+      "maker": "elecrow",
+      "class": "zephcore",
+      "name": "Elecrow ThinkNode M1",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "thinknode_m1-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m1-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "579ff0646f85a507fe372d39428a5924bb2e0ab2175b314439c0ecf003298e33"
+                },
+                {
+                  "type": "download",
+                  "name": "thinknode_m1-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m1-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0bc937f2363f8bcd363df2bfe45dc82184c4c666b3fdb836c662d4c883046305"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "thinknode_m1-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m1-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "579ff0646f85a507fe372d39428a5924bb2e0ab2175b314439c0ecf003298e33"
+                },
+                {
+                  "type": "download",
+                  "name": "thinknode_m1-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m1-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0bc937f2363f8bcd363df2bfe45dc82184c4c666b3fdb836c662d4c883046305"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "thinknode_m1-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m1-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "ef8a25ed682136f38fe02cb05a230d7106ecf237b64eacfd8a8569ea4a1a03cd"
+                },
+                {
+                  "type": "download",
+                  "name": "thinknode_m1-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m1-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "bd16a0d71ff626b6636a7dff60f84f1950bb4a734a54767ee12e07d70dfc62a9"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "elecrow",
+      "class": "zephcore",
+      "name": "Elecrow ThinkNode M3",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "thinknode_m3-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m3-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "b2bfdc23edbef182bccab47fb5369aa2bbd3cabb007455a30d0036b163415802"
+                },
+                {
+                  "type": "download",
+                  "name": "thinknode_m3-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m3-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "a36059e584ab802c2e4e32748887e9c50fd8a6ba711437128df6412c76972196"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "thinknode_m3-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m3-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "b2bfdc23edbef182bccab47fb5369aa2bbd3cabb007455a30d0036b163415802"
+                },
+                {
+                  "type": "download",
+                  "name": "thinknode_m3-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m3-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "a36059e584ab802c2e4e32748887e9c50fd8a6ba711437128df6412c76972196"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "thinknode_m3-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m3-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "de00040de6335fc3a46a1bfa06d84e68a756c73b5fc5d341309ae08717b4a225"
+                },
+                {
+                  "type": "download",
+                  "name": "thinknode_m3-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m3-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0eb9e946e50cca47471eb9d9d6a73f46c9ed85b1d57b165ff086e7e0c9904032"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "elecrow",
+      "class": "zephcore",
+      "name": "Elecrow ThinkNode M6",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "thinknode_m6-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m6-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "1b5536656e6680c25e8cd22cb5905c15720c09cbd29ce7a5dce1a8efdd8f7a0c"
+                },
+                {
+                  "type": "download",
+                  "name": "thinknode_m6-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m6-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "1626cff53e9ad53e0989bc950f2667a054bc6a34d84bc8f65b098d4d05e3d6ca"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "thinknode_m6-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m6-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "1b5536656e6680c25e8cd22cb5905c15720c09cbd29ce7a5dce1a8efdd8f7a0c"
+                },
+                {
+                  "type": "download",
+                  "name": "thinknode_m6-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m6-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "1626cff53e9ad53e0989bc950f2667a054bc6a34d84bc8f65b098d4d05e3d6ca"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "thinknode_m6-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m6-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "2aafa1fbaf966cd43a9a6b68426bf3447d30bbba4d67a1e61343029c868135e3"
+                },
+                {
+                  "type": "download",
+                  "name": "thinknode_m6-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/thinknode_m6-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "99b64672db0dcc6c207a211c3b65d498585e2445ded9fee5eb30e121da57bc60"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "gat-iot",
+      "class": "zephcore",
+      "name": "GAT-IoT GAT562 30s",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "gat562_30s-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/gat562_30s-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "aded658e2a319a14d8ab15e965635c0a8340c408207b2dc5aa55da054a33270d"
+                },
+                {
+                  "type": "download",
+                  "name": "gat562_30s-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/gat562_30s-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "6b329526650f71b668c0764f27e758e29616b5a2fa5c34c9d8f4911c7c08fa09"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "gat562_30s-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/gat562_30s-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "aded658e2a319a14d8ab15e965635c0a8340c408207b2dc5aa55da054a33270d"
+                },
+                {
+                  "type": "download",
+                  "name": "gat562_30s-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/gat562_30s-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "6b329526650f71b668c0764f27e758e29616b5a2fa5c34c9d8f4911c7c08fa09"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "gat562_30s-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/gat562_30s-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "45c58e0c76076cbb875b937344b8710bfa6d867c7dc727a8529e3dac41709756"
+                },
+                {
+                  "type": "download",
+                  "name": "gat562_30s-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/gat562_30s-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "a4a4ae6b8293ce2aca9e730a66bf98f2d2bf163507d40a4ef25253d448b8f08b"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "heltec",
+      "class": "zephcore",
+      "name": "Heltec Mesh Node T1",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "heltec_t1-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t1-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "0136054c47e94d60a5c37d903121c626af1d00bb0bb203641e3d2513b7855a01"
+                },
+                {
+                  "type": "download",
+                  "name": "heltec_t1-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t1-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "3df1cc49240400dea717143390d80c50cea54f6985273426858bb3aa9fd4c268"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "heltec_t1-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t1-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "0136054c47e94d60a5c37d903121c626af1d00bb0bb203641e3d2513b7855a01"
+                },
+                {
+                  "type": "download",
+                  "name": "heltec_t1-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t1-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "3df1cc49240400dea717143390d80c50cea54f6985273426858bb3aa9fd4c268"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "heltec_t1-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t1-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "a83c295c7b43bf6f8471522712ebe912f198a226287acd47c8859d4d250a11f9"
+                },
+                {
+                  "type": "download",
+                  "name": "heltec_t1-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t1-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "793471139c47de7555a7e8f41cc134422a906dafc6796d9dc835e7bec090eed0"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "heltec",
+      "class": "zephcore",
+      "name": "Heltec T114",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "heltec_t114-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t114-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "c907c34c5f346a92f9bfb33b7210b98aefd7d4736b13a25131d20d300af292cc"
+                },
+                {
+                  "type": "download",
+                  "name": "heltec_t114-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t114-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "c781a2aeab5a0be6b6c87baae24b7001d7e5525b50b12bba7cae18604a0306e5"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "heltec_t114-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t114-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "c907c34c5f346a92f9bfb33b7210b98aefd7d4736b13a25131d20d300af292cc"
+                },
+                {
+                  "type": "download",
+                  "name": "heltec_t114-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t114-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "c781a2aeab5a0be6b6c87baae24b7001d7e5525b50b12bba7cae18604a0306e5"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "heltec_t114-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t114-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "c436ec0f85255e176205b8e8c7ff6c20ec47ae2ca4d5243083f561626f625cff"
+                },
+                {
+                  "type": "download",
+                  "name": "heltec_t114-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t114-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "698ee280931fc4796a654cfc0abfa2e2ae54da2e652528a8643ab001d9cbb929"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "Ikoka",
+      "class": "zephcore",
+      "name": "Ikoka Nano",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "ikoka_nano_30dbm-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/ikoka_nano_30dbm-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "9288842ed31d62a922622c35bb9fd8803bec803523d96c05ac543ac62b7ce6fa"
+                },
+                {
+                  "type": "download",
+                  "name": "ikoka_nano_30dbm-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/ikoka_nano_30dbm-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "6836734a2abc46f9dab9d01580e86016261acb38700772271e8df31c8324c236"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "ikoka_nano_30dbm-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/ikoka_nano_30dbm-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "9288842ed31d62a922622c35bb9fd8803bec803523d96c05ac543ac62b7ce6fa"
+                },
+                {
+                  "type": "download",
+                  "name": "ikoka_nano_30dbm-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/ikoka_nano_30dbm-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "6836734a2abc46f9dab9d01580e86016261acb38700772271e8df31c8324c236"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "ikoka_nano_30dbm-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/ikoka_nano_30dbm-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "680cbafd865cab6ede6b34245726f8669c88e82ae2270c8931ad7939261abe23"
+                },
+                {
+                  "type": "download",
+                  "name": "ikoka_nano_30dbm-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/ikoka_nano_30dbm-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "60169d33234ea372bba7cb2eb40b9104365fea5769f6123ccb61343576b6af2d"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        }
+      ]
+    },
+    {
+      "maker": "lilygo",
+      "class": "zephcore",
+      "name": "LilyGo T-Echo",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "lilygo_techo-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_techo-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "8e5b552dea2e99d57a1892b3609811ccf6bb9a61f510ca7940a5129afd952bad"
+                },
+                {
+                  "type": "download",
+                  "name": "lilygo_techo-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_techo-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "1787635f54856d8c9b2c31ebef96d5044050914b8129b5a8382f91a2eea28b9a"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "lilygo_techo-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_techo-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "8e5b552dea2e99d57a1892b3609811ccf6bb9a61f510ca7940a5129afd952bad"
+                },
+                {
+                  "type": "download",
+                  "name": "lilygo_techo-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_techo-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "1787635f54856d8c9b2c31ebef96d5044050914b8129b5a8382f91a2eea28b9a"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "lilygo_techo-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_techo-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "8543efbf9af7b31fdf2f69dd9fdb4e2f513e999a9b9092f6cddfa9b3e18ddcd1"
+                },
+                {
+                  "type": "download",
+                  "name": "lilygo_techo-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_techo-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "c1d431a1059611a59a6a1349329b2ef13728ee23d0de50242bf5cea05bfad016"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "muziworks",
+      "class": "zephcore",
+      "name": "muzi works R1 Neo",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "muziworks_r1neo-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/muziworks_r1neo-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "813a5732785f9aa0c73b5b5428dad3cbe82ea9850abefd81182828baf644ce40"
+                },
+                {
+                  "type": "download",
+                  "name": "muziworks_r1neo-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/muziworks_r1neo-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0b7968e37134d81fd808ddc82a3db587572a45744c22c21290c48daa3b9c16c6"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "muziworks_r1neo-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/muziworks_r1neo-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "813a5732785f9aa0c73b5b5428dad3cbe82ea9850abefd81182828baf644ce40"
+                },
+                {
+                  "type": "download",
+                  "name": "muziworks_r1neo-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/muziworks_r1neo-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0b7968e37134d81fd808ddc82a3db587572a45744c22c21290c48daa3b9c16c6"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "muziworks_r1neo-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/muziworks_r1neo-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "b0e96726d2aa7b08e1663540e1e25ac765d5f0954ab0002b60d51380e7291a6e"
+                },
+                {
+                  "type": "download",
+                  "name": "muziworks_r1neo-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/muziworks_r1neo-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "f8d68b4d1d4f35eaa44c7983144c1081a3f4da96483869e9fe7b6ef9221b1271"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "promicro",
+      "class": "zephcore",
+      "name": "ProMicro nrf52 (faketec)",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "promicro_sx1262-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/promicro_sx1262-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "9735e4c386301743062fc7040f725eb3c9f8344fbc9b4f8cf2d23528f90b5067"
+                },
+                {
+                  "type": "download",
+                  "name": "promicro_sx1262-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/promicro_sx1262-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0c89aa472201da1eefc7472b7f074dd0a03c496c1caca77e06218bfbfcd6b3d7"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "promicro_sx1262-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/promicro_sx1262-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "9735e4c386301743062fc7040f725eb3c9f8344fbc9b4f8cf2d23528f90b5067"
+                },
+                {
+                  "type": "download",
+                  "name": "promicro_sx1262-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/promicro_sx1262-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0c89aa472201da1eefc7472b7f074dd0a03c496c1caca77e06218bfbfcd6b3d7"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "promicro_sx1262-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/promicro_sx1262-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "75cd704373ba4b904c9aee583ba27727cf16317e660d4790aa605d9d68d02362"
+                },
+                {
+                  "type": "download",
+                  "name": "promicro_sx1262-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/promicro_sx1262-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "8ac27da847309a1c9a0bc46bb61feafb7cc06ff84a577676d8cae88d5d82dcdd"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "rak",
+      "class": "zephcore",
+      "name": "RAK WisBlock / WisMesh (RAK 4631)",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "rak4631-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak4631-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "c9a6f9111a6a1141e68e57bbf5a9bb8aa6446da4cc99102c7aeecf2cefb2a1b2"
+                },
+                {
+                  "type": "download",
+                  "name": "rak4631-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak4631-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "a32ab1e7ff5a25af8d31d6d983903063a835e73716e9340e5de401ed29de01bb"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "rak4631-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak4631-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "c9a6f9111a6a1141e68e57bbf5a9bb8aa6446da4cc99102c7aeecf2cefb2a1b2"
+                },
+                {
+                  "type": "download",
+                  "name": "rak4631-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak4631-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "a32ab1e7ff5a25af8d31d6d983903063a835e73716e9340e5de401ed29de01bb"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "rak4631-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak4631-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "95558bcbabb32d8448e592e12edff6d0ff0f4f9543e56371ae0c63d51e1b72aa"
+                },
+                {
+                  "type": "download",
+                  "name": "rak4631-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak4631-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "c35342f34a3bc99d63ad2f6aeb93ded74b400b79a16a27ee36d2ec0bf7ecfdee"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "rak",
+      "class": "zephcore",
+      "name": "RAK WisMesh 1W Booster (3401 + 13302)",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "rak3401_1watt-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak3401_1watt-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "98c15aa79bd25f4643927d332056b38cbeeddd44cef863b5719f3e000e17f8bd"
+                },
+                {
+                  "type": "download",
+                  "name": "rak3401_1watt-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak3401_1watt-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "1b62a904eb1be9b354827392a7b3408dfad7ca37142a9de912bef242b0d9a342"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "rak3401_1watt-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak3401_1watt-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "98c15aa79bd25f4643927d332056b38cbeeddd44cef863b5719f3e000e17f8bd"
+                },
+                {
+                  "type": "download",
+                  "name": "rak3401_1watt-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak3401_1watt-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "1b62a904eb1be9b354827392a7b3408dfad7ca37142a9de912bef242b0d9a342"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "rak3401_1watt-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak3401_1watt-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "35b0805c8489562070341fc6496baf7d236a4f61959af9cc7051478875d87078"
+                },
+                {
+                  "type": "download",
+                  "name": "rak3401_1watt-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak3401_1watt-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "d5b8ab6a8d6324075f31335d39915fb7b5746cbfb388339e901e89d1677c73d3"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "rak",
+      "class": "zephcore",
+      "name": "RAK WisMesh Tag",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "rak_wismesh_tag-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak_wismesh_tag-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "b03f0e9fc5516d885a48865d24a62322fd672e127ddf9b35fbd8e583695ceff6"
+                },
+                {
+                  "type": "download",
+                  "name": "rak_wismesh_tag-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak_wismesh_tag-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0964719e04f562d3bedd3c0fa84bf82e2eb56f0c3691429ac16bf42bbb2b28cb"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "rak_wismesh_tag-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak_wismesh_tag-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "b03f0e9fc5516d885a48865d24a62322fd672e127ddf9b35fbd8e583695ceff6"
+                },
+                {
+                  "type": "download",
+                  "name": "rak_wismesh_tag-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak_wismesh_tag-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0964719e04f562d3bedd3c0fa84bf82e2eb56f0c3691429ac16bf42bbb2b28cb"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "rak_wismesh_tag-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak_wismesh_tag-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "5bca28e04c95d8aa5efa695aa13ae0f2f128bdf268510d1256f044de58f57fc5"
+                },
+                {
+                  "type": "download",
+                  "name": "rak_wismesh_tag-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/rak_wismesh_tag-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "2b033f0ce635ca5cf4f53be715262ba8e2ffb790afc6438c8246c82672beccf3"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ]
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Seeed Studio SenseCAP Solar",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "sensecap_solar-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/sensecap_solar-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "2b297206825b0ef2690143c00e790ac2a0d4be06a4a97caaffd935130ce84e73"
+                },
+                {
+                  "type": "download",
+                  "name": "sensecap_solar-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/sensecap_solar-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "9c259c322feb480d4161533741913cc86556e28183bb0b5ab95ca98642bed948"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "sensecap_solar-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/sensecap_solar-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "2b297206825b0ef2690143c00e790ac2a0d4be06a4a97caaffd935130ce84e73"
+                },
+                {
+                  "type": "download",
+                  "name": "sensecap_solar-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/sensecap_solar-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "9c259c322feb480d4161533741913cc86556e28183bb0b5ab95ca98642bed948"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "sensecap_solar-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/sensecap_solar-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "6bb9c6e0ecf0fed7ee92d1287363b632135384534b58adeecef6e24765cc9cc7"
+                },
+                {
+                  "type": "download",
+                  "name": "sensecap_solar-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/sensecap_solar-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "729596ee482dac203fc7f2ecd664e49d38fc2a8f5fd9bd7fefad929e023db0f4"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        }
+      ]
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Seeed Studio SenseCAP T1000-E",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "t1000_e-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/t1000_e-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "85843437ed3368a0d1a8cb2624de28cd3aadcd2c272eb7e9a18b8d6612ab9aed"
+                },
+                {
+                  "type": "download",
+                  "name": "t1000_e-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/t1000_e-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "62599c2e6ab1a56a7c308bb8371747ca888c95bf7cca76230629f9315485f1d1"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "t1000_e-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/t1000_e-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "85843437ed3368a0d1a8cb2624de28cd3aadcd2c272eb7e9a18b8d6612ab9aed"
+                },
+                {
+                  "type": "download",
+                  "name": "t1000_e-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/t1000_e-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "62599c2e6ab1a56a7c308bb8371747ca888c95bf7cca76230629f9315485f1d1"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "t1000_e-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/t1000_e-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "cb2f8cca77821ee9f4ca52f45180156c07a71de17970be7b90befdcd76946cb9"
+                },
+                {
+                  "type": "download",
+                  "name": "t1000_e-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/t1000_e-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "d4bf08f57e2753d5146def9893f3c7180f7db479cad68999c913a3eb8fc0d7cd"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        }
+      ]
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Seeed Studio Wio Tracker L1 Pro",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "wio_tracker_l1-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/wio_tracker_l1-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "66e9bd9597b3938049b16eea459bb760c393573ced7a190223d49d3bbc6c4da2"
+                },
+                {
+                  "type": "download",
+                  "name": "wio_tracker_l1-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/wio_tracker_l1-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "4b3afc10f95b37e907892025bfe096930694ed7941331d4e4a817216465bef91"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "wio_tracker_l1-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/wio_tracker_l1-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "66e9bd9597b3938049b16eea459bb760c393573ced7a190223d49d3bbc6c4da2"
+                },
+                {
+                  "type": "download",
+                  "name": "wio_tracker_l1-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/wio_tracker_l1-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "4b3afc10f95b37e907892025bfe096930694ed7941331d4e4a817216465bef91"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "wio_tracker_l1-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/wio_tracker_l1-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "120124960038e49e1e69f33fcbe90012a088f282dbf1ca6ecb9cee0e585beea5"
+                },
+                {
+                  "type": "download",
+                  "name": "wio_tracker_l1-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/wio_tracker_l1-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "554893dd0a504fa2428ad7d723ff1ac2aaf5b74458450358a34b9510fa3f4925"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        }
+      ]
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Seeed Studio Xiao nRF52 WIO",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "xiao_nrf52840-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_nrf52840-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "349deeb7b13679c1ba0037d308e744e0217f8270c57d010e76ee0068c64d9216"
+                },
+                {
+                  "type": "download",
+                  "name": "xiao_nrf52840-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_nrf52840-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "556058de3278c4406e277fd3f58358ab9117fed4e553681037af7fc3e495f020"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "xiao_nrf52840-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_nrf52840-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "349deeb7b13679c1ba0037d308e744e0217f8270c57d010e76ee0068c64d9216"
+                },
+                {
+                  "type": "download",
+                  "name": "xiao_nrf52840-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_nrf52840-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "556058de3278c4406e277fd3f58358ab9117fed4e553681037af7fc3e495f020"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "xiao_nrf52840-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_nrf52840-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "d76dd6f5e859df729bc9c6cb4ee4824e614fa01ef9808d5ececc71ca71732a47"
+                },
+                {
+                  "type": "download",
+                  "name": "xiao_nrf52840-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_nrf52840-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "8c1791b78b2baf998f67f439f3e03ab6944adc9642760438cb69bddade543687"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        }
+      ]
+    },
+    {
+      "maker": "heltec",
+      "class": "zephcore",
+      "name": "Heltec Mesh Node T096",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "heltec_t096-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t096-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "61f324fd60467543509b45d58d2adf186ffd71def04835ac71fc36cb1ea36127"
+                },
+                {
+                  "type": "download",
+                  "name": "heltec_t096-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t096-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "63714cca3af9bb6c55bab274a42750f09291eaa5288ee7603b437958a98cdb06"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "heltec_t096-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t096-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "61f324fd60467543509b45d58d2adf186ffd71def04835ac71fc36cb1ea36127"
+                },
+                {
+                  "type": "download",
+                  "name": "heltec_t096-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t096-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "63714cca3af9bb6c55bab274a42750f09291eaa5288ee7603b437958a98cdb06"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "heltec_t096-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t096-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "a2fd9e59a7b0e42a8dc9a68747fa3f045f369355b588f01d28feae6f97ce5168"
+                },
+                {
+                  "type": "download",
+                  "name": "heltec_t096-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_t096-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0a13f586fcb73fd004cca3bbac02b34b3c3d3a0fb710cf174ddec2fe60f48f35"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ],
+      "tooltip": "<img class='device' src='https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@main/img/lora.svg'>"
+    },
+    {
+      "maker": "lilygo",
+      "class": "zephcore",
+      "name": "LilyGo T-Impulse Plus",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "lilygo_timpulse_plus-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_timpulse_plus-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "3ec9428758c9220e993840f95005e8c33a2d568542c797e018312556be7dd76a"
+                },
+                {
+                  "type": "download",
+                  "name": "lilygo_timpulse_plus-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_timpulse_plus-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0f871e1525c49dd915c6f9fc52ce2a7e1af3903fab2c6b607d3ae3bc7409fbc8"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "lilygo_timpulse_plus-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_timpulse_plus-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "3ec9428758c9220e993840f95005e8c33a2d568542c797e018312556be7dd76a"
+                },
+                {
+                  "type": "download",
+                  "name": "lilygo_timpulse_plus-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_timpulse_plus-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "0f871e1525c49dd915c6f9fc52ce2a7e1af3903fab2c6b607d3ae3bc7409fbc8"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "lilygo_timpulse_plus-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_timpulse_plus-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "daa2261604f1988f160b35398b506b309d55ee61839d26729f219b8a16e31bdb"
+                },
+                {
+                  "type": "download",
+                  "name": "lilygo_timpulse_plus-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_timpulse_plus-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "cf228efe4b1e2433acbd20635e6e5b3243b0a2919eba11f80fcea2c611dab58d"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v6_formatter.zip",
+          "erase_sha256": "12539d511cfb4a0393e570fe6ba5910660da3fbb6f49db7e279f6a8327cc1ab3",
+          "erase_uf2_sha256": "d37e0cd3c2fba7ba823879ea0c16453cce1ad0ce4c5229cc84366f7a78f827c0"
+        }
+      ],
+      "tooltip": "<img class='device' src='https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@main/img/lora.svg'>"
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Seeed Studio SenseCAP MeshTracker X1",
+      "type": "nrf52",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "meshtracker_x1-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshtracker_x1-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "b0ebd2cef9a732e14d41246ee691d51d8d212a694f8578bc2773a0f04ea8ddab"
+                },
+                {
+                  "type": "download",
+                  "name": "meshtracker_x1-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshtracker_x1-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "cee4cb6839feee2a179da872d4ead612a7a561627986804d62f4aee3651e872d"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "meshtracker_x1-companion-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshtracker_x1-companion-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "b0ebd2cef9a732e14d41246ee691d51d8d212a694f8578bc2773a0f04ea8ddab"
+                },
+                {
+                  "type": "download",
+                  "name": "meshtracker_x1-companion-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshtracker_x1-companion-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "cee4cb6839feee2a179da872d4ead612a7a561627986804d62f4aee3651e872d"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash",
+                  "name": "meshtracker_x1-repeater-zephtacore-800fa59.zip",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshtracker_x1-repeater-zephtacore-800fa59.zip",
+                  "title": "DFU package (install or update over USB)",
+                  "sha256": "3a0cca20794f8e635d4f13ee99eb7d340a1b3caa70e2e33eaf082452c735ccde"
+                },
+                {
+                  "type": "download",
+                  "name": "meshtracker_x1-repeater-zephtacore-800fa59.uf2",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshtracker_x1-repeater-zephtacore-800fa59.uf2",
+                  "title": "UF2 -- drag-and-drop onto the bootloader drive",
+                  "sha256": "c30a88509f88cd051e1f2d92f83034b7e3e4c7157c4a8b9bcc8521123915f51d"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore",
+          "erase": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/SoftDevice_v7_formatter.zip",
+          "erase_sha256": "f3b39c5e08cccf6618e2d0719df7d25d83328e7484e89fe688b2fac88fab035e",
+          "erase_uf2_sha256": "0cb6f4612620073cf97f0ce538e1eb67b385d770515bd488c0ccd6a848901bab"
+        }
+      ],
+      "tooltip": "<img class='device' src='https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshtracker_x1.jpg'>"
+    },
+    {
+      "maker": "heltec",
+      "class": "zephcore",
+      "name": "Heltec v3",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "5341e6a68cef7e883761a4686ae7e0b0060123a59bcf9e969207f35842befdeb"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "d3f4c4416eef0b90c37fc545669676b5c6f4522aa6f25503b1534ce834d47aeb"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "5341e6a68cef7e883761a4686ae7e0b0060123a59bcf9e969207f35842befdeb"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "d3f4c4416eef0b90c37fc545669676b5c6f4522aa6f25503b1534ce834d47aeb"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v3-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v3-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "6b4971144cf58fc3309b91ccc0bbef6534ec2dc7293058f144c6a694ab82f9b8"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v3-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v3-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "82214ee99bc654e419beaad2a937b0b8f8d1d9802f59794daebf20556da5b018"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ]
+    },
+    {
+      "maker": "heltec",
+      "class": "zephcore",
+      "name": "Heltec v4",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v4-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "12e416c785eb809adf1fc5a06d0d19ecc7cd5a7f2c5f73561d61a6f93e65df54"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v4-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "106cc9a487ddbee830baf3e59c2267e6ae798dd3615d272f4539a1c3feb951aa"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v4-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "12e416c785eb809adf1fc5a06d0d19ecc7cd5a7f2c5f73561d61a6f93e65df54"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v4-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "106cc9a487ddbee830baf3e59c2267e6ae798dd3615d272f4539a1c3feb951aa"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v4-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "031582887d80d37ae05b780d11fd3d2a82212878b61dbe3aae613a9acc8f61fc"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v4-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "cc8c4ef2d205a01e4e1c31696b7de75f05c5bab386cae12e2da32bcbb039d499"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v4_r8-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4_r8-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "2f65d8ba26cfe970027c6453ffb61b5b93a8ffbc07f205af759e085e8949b7da"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v4_r8-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4_r8-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "0891fbb81eeea33e6302b129e2404346aa320b977f564812cdf97584f64482cd"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v4_r8-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4_r8-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "2f65d8ba26cfe970027c6453ffb61b5b93a8ffbc07f205af759e085e8949b7da"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v4_r8-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4_r8-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "0891fbb81eeea33e6302b129e2404346aa320b977f564812cdf97584f64482cd"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v4_r8-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4_r8-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "206e9a101135e6ad6bb75076905f1b4cd90a002bfe6b7d56d6b3d40f3916c6cc"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v4_r8-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v4_r8-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "eb25f39c93fcb1ef2a0492e00f561a3d680fc64a9563121f69b41ab2d433ae25"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ]
+    },
+    {
+      "maker": "heltec",
+      "class": "zephcore",
+      "name": "Heltec Wireless Tracker",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wireless_tracker-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "d0b96dda9d25bb054ab458c6360741b18ea4f1d54372cc7d1b07896e34066acf"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wireless_tracker-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "0786b4826d3dd30f86b64e48265fe0f63b7439784ba03e1944f9482a46bea735"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wireless_tracker-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "d0b96dda9d25bb054ab458c6360741b18ea4f1d54372cc7d1b07896e34066acf"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wireless_tracker-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "0786b4826d3dd30f86b64e48265fe0f63b7439784ba03e1944f9482a46bea735"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wireless_tracker-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "8ad86aed66d1e50d1b662bfa0a3b08e03e76bdc26381789d33086f3edde42711"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wireless_tracker-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "2498332a5f6879619e2823f6fe9e2db2dd4a0cd6e2f6958948c41ba2126268bb"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ]
+    },
+    {
+      "maker": "heltec",
+      "class": "zephcore",
+      "name": "Heltec Wireless Tracker v2",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wireless_tracker_v2-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker_v2-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "60dd347638487890ffe917973b81feb000b4f32e1f225882f8185b08a140e095"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wireless_tracker_v2-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker_v2-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "5c48261da5da2e9ccb3050e1c99c4e07b764c74774bdb68f1e1b752f91884384"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wireless_tracker_v2-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker_v2-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "60dd347638487890ffe917973b81feb000b4f32e1f225882f8185b08a140e095"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wireless_tracker_v2-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker_v2-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "5c48261da5da2e9ccb3050e1c99c4e07b764c74774bdb68f1e1b752f91884384"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wireless_tracker_v2-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker_v2-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "f4d5a137820769eee06a0816184d264d13b2dfaa2368aab8010ec052bf1bd34d"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wireless_tracker_v2-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wireless_tracker_v2-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "d49047c235e25c57b15676aade386e78de2cbb713ebb230a87db4e9e20664155"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ]
+    },
+    {
+      "maker": "lilygo",
+      "class": "zephcore",
+      "name": "LilyGo T-Beam (SX1262)",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "ttgo_tbeam-esp32-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/ttgo_tbeam-esp32-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "d1afa6c6d4bf89b11e5d895a424ac588431f1749b244b0d7ab41aa8087cc9b46"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "ttgo_tbeam-esp32-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/ttgo_tbeam-esp32-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "d1afa6c6d4bf89b11e5d895a424ac588431f1749b244b0d7ab41aa8087cc9b46"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "ttgo_tbeam-esp32-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/ttgo_tbeam-esp32-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "39772124b82705d9b3f69a10c49e61cc8650309dd2fad0886320406211a8a86a"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ]
+    },
+    {
+      "maker": "lilygo",
+      "class": "zephcore",
+      "name": "LilyGo T3 S3 (SX126x)",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "lilygo_t3s3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_t3s3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "8a0b0e5f4b9d0816569eb8c63f1e7dd69ddfbc70d7e29c220d8278a98bd4f0a5"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "lilygo_t3s3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_t3s3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "24d7f93ed54d201f56ec5b89137fc2c08b2f48dd4d71d7297ddb90535e337238"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "lilygo_t3s3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_t3s3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "8a0b0e5f4b9d0816569eb8c63f1e7dd69ddfbc70d7e29c220d8278a98bd4f0a5"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "lilygo_t3s3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_t3s3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "24d7f93ed54d201f56ec5b89137fc2c08b2f48dd4d71d7297ddb90535e337238"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "lilygo_t3s3-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_t3s3-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "663c686047faeecb20f6a156043fe116b9d0b16304ed7bdf54c38887e0205b15"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "lilygo_t3s3-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/lilygo_t3s3-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "0d837bfa0ee98b9f7318509cf02901998d75d9f537b8c106db080f5d6dae8d14"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ]
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Seeed Studio Xiao C3",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "xiao_esp32c3-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32c3-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "44c61722bdea04cf92eb27d71c9ee83bb9ab30cada3f8a73e9d006f62c1cf2d7"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "xiao_esp32c3-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32c3-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "1311307d80586b969d8f9755e55cdd51e03b771b5a1ff022f27b9931e8ed9a15"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "xiao_esp32c3-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32c3-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "44c61722bdea04cf92eb27d71c9ee83bb9ab30cada3f8a73e9d006f62c1cf2d7"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "xiao_esp32c3-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32c3-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "1311307d80586b969d8f9755e55cdd51e03b771b5a1ff022f27b9931e8ed9a15"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "xiao_esp32c3-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32c3-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "ef95fec007bc477360b6205e39297da7e75bb208fabbf7fd5cad44ac75ab5522"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "xiao_esp32c3-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32c3-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "7ab5baef25a9ec0614479b7e9cf9c293577fb463c03dc25379ca653d1f61fa02"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ]
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Seeed Studio Xiao S3 WIO",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "xiao_esp32s3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32s3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "9f4b01ccdbe3eaf09774a9596ab5895da6f2721a4dcc1ef803f446598f7a569d"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "xiao_esp32s3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32s3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "a141ba6d0537fce7d866cb7916729acfbacd6ca840bf572f160928155f76cdfc"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "xiao_esp32s3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32s3-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "9f4b01ccdbe3eaf09774a9596ab5895da6f2721a4dcc1ef803f446598f7a569d"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "xiao_esp32s3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32s3-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "a141ba6d0537fce7d866cb7916729acfbacd6ca840bf572f160928155f76cdfc"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "xiao_esp32s3-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32s3-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "f8d76075108279312edd1f9ef622da0ed5f8fc4d6d1830d9bbf26bacec699666"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "xiao_esp32s3-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_esp32s3-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "fa5b1555e71b9b8cffb28fdb1930b41d1395168adfaef66b223d3fd20f03f037"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ]
+    },
+    {
+      "maker": "uniteng",
+      "class": "zephcore",
+      "name": "UnitEng Station G2",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "station_g2-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/station_g2-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "023635f7fa9875fa4d5d959ce38459a37ebfd5f0a1b02f74cdcc354376cfd3fd"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "station_g2-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/station_g2-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "8b42b738e78b92a70a44048aff9ce7e360450b7bb1398f8f1100542c4e25113a"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "station_g2-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/station_g2-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "023635f7fa9875fa4d5d959ce38459a37ebfd5f0a1b02f74cdcc354376cfd3fd"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "station_g2-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/station_g2-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "8b42b738e78b92a70a44048aff9ce7e360450b7bb1398f8f1100542c4e25113a"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "station_g2-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/station_g2-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "248ff53e6330e921e2dd210b1f95fc67246238f4f4d2cd6d810f2571e89baea9"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "station_g2-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/station_g2-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "07e1329c6919c80e1b14e592ce6b0d24269bf45d7789d770eb3efcc5cd6d259b"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ]
+    },
+    {
+      "maker": "heltec",
+      "class": "zephcore",
+      "name": "Heltec v4.3",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v43-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v43-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "53f8d5412d8bac319b47d21733bbc906213852e4f3d6e48dbf11aa60e50d928c"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v43-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v43-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "8da412c21e945106e737329e6ba7d1916f1c7db39707f74b40c23fa4c08f9d1d"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v43-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v43-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "53f8d5412d8bac319b47d21733bbc906213852e4f3d6e48dbf11aa60e50d928c"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v43-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v43-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "8da412c21e945106e737329e6ba7d1916f1c7db39707f74b40c23fa4c08f9d1d"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "heltec_wifi_lora32_v43-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v43-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "8cd27eda995d1832bc882089892505c247b38c699f92ba9f07a5b7a2c10c03a3"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "heltec_wifi_lora32_v43-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/heltec_wifi_lora32_v43-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "63ff11a75197a27e23668d8c74ea7a08fa2397a9e1ac06171bb4bf54776df94c"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ],
+      "tooltip": "<img class='device' src='https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@main/img/heltec_v4.svg'>"
+    },
+    {
+      "maker": "meshnology",
+      "class": "zephcore",
+      "name": "Meshnology W12",
+      "type": "esp32",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "meshnology_w12-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshnology_w12-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "f8c04aaf45cd9ce8a24e19b6851ed06e5293c6c7f68f7a7b0cae311407e1bf8a"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "meshnology_w12-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshnology_w12-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "b77c67c2402cf2b25a8ad09b658d2ca563b14900727e074ecc5e74ca170a6fc5"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "companionUsb",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "meshnology_w12-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshnology_w12-esp32s3-procpu-companion-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "f8c04aaf45cd9ce8a24e19b6851ed06e5293c6c7f68f7a7b0cae311407e1bf8a"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "meshnology_w12-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshnology_w12-esp32s3-procpu-companion-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "b77c67c2402cf2b25a8ad09b658d2ca563b14900727e074ecc5e74ca170a6fc5"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "flash-wipe",
+                  "name": "meshnology_w12-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshnology_w12-esp32s3-procpu-repeater-zephtacore-800fa59-merged.bin",
+                  "title": "Full install (bootloader + firmware)",
+                  "sha256": "7ab294c657401d2ab0c24537dfa269168b7b4261dc593747f446c248614ee7f1"
+                },
+                {
+                  "type": "flash-update",
+                  "name": "meshnology_w12-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/meshnology_w12-esp32s3-procpu-repeater-zephtacore-800fa59-update.bin",
+                  "title": "Update (app only; keeps settings)",
+                  "sha256": "5da2a2b19862607732aa6c603ef731b73173507d8cafa7fa5562976c9d1c67ba"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ],
+      "tooltip": "<img class='device' src='https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@main/img/lora.svg'>"
+    },
+    {
+      "maker": "minewsemi",
+      "class": "zephcore",
+      "name": "MinewSemi ME25LS02",
+      "type": "noflash",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "download",
+                  "name": "me25ls02-nrf54l15-cpuapp-companion-zephtacore-800fa59.hex",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/me25ls02-nrf54l15-cpuapp-companion-zephtacore-800fa59.hex",
+                  "title": "Firmware image -- flash over SWD (no USB bootloader on this SoC)",
+                  "sha256": "d489b5cc1f051e040be20723c38390a9bcd87c38e29862d768342b321fedf472"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "download",
+                  "name": "me25ls02-nrf54l15-cpuapp-repeater-zephtacore-800fa59.hex",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/me25ls02-nrf54l15-cpuapp-repeater-zephtacore-800fa59.hex",
+                  "title": "Firmware image -- flash over SWD (no USB bootloader on this SoC)",
+                  "sha256": "af582837fdfe5bf97779ea6a278cee378f81ff66e9cae23f59461bd30965e87e"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ],
+      "tooltip": "<img class='device' src='https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@main/img/lora.svg'>"
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Seeed Studio Xiao nRF54L15",
+      "type": "noflash",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "download",
+                  "name": "xiao_nrf54l15-nrf54l15-cpuapp-companion-zephtacore-800fa59.hex",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_nrf54l15-nrf54l15-cpuapp-companion-zephtacore-800fa59.hex",
+                  "title": "Firmware image -- flash over SWD (no USB bootloader on this SoC)",
+                  "sha256": "4c667e36ee4d091a3270d599833bdbd047c802eee692f08a18484ec0453f428c"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "download",
+                  "name": "xiao_nrf54l15-nrf54l15-cpuapp-repeater-zephtacore-800fa59.hex",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_nrf54l15-nrf54l15-cpuapp-repeater-zephtacore-800fa59.hex",
+                  "title": "Firmware image -- flash over SWD (no USB bootloader on this SoC)",
+                  "sha256": "aac0618ab48f3406590c15119c0f6d4fffd38de9cb6f09d955a5edcea1b71f67"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ],
+      "tooltip": "<img class='device' src='https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@main/img/lora.svg'>"
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Semtech LR2021 LoRa Plus EVK",
+      "type": "noflash",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "download",
+                  "name": "seeed_lr2021_evk-nrf54l15-cpuapp-companion-zephtacore-800fa59.hex",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/seeed_lr2021_evk-nrf54l15-cpuapp-companion-zephtacore-800fa59.hex",
+                  "title": "Firmware image -- flash over SWD (no USB bootloader on this SoC)",
+                  "sha256": "13a02b4f9054ddfc5666a97bb200396203cf92b67bf2daf51d1c39ae114b1323"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "download",
+                  "name": "seeed_lr2021_evk-nrf54l15-cpuapp-repeater-zephtacore-800fa59.hex",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/seeed_lr2021_evk-nrf54l15-cpuapp-repeater-zephtacore-800fa59.hex",
+                  "title": "Firmware image -- flash over SWD (no USB bootloader on this SoC)",
+                  "sha256": "c7b05cb951e93340f191fd1d97d87cb558f829cee2fcaef6954909c1d75cc587"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ],
+      "tooltip": "<img class='device' src='https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@main/img/lora.svg'>"
+    },
+    {
+      "maker": "seeed",
+      "class": "zephcore",
+      "name": "Seeed Studio Xiao MG24",
+      "type": "noflash",
+      "firmware": [
+        {
+          "role": "companionBle",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "download",
+                  "name": "xiao_mg24-companion-zephtacore-800fa59.hex",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_mg24-companion-zephtacore-800fa59.hex",
+                  "title": "Firmware image -- flash over SWD (no bootloader on this board)",
+                  "sha256": "a929c21b4590ee3673926ef2d16411e07725d6087dd6dafd1d02fdb190ab9681"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        },
+        {
+          "role": "repeater",
+          "version": {
+            "1.18.2-ztc.1": {
+              "notes": "",
+              "files": [
+                {
+                  "type": "download",
+                  "name": "xiao_mg24-repeater-zephtacore-800fa59.hex",
+                  "url": "https://cdn.jsdelivr.net/gh/xejarque/ZephCore@firmware-dist/xiao_mg24-repeater-zephtacore-800fa59.hex",
+                  "title": "Firmware image -- flash over SWD (no bootloader on this board)",
+                  "sha256": "78f071d4e306c6a2727b14cd46f89f98e560ea9056c5761e0beebba09f691722"
+                }
+              ]
+            }
+          },
+          "subTitle": "Zephtacore"
+        }
+      ],
+      "tooltip": "<img class='device' src='https://cdn.jsdelivr.net/gh/meshcore-dev/flasher.meshcore.io@main/img/lora.svg'>"
+    }
+  ]
+}
