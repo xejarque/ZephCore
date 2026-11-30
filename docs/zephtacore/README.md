@@ -1,7 +1,7 @@
-# Zephtacore
+# ZephtaCore
 
 ZephCore with a Meshtastic bridge: one radio hears and speaks MeshCore and Meshtastic. The MeshCore app
-is the client. Status: **MVP, not yet verified on air**. See [Verification](#verification).
+is the client. The project is preparing a **public beta**. See [Verification](#verification).
 
 ## What works
 
@@ -194,6 +194,11 @@ What has run on hardware is in the table below.
 
 ## Verification
 
+Maintainer hardware testing with the Catalonia network preset has covered GAT562, Heltec V3, Heltec V4,
+Heltec T114, ThinkNode M1, ProMicro and SenseCAP T1000-E across several roles. The ThinkNode M1 has a
+dedicated dashboard. Very strong Meshtastic signals can cause packet loss on the T1000-E.
+The table records individual bench and build checks.
+
 | Check | Result |
 | --- | --- |
 | Host tests (`python3 tests/run.py run --profile quick`) | 292 pass: AES against FIPS-197, channel hash (LongFast = 0x08, SFNarrow = 0x20), CTR keystream layout, protobuf golden bytes, bridge round trips, relay, rebroadcast timing, relay hash, false-positive bound, Dispatcher RX hook and foreign TX, PKI frames, foreign repeats in `Mesh` |
@@ -205,7 +210,7 @@ What has run on hardware is in the table below.
 | Firmware build `wio_tracker_l1` repeater, feature off | OK |
 | SX126x patch | Applies to the pinned Zephyr (`0534e997e`) |
 | Receive limits and reception statistics (repeater) | Host tests (`UNIT-FW-*`, `UNIT-RX-*`) and builds of `wio_tracker_l1` as repeater with and without Meshtastic and as companion. Not run on hardware |
-| **On air** | **Bench only.** ThinkNode M1 (SX1262, hybrid `0x14B4`) hears nearby MeshCore and Meshtastic frames. T1000-E (LR1110, hybrid `0x22`) hears nearby MeshCore again; whether `0x22` loses weak MeshCore frames is open. Not done: text and direct messages exchanged with a Meshtastic node and its app, frames over 184 bytes, echo backoff, any LR2021 board, and a loss measurement against a build without the feature |
+| **Recorded radio measurements** | ThinkNode M1 (SX1262, hybrid `0x14B4`) hears nearby MeshCore and Meshtastic frames. T1000-E (LR1110, hybrid `0x22`) hears nearby MeshCore again; whether `0x22` loses weak MeshCore frames is open. Not done: text and direct messages exchanged with a Meshtastic node and its app, frames over 184 bytes, echo backoff, any LR2021 board, and a loss measurement against a build without the feature |
 
 First on-air checks, in order: (1) a Meshtastic node on the same frequency, bandwidth, SF and CR sends text on
 `SFNarrow`: it must show in the app; (2) the app sends on `#mt-sfnarrow`: the Meshtastic node must show it;

@@ -4,6 +4,17 @@ ZephCore firmware is published to the [Mesh America Device Configurator](https:/
 as a third-party provider catalog. Users pick a board in the app and flash ZephCore
 directly from the browser.
 
+## ZephtaCore GitHub Pages
+
+The beta installer reads the catalog packaged in its own Pages deployment. It receives the binaries from
+GitHub Releases. By default Pages uses the version declared in `zephcore/CMakeLists.txt` and deploys when
+that release exists. To deploy another published version, use the repository variable
+`PAGES_FIRMWARE_TAG` or the `firmware_tag` input for a manual deployment.
+
+When prerelease is enabled, pushes build the firmware for validation. After testing the candidate, run
+build firmware on `master` with `publish_release` to publish the prerelease. Rebuilds keep the prerelease
+binaries already published for that tag.
+
 ## What to send Mesh America
 
 ```

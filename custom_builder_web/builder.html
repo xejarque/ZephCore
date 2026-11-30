@@ -3,100 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zephtacore · Firmware Builder Studio</title>
+    <title data-en="Configure a node | ZephtaCore">ZephtaCore · Firmware Builder Studio</title>
     <meta
       name="description"
-      content="Configura tu nodo Zephtacore: placa, rol, parámetros LoRa y opciones Meshtastic, y envíalos por USB sin compilar."
+      content="Configura tu nodo ZephtaCore: placa, rol, parámetros LoRa y opciones Meshtastic, y envíalos por USB sin compilar."
     />
-    <link rel="icon" type="image/svg+xml" href="logo.svg" />
+    <link rel="icon" type="image/png" href="assets/zephtacore-mark.png" />
     <link rel="stylesheet" href="vendor/leaflet.css" />
     <link rel="stylesheet" href="css/theme.css" />
     <link rel="stylesheet" href="css/layout.css" />
     <link rel="stylesheet" href="css/builder.css" />
+    <link rel="stylesheet" href="css/site.css" />
+    <script src="js/site.js"></script>
     <script src="js/theme.js"></script>
-    <script src="js/navigation-menu.js"></script>
     <script src="js/boards-manifest.js"></script>
     <script src="js/flasher-logic.js"></script>
     <script src="vendor/leaflet.js"></script>
     <script src="js/builder.js"></script>
-    <style>
-      .primary-action-card {
-        background: linear-gradient(135deg, rgba(0, 242, 254, 0.08) 0%, rgba(16, 185, 129, 0.08) 100%);
-        border: 2px solid var(--brand-cyan);
-        border-radius: var(--radius-lg);
-        padding: 1.65rem;
-        box-shadow: var(--shadow-cyan-glow);
-        margin-bottom: 1.5rem;
-      }
-      .workflow-step-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        font-family: var(--font-mono);
-        font-size: 0.72rem;
-        font-weight: 700;
-        background: var(--bg-surface-elevated);
-        border: 1px solid var(--border-card);
-        padding: 0.2rem 0.55rem;
-        border-radius: var(--radius-sm);
-        color: var(--brand-cyan);
-      }
-      details.dev-accordion {
-        background: var(--bg-surface);
-        border: 1px solid var(--border-subtle);
-        border-radius: var(--radius-md);
-        padding: 1rem 1.25rem;
-        margin-top: 1.5rem;
-      }
-      details.dev-accordion summary {
-        cursor: pointer;
-        font-weight: 600;
-        font-size: 0.92rem;
-        color: var(--text-secondary);
-        user-select: none;
-      }
-      details.dev-accordion summary:hover {
-        color: var(--brand-cyan);
-      }
-    </style>
   </head>
   <body>
-    <!-- Top Navigation Bar -->
-    <header class="site-nav">
-      <div class="nav-content">
-        <div class="nav-left">
-          <a href="index.html" class="brand-logo">
-            <img src="logo.svg" alt="Zephtacore" width="30" height="30" />
-            <span>Zephtacore</span>
-          </a>
-          <span class="brand-badge">BUILDER STUDIO</span>
-        </div>
+    <header class="site-nav" data-site-header></header>
 
-        <ul class="nav-center">
-          <li><a href="index.html">Inicio</a></li>
-          <li><a href="builder.html" class="active">Web Builder</a></li>
-          <li><a href="flasher.html">Web Flasher</a></li>
-          <li><a href="docs/index.html">Documentación</a></li>
-        </ul>
-
-        <div class="nav-actions">
-          <button class="btn-open-menu" type="button" aria-label="Abrir menú de navegación">
-            <span>☰ Menú</span>
-          </button>
-          <button class="theme-icon-btn" type="button" aria-label="Cambiar tema"></button>
-          <a href="flasher.html" class="nav-cta-btn">
-            <span>⚡ Flasher USB</span>
-          </a>
-        </div>
-      </div>
-    </header>
-
-    <main class="container" style="margin-top: 2.5rem;">
+    <main id="main" class="container" style="margin-top: 2.5rem;">
       <div class="section-header text-left">
-        <span class="section-tag">Configurador Personalizado de Nodos</span>
-        <h1 class="section-title">Builder Studio &amp; Espectro LoRa</h1>
+        <h1 class="section-title"><span data-en="Configure a node">Configurar un nodo</span></h1>
         <p class="section-desc">
-          Elige la radio, las opciones Meshtastic, el nombre y las contraseñas. Después se envían a tu placa por USB, sin instalar entornos de desarrollo ni compilar.
+          <span data-en="Prepare the node name, radio settings and Meshtastic options, then send them to your board over USB.">Elige la radio, las opciones Meshtastic, el nombre y las contraseñas. Después se envían a tu placa por USB, sin instalar entornos de desarrollo ni compilar.</span>
         </p>
       </div>
 
@@ -106,15 +38,15 @@
           <!-- Step 1: Select Board -->
           <div class="card" style="margin-bottom: 1.5rem;">
             <div class="card-header">
-              <h2 class="card-title">1. Selección de Placa de Hardware</h2>
-              <p class="card-subtitle">Filtra por modelo o procesador (nRF52840, ESP32-S3, RP2040).</p>
+              <h2 class="card-title"><span data-en="1. Board">1. Selección de Placa de Hardware</span></h2>
+              <p class="card-subtitle"><span data-en="Filter by board model or processor.">Filtra por modelo o procesador (nRF52840, ESP32-S3, RP2040).</span></p>
             </div>
             <div class="form-group">
               <input
                 type="text"
                 id="boardSearch"
                 class="form-control"
-                placeholder="🔍 Buscar placa (ej. T1000-E, Heltec V3, XIAO, RAK4631)..."
+                placeholder="🔍 Buscar placa (ej. T1000-E, Heltec V3, XIAO, RAK4631)..." data-en-placeholder="Search boards (e.g. T1000-E, Heltec V3, XIAO, RAK4631)…"
               />
             </div>
             <div id="boardsGrid" class="selection-grid"></div>
@@ -123,8 +55,8 @@
           <!-- Step 2: Select Role -->
           <div class="card" style="margin-bottom: 1.5rem;">
             <div class="card-header">
-              <h2 class="card-title">2. Rol Operativo del Nodo</h2>
-              <p class="card-subtitle">Cada rol aplica perfiles de energía, hilos de ejecución y políticas de red específicas.</p>
+              <h2 class="card-title"><span data-en="2. Node role">2. Rol Operativo del Nodo</span></h2>
+              <p class="card-subtitle"><span data-en="Choose what the node does on the mesh.">Cada rol aplica perfiles de energía, hilos de ejecución y políticas de red específicas.</span></p>
             </div>
             <div id="rolesGrid" class="selection-grid"></div>
           </div>
@@ -133,38 +65,37 @@
           <div class="card" style="margin-bottom: 1.5rem;">
             <div class="card-header">
               <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-                <h2 class="card-title">3. Identidad &amp; Seguridad de Administración</h2>
-                <span class="tag-badge tag-emerald">Configuración Inicial</span>
+                <h2 class="card-title"><span data-en="3. Node name and passwords">3. Identidad &amp; Seguridad de Administración</span></h2>
               </div>
               <p class="card-subtitle">
-                Define el nombre del nodo y las contraseñas. Se envían a la placa por USB después de grabar el firmware.
+                <span data-en="The name and passwords can be sent over USB after installation.">Define el nombre del nodo y las contraseñas. Se envían a la placa por USB después de grabar el firmware.</span>
               </p>
             </div>
 
             <div class="grid-2">
               <div class="form-group">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
-                  <label class="form-label" for="nodeNameInput" style="margin: 0;">Nombre del Nodo</label>
-                  <button id="btnRandomName" type="button" class="btn btn-sm btn-outline" style="padding: 0.15rem 0.5rem; font-size: 0.72rem;">🎲 Aleatorio</button>
+                  <label class="form-label" for="nodeNameInput" style="margin: 0;"><span data-en="Node name">Nombre del Nodo</span></label>
+                  <button id="btnRandomName" type="button" class="btn btn-sm btn-outline" style="padding: 0.15rem 0.5rem; font-size: 0.72rem;"><span data-en="Generate name">🎲 Aleatorio</span></button>
                 </div>
-                <input type="text" id="nodeNameInput" class="form-control" placeholder="ej. Zephta-A8F2" maxlength="31" />
-                <span class="form-hint">Nombre único visible en la red LoRa (generado aleatoriamente para evitar nodos duplicados).</span>
+                <input type="text" id="nodeNameInput" class="form-control" placeholder="ej. Zephta-A8F2" data-en-placeholder="e.g. Zephta-A8F2" maxlength="31" />
+                <span class="form-hint"><span data-en="A name other nodes can see on the network.">Nombre único visible en la red LoRa (generado aleatoriamente para evitar nodos duplicados).</span></span>
               </div>
 
               <div class="form-group">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
-                  <label class="form-label" for="adminPassInput" style="margin: 0;">Clave Admin Maestra</label>
-                  <button id="btnRandomPass" type="button" class="btn btn-sm btn-outline" style="padding: 0.15rem 0.5rem; font-size: 0.72rem;">🔑 Generar Segura</button>
+                  <label class="form-label" for="adminPassInput" style="margin: 0;"><span data-en="Admin password">Clave Admin Maestra</span></label>
+                  <button id="btnRandomPass" type="button" class="btn btn-sm btn-outline" style="padding: 0.15rem 0.5rem; font-size: 0.72rem;"><span data-en="Generate password">🔑 Generar Segura</span></button>
                 </div>
                 <input type="text" id="adminPassInput" class="form-control" value="" maxlength="15" />
-                <span class="form-hint">Para administrar un repetidor o room server por radio. Máximo 15 caracteres. Un companion no la usa.</span>
+                <span class="form-hint"><span data-en="For managing a repeater or room server over the mesh. Up to 15 characters.">Para administrar un repetidor o room server por radio. Máximo 15 caracteres. Un companion no la usa.</span></span>
               </div>
             </div>
 
             <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label" for="guestPassInput">Clave Invitado (Opcional)</label>
-              <input type="text" id="guestPassInput" class="form-control" maxlength="15" placeholder="(Opcional, máx. 15 caracteres)" />
-              <span class="form-hint">Para entrar en un repetidor o room server como invitado, sin permisos de administrador.</span>
+              <label class="form-label" for="guestPassInput"><span data-en="Guest password (optional)">Clave Invitado (Opcional)</span></label>
+              <input type="text" id="guestPassInput" class="form-control" maxlength="15" placeholder="(Opcional, máx. 15 caracteres)" data-en-placeholder="(Optional, up to 15 characters)" />
+              <span class="form-hint"><span data-en="For guest access to a repeater or room server without admin permissions.">Para entrar en un repetidor o room server como invitado, sin permisos de administrador.</span></span>
             </div>
           </div>
 
@@ -172,37 +103,36 @@
           <div class="card" style="margin-bottom: 1.5rem;">
             <div class="card-header">
               <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-                <h2 class="card-title">4. Posición Geográfica &amp; Mapa Interactivo</h2>
-                <span class="tag-badge tag-cyan">Ubicación &amp; Telemetría</span>
+                <h2 class="card-title"><span data-en="4. Position and GPS">4. Posición Geográfica &amp; Mapa Interactivo</span></h2>
               </div>
               <p class="card-subtitle">
-                Fija las coordenadas del nodo para el mapa de red, los anuncios de posición por radio y el cálculo de distancias.
+                <span data-en="Set the node coordinates for the map, radio position adverts and distance calculations.">Fija las coordenadas del nodo para el mapa de red, los anuncios de posición por radio y el cálculo de distancias.</span>
               </p>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="gpsMode">Receptor GPS</label>
+              <label class="form-label" for="gpsMode"><span data-en="GPS receiver">Receptor GPS</span></label>
               <select id="gpsMode" class="form-control">
-                <option value="" selected>Sin cambios (el ajuste del firmware)</option>
-                <option value="on">Activado</option>
-                <option value="off">Desactivado</option>
+                <option value="" selected data-en="Keep the firmware setting">Sin cambios (el ajuste del firmware)</option>
+                <option value="on" data-en="On">Activado</option>
+                <option value="off" data-en="Off">Desactivado</option>
               </select>
-              <span class="form-hint">Elige activado o desactivado solo si la placa tiene receptor GPS.</span>
+              <span class="form-hint"><span data-en="Change this setting only on boards with a GPS receiver.">Elige activado o desactivado solo si la placa tiene receptor GPS.</span></span>
             </div>
 
             <div class="location-toolbar" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; margin-bottom: 0.85rem;">
               <div>
-                <strong style="color: var(--text-primary); font-size: 0.95rem;">Coordenadas fijas (opcional)</strong>
+                <strong style="color: var(--text-primary); font-size: 0.95rem;"><span data-en="Fixed coordinates (optional)">Coordenadas fijas (opcional)</span></strong>
                 <p style="font-size: 0.78rem; color: var(--text-secondary); margin: 0.2rem 0 0 0;">
-                  Ideal para repetidores fijos o placas sin GPS. Puedes pulsar en <strong>Detectar mi ubicación</strong>, arrastrar el marcador en el mapa o hacer clic en cualquier punto.
+                  <span data-en="For fixed repeaters or boards without GPS, choose">Ideal para repetidores fijos o placas sin GPS. Puedes pulsar en</span> <strong><span data-en="Find my location">Detectar mi ubicación</span></strong><span data-en=", drag the marker or click the map.">, arrastrar el marcador en el mapa o hacer clic en cualquier punto.</span>
                 </p>
               </div>
               <div style="display: flex; gap: 0.5rem; align-items: center;">
                 <button type="button" id="btnGeolocate" class="btn btn-primary btn-sm">
-                  📍 Detectar mi ubicación actual
+                  <span data-en="Find my location">📍 Detectar mi ubicación actual</span>
                 </button>
                 <button type="button" id="btnClearLocation" class="btn btn-outline btn-sm">
-                  🗑️ Limpiar
+                  <span data-en="Clear">🗑️ Limpiar</span>
                 </button>
               </div>
             </div>
@@ -211,17 +141,17 @@
             <div id="locationMap" style="width: 100%; height: 280px; min-height: 280px; border-radius: var(--radius-md); border: 1px solid var(--border-card); margin: 0.75rem 0; position: relative; z-index: 1;"></div>
 
             <div id="mapStatus" style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 1rem;">
-              Haz clic o arrastra el marcador para fijar la posición exacta del nodo.
+              <span data-en="Click the map or drag the marker to set the position.">Haz clic o arrastra el marcador para fijar la posición exacta del nodo.</span>
             </div>
 
             <div class="coords-grid">
               <div class="form-group" style="margin-bottom: 0;">
-                <label class="form-label" for="nodeLatInput">Latitud (°)</label>
-                <input type="number" step="any" id="nodeLatInput" class="form-control font-mono" placeholder="ej. 41.387915" />
+                <label class="form-label" for="nodeLatInput"><span data-en="Latitude (°)">Latitud (°)</span></label>
+                <input type="number" step="any" id="nodeLatInput" class="form-control font-mono" placeholder="ej. 41.387915" data-en-placeholder="e.g. 41.387915" />
               </div>
               <div class="form-group" style="margin-bottom: 0;">
-                <label class="form-label" for="nodeLonInput">Longitud (°)</label>
-                <input type="number" step="any" id="nodeLonInput" class="form-control font-mono" placeholder="ej. 2.169918" />
+                <label class="form-label" for="nodeLonInput"><span data-en="Longitude (°)">Longitud (°)</span></label>
+                <input type="number" step="any" id="nodeLonInput" class="form-control font-mono" placeholder="ej. 2.169918" data-en-placeholder="e.g. 2.169918" />
               </div>
             </div>
           </div>
@@ -229,25 +159,25 @@
           <!-- Step 5: LoRa Modulation -->
           <div class="card" style="margin-bottom: 1.5rem;">
             <div class="card-header">
-              <h2 class="card-title">5. Parámetros de Modulación LoRa</h2>
-              <p class="card-subtitle">Ajusta la capa física de radiofrecuencia. El cálculo de tiempo de transmisión se actualiza en vivo.</p>
+              <h2 class="card-title"><span data-en="5. LoRa settings">5. Parámetros de Modulación LoRa</span></h2>
+              <p class="card-subtitle"><span data-en="Match the network you want to join. Airtime updates as you change the radio settings.">Ajusta la capa física de radiofrecuencia. El cálculo de tiempo de transmisión se actualiza en vivo.</span></p>
             </div>
 
             <div class="grid-2">
               <div class="form-group">
-                <label class="form-label" for="loraFreq">Frecuencia Central (MHz)</label>
+                <label class="form-label" for="loraFreq"><span data-en="Frequency (MHz)">Frecuencia Central (MHz)</span></label>
                 <input type="number" id="loraFreq" class="form-control" value="869.618" step="0.001" />
-                <span class="form-hint">Preset SFNarrow EU868 recomendado: 869.618 MHz.</span>
+                <span class="form-hint"><span data-en="Catalonia network preset: 869.618 MHz.">Preset de la red de Cataluña: 869.618 MHz.</span></span>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="loraBw">Ancho de Banda (Bandwidth)</label>
+                <label class="form-label" for="loraBw"><span data-en="Bandwidth">Ancho de Banda (Bandwidth)</span></label>
                 <select id="loraBw" class="form-control">
-                  <option value="62.5" selected>62.5 kHz (Estándar SFNarrow - Mayor alcance)</option>
-                  <option value="125">125 kHz (Meshtastic estándar)</option>
-                  <option value="250">250 kHz (Alta velocidad)</option>
+                  <option value="62.5" selected data-en="62.5 kHz (SFNarrow)">62.5 kHz (Estándar SFNarrow - Mayor alcance)</option>
+                  <option value="125" data-en="125 kHz">125 kHz (Meshtastic estándar)</option>
+                  <option value="250" data-en="250 kHz">250 kHz (Alta velocidad)</option>
                 </select>
-                <span class="form-hint">Canales más estrechos proporcionan mayor sensibilidad.</span>
+                <span class="form-hint"><span data-en="Narrower channels increase receiver sensitivity.">Canales más estrechos proporcionan mayor sensibilidad.</span></span>
               </div>
             </div>
 
@@ -255,54 +185,54 @@
               <div class="form-group">
                 <label class="form-label" for="loraSf">Spreading Factor (SF)</label>
                 <select id="loraSf" class="form-control">
-                  <option value="7" selected>SF7 · Mínima latencia (MeshCore default)</option>
-                  <option value="8">SF8 · Rápido y equilibrado</option>
-                  <option value="9">SF9 · Moderado (Alcance intermedio)</option>
-                  <option value="10">SF10 · Balance alcance / tiempo</option>
-                  <option value="11">SF11 · Largo alcance</option>
-                  <option value="12">SF12 · Máximo alcance (Penetración extrema)</option>
+                  <option value="7" selected data-en="SF7 · Shortest airtime">SF7 · Mínima latencia (MeshCore default)</option>
+                  <option value="8" data-en="SF8">SF8 · Rápido y equilibrado</option>
+                  <option value="9" data-en="SF9">SF9 · Moderado (Alcance intermedio)</option>
+                  <option value="10" data-en="SF10">SF10 · Balance alcance / tiempo</option>
+                  <option value="11" data-en="SF11">SF11 · Largo alcance</option>
+                  <option value="12" data-en="SF12 · Longest airtime">SF12 · Máximo alcance (Penetración extrema)</option>
                 </select>
-                <span class="form-hint">SF7 minimiza el tiempo en el aire; SF12 maximiza el alcance.</span>
+                <span class="form-hint"><span data-en="A higher spreading factor increases airtime and can improve reception.">SF7 minimiza el tiempo en el aire; SF12 maximiza el alcance.</span></span>
               </div>
 
               <div class="form-group">
                 <label class="form-label" for="loraCr">Coding Rate (CR)</label>
                 <select id="loraCr" class="form-control">
-                  <option value="1">4/5 (Rápido)</option>
-                  <option value="2" selected>4/6 (Equilibrado - SFNarrow Default)</option>
-                  <option value="3">4/7 (Alta corrección)</option>
-                  <option value="4">4/8 (Máxima redundancia)</option>
+                  <option value="1" data-en="4/5">4/5 (Rápido)</option>
+                  <option value="2" selected data-en="4/6 (SFNarrow)">4/6 (Equilibrado - SFNarrow Default)</option>
+                  <option value="3" data-en="4/7">4/7 (Alta corrección)</option>
+                  <option value="4" data-en="4/8">4/8 (Máxima redundancia)</option>
                 </select>
-                <span class="form-hint">Corrección de errores por redundancia de bits.</span>
+                <span class="form-hint"><span data-en="Controls forward error correction.">Corrección de errores por redundancia de bits.</span></span>
               </div>
             </div>
 
             <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label" for="txPower">Potencia de Transmisión TX (dBm)</label>
-              <input type="number" id="txPower" class="form-control" value="" min="-9" max="22" placeholder="La de la placa" />
-              <span class="form-hint">Vacío: se queda la de la placa. Es la potencia del chip de radio: en placas con amplificador externo (p. ej. ProMicro con E22-900M30S) subirla puede dañarlo. Respeta la normativa de tu país.</span>
+              <label class="form-label" for="txPower"><span data-en="Transmit power (dBm)">Potencia de Transmisión TX (dBm)</span></label>
+              <input type="number" id="txPower" class="form-control" value="" min="-9" max="22" placeholder="La de la placa" data-en-placeholder="Board default" />
+              <span class="form-hint"><span data-en="Leave blank to use the board default. This sets radio chip power. Increasing it can damage boards with an external amplifier, such as a ProMicro with an E22-900M30S. Follow your local rules.">Vacío: se queda la de la placa. Es la potencia del chip de radio: en placas con amplificador externo (p. ej. ProMicro con E22-900M30S) subirla puede dañarlo. Respeta la normativa de tu país.</span></span>
             </div>
           </div>
 
           <!-- Step 6: Dual-Mesh & Relay -->
           <div class="card" style="margin-bottom: 1.5rem;">
             <div class="card-header">
-              <h2 class="card-title">6. Zephtacore Dual-Mesh &amp; Reenvío</h2>
-              <p class="card-subtitle">Qué repite el nodo de la red Meshtastic.</p>
+              <h2 class="card-title"><span data-en="6. Meshtastic and repeater options">6. ZephtaCore Dual-Mesh &amp; Reenvío</span></h2>
+              <p class="card-subtitle"><span data-en="Choose what the node forwards on Meshtastic.">Qué repite el nodo de la red Meshtastic.</span></p>
             </div>
 
             <div class="grid-2">
               <div class="form-group">
-                <label class="form-label" for="mtRelay">Meshtastic Relay Policy</label>
+                <label class="form-label" for="mtRelay"><span data-en="Meshtastic relay policy">Meshtastic Relay Policy</span></label>
                 <select id="mtRelay" class="form-control">
-                  <option value="off">off (No retransmitir tramas de Meshtastic)</option>
-                  <option value="essential" selected>essential (Texto, DMs, ACKs y NodeInfo)</option>
-                  <option value="all">all (Todo tipo de paquetes, incluida telemetría)</option>
+                  <option value="off" data-en="off (no relaying)">off (No retransmitir tramas de Meshtastic)</option>
+                  <option value="essential" selected data-en="essential (messages and selected control traffic)">essential (Texto, DMs, ACKs y NodeInfo)</option>
+                  <option value="all" data-en="all (all packet types, including telemetry)">all (Todo tipo de paquetes, incluida telemetría)</option>
                 </select>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="mtHops">Saltos Máximos (z.mt.hops)</label>
+                <label class="form-label" for="mtHops"><span data-en="Hop limit (z.mt.hops)">Saltos Máximos (z.mt.hops)</span></label>
                 <input type="number" id="mtHops" class="form-control" value="7" min="1" max="7" />
               </div>
             </div>
@@ -310,38 +240,38 @@
             <div style="display:flex; flex-direction:column; gap:0.75rem; margin-top:0.5rem;">
               <label style="display:flex; align-items:center; gap:0.6rem; cursor:pointer; font-size:0.92rem;">
                 <input type="checkbox" id="mtOpaque" checked />
-                <span><strong>Relay Opaque:</strong> Retransmitir tramas de canales privados sin clave conocida.</span>
+                <span><strong><span data-en="Relay without channel key:">Relay Opaque:</span></strong> <span data-en="Relay frames on channels this node cannot decrypt.">Retransmitir tramas de canales privados sin clave conocida.</span></span>
               </label>
 
               <label style="display:flex; align-items:center; gap:0.6rem; cursor:pointer; font-size:0.92rem;">
                 <input type="checkbox" id="pingBot" />
-                <span><strong>Bot de Ping:</strong> Respuesta automática de diagnóstico en canales <code>#bot</code> y <code>Bots</code>.</span>
+                <span><strong><span data-en="Ping bot:">Bot de Ping:</span></strong> <span data-en="Reply to diagnostic pings on">Respuesta automática de diagnóstico en canales</span> <code>#bot</code> <span data-en="and">y</span> <code>Bots</code>.</span>
               </label>
             </div>
 
             <div id="vroomSection" style="margin-top: 1.25rem; padding-top: 1.15rem; border-top: 1px solid var(--border-subtle);">
               <label style="display:flex; align-items:center; gap:0.6rem; cursor:pointer; font-size:0.92rem;">
                 <input type="checkbox" id="vroomEnable" />
-                <span><strong>Sala Virtual integrada (Room Server):</strong> Añade una sala BBS en el mismo repetidor.</span>
+                <span><strong><span data-en="Virtual room on the repeater:">Sala Virtual integrada (Room Server):</span></strong> <span data-en="Host a shared message board on this repeater.">Añade una sala BBS en el mismo repetidor.</span></span>
               </label>
               <span class="form-hint" style="display:block; margin-top:0.35rem;">
-                El nodo mantiene su identidad y visibilidad normal de repetidor en Discover, vecinos y rutas, y añade un segundo contacto de sala (<code>&lt;nombre&gt; Room</code>).
+                <span data-en="The node keeps its repeater identity in Discover, neighbours and routes, and adds a separate room contact (">El nodo mantiene su identidad y visibilidad normal de repetidor en Discover, vecinos y rutas, y añade un segundo contacto de sala (</span><code><span data-en="&lt;name&gt; Room">&lt;nombre&gt; Room</span></code>).
               </span>
 
               <div id="vroomOptions" class="grid-2" style="margin-top: 0.9rem; display: none;">
                 <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" for="vroomAccess">Política de Acceso de la Sala</label>
+                  <label class="form-label" for="vroomAccess"><span data-en="Room access">Política de Acceso de la Sala</span></label>
                   <select id="vroomAccess" class="form-control">
-                    <option value="open" selected>Abierta — cualquiera lee y escribe ("&lt;nombre&gt; Room")</option>
-                    <option value="readonly">Solo lectura pública — escritura con clave ("&lt;nombre&gt; Room [RO]")</option>
-                    <option value="private">Privada — requiere clave de sala o admin ("&lt;nombre&gt; Room [Priv]")</option>
+                    <option value="open" selected data-en="Open — anyone can read and write (&quot;&lt;name&gt; Room&quot;)">Abierta — cualquiera lee y escribe ("&lt;nombre&gt; Room")</option>
+                    <option value="readonly" data-en="Public read-only — password to write (&quot;&lt;name&gt; Room [RO]&quot;)">Solo lectura pública — escritura con clave ("&lt;nombre&gt; Room [RO]")</option>
+                    <option value="private" data-en="Private — room or admin password required (&quot;&lt;name&gt; Room [Priv]&quot;)">Privada — requiere clave de sala o admin ("&lt;nombre&gt; Room [Priv]")</option>
                   </select>
                 </div>
 
                 <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" for="vroomPass">Contraseña de Sala (Opcional / Miembros)</label>
-                  <input type="text" id="vroomPass" class="form-control" maxlength="15" placeholder="(Opcional, máx. 15 caracteres)" />
-                  <span class="form-hint">Independiente de la clave de invitado del repetidor.</span>
+                  <label class="form-label" for="vroomPass"><span data-en="Room password (optional)">Contraseña de Sala (Opcional / Miembros)</span></label>
+                  <input type="text" id="vroomPass" class="form-control" maxlength="15" placeholder="(Opcional, máx. 15 caracteres)" data-en-placeholder="(Optional, up to 15 characters)" />
+                  <span class="form-hint"><span data-en="Separate from the repeater guest password.">Independiente de la clave de invitado del repetidor.</span></span>
                 </div>
               </div>
             </div>
@@ -349,13 +279,13 @@
             <div id="autoShutdownSection" style="margin-top: 1.25rem; padding-top: 1.15rem; border-top: 1px solid var(--border-subtle); display: none;">
               <label style="display:flex; align-items:center; gap:0.6rem; cursor:pointer; font-size:0.92rem;">
                 <input type="checkbox" id="autoShutdownEnable" />
-                <span><strong>Auto-apagado por batería baja:</strong> el nodo se apaga para proteger la batería y vuelve solo cuando se recupera.</span>
+                <span><strong><span data-en="Low-battery shutdown:">Auto-apagado por batería baja:</span></strong> <span data-en="The node powers off to protect its battery and wakes up when the battery recovers.">el nodo se apaga para proteger la batería y vuelve solo cuando se recupera.</span></span>
               </label>
               <span class="form-hint" style="display:block; margin-top:0.35rem;">
-                Recomendado si tu batería no tiene un BMS probado que corte la descarga: sin él se puede dañar. El despertar está medido en esta placa.
+                <span data-en="Use this if your battery lacks proven low-voltage protection. Battery wake-up has been measured for this board.">Recomendado si tu batería no tiene un BMS probado que corte la descarga: sin él se puede dañar. El despertar está medido en esta placa.</span>
               </span>
               <div id="autoShutdownOptions" class="form-group" style="margin: 0.9rem 0 0; display: none;">
-                <label class="form-label" for="autoShutdownMv">Umbral de apagado (mV)</label>
+                <label class="form-label" for="autoShutdownMv"><span data-en="Shutdown threshold (mV)">Umbral de apagado (mV)</span></label>
                 <input type="number" id="autoShutdownMv" class="form-control" min="2900" step="10" />
                 <span class="form-hint" id="autoShutdownHint"></span>
               </div>
@@ -363,36 +293,19 @@
           </div>
         </div>
 
-        <!-- Sticky Live Airtime & Flasher Action Sidebar -->
-        <div class="builder-sidebar">
-          <!-- Primary 1-Click Action Card -->
-          <div class="primary-action-card">
-            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-              <span class="workflow-step-pill">MÉTODO RECOMENDADO</span>
-              <span class="tag-badge tag-emerald" style="font-size: 0.68rem;">100% Sin Compilar</span>
-            </div>
-            <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-primary); margin-bottom: 0.5rem;">
-              ⚡ Flashear y Configurar
-            </h3>
-            <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 1.25rem;">
-              No necesitas instalar entornos de desarrollo ni tener tokens de GitHub. En el Flasher grabas el firmware oficial Zephtacore y después envías por USB <strong>los ajustes de este formulario</strong>.
-            </p>
+        <aside class="builder-sidebar" aria-labelledby="installation-heading">
+          <section class="card builder-next">
+            <h2 id="installation-heading" class="card-title" data-en="Install and apply settings">Instalar y aplicar ajustes</h2>
+            <p class="card-subtitle" data-en="Install ZephtaCore, then send these settings to your node over USB.">Instala ZephtaCore y después envía estos ajustes al nodo por USB.</p>
+            <button id="btnFlashAndApply" class="btn btn-primary" type="button" data-en="Continue to installation →">Continuar a la instalación →</button>
+            <a class="builder-backup-link" href="flasher.html#backupSection" data-en="Back up an existing node">Hacer una copia de seguridad del nodo</a>
+          </section>
 
-            <button id="btnFlashAndApply" class="btn btn-primary" style="width: 100%; padding: 0.85rem 1rem; font-size: 0.96rem; margin-bottom: 0.65rem;" type="button">
-              ⚡ Flashear con esta Configuración →
-            </button>
-
-            <p style="font-size: 0.78rem; color: var(--text-secondary); margin: 0;">
-              Para respaldar un nodo ya configurado, usa <a href="flasher.html#backupSection">Respaldo del nodo</a> en el Flasher.
-            </p>
-          </div>
-
-          <!-- Advanced Collapsible Section for Developers -->
           <details class="dev-accordion">
-            <summary>🛠️ Opciones Avanzadas para Desarrolladores (Compilación)</summary>
+            <summary data-en="Build from source">Compilar desde el código</summary>
             <div style="margin-top: 1rem; font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5;">
               <p style="margin-bottom: 0.75rem;">
-                Para compilar tu propio binario. Solo quedan dentro de él las <strong>contraseñas, la potencia TX y los saltos Meshtastic</strong>: un nodo borrado vuelve con esos valores. El nombre, la radio, la posición, el GPS, la sala y el auto-apagado se configuran después por USB. Quien tenga el fichero puede leer las contraseñas.
+                <span data-en="The built image includes">Para compilar tu propio binario. Solo quedan dentro de él las</span> <strong><span data-en="passwords, transmit power and Meshtastic hop limit">contraseñas, la potencia TX y los saltos Meshtastic</span></strong><span data-en=". An erased node starts with those values. Name, radio profile, position, GPS, room and shutdown are applied over USB. Anyone with the file can read the passwords.">: un nodo borrado vuelve con esos valores. El nombre, la radio, la posición, el GPS, la sala y el auto-apagado se configuran después por USB. Quien tenga el fichero puede leer las contraseñas.</span>
               </p>
 
               <div class="code-block" style="font-size: 0.72rem; max-height: 120px; overflow-y: auto;">
@@ -401,26 +314,18 @@
 
               <div style="display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.75rem;">
                 <button id="btnCopyWest" class="btn btn-outline btn-sm" type="button">
-                  📋 Copiar Comando West
+                  <span data-en="Copy west command">📋 Copiar Comando West</span>
                 </button>
                 <button id="btnDownloadConf" class="btn btn-outline btn-sm" type="button">
-                  💾 Descargar custom_node.conf
+                  <span data-en="Download custom_node.conf">💾 Descargar custom_node.conf</span>
                 </button>
               </div>
             </div>
           </details>
-        </div>
+        </aside>
       </div>
     </main>
 
-    <!-- Site Footer -->
-    <footer class="site-footer">
-      <div class="container">
-        <div class="footer-bottom">
-          <p>© 2026 Zephtacore Firmware Builder · Código Abierto para la comunidad.</p>
-          <a href="index.html">Volver al Inicio</a>
-        </div>
-      </div>
-    </footer>
+    <footer class="container site-footer-links" data-site-footer></footer>
   </body>
 </html>

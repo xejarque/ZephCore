@@ -4,6 +4,11 @@ on:
   push:
     branches: [ "master", "zephtacore" ]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish this validated firmware build
+        type: boolean
+        default: false
 
 # Concurrency is per job, not per workflow. A push replaces the builds of the
 # run it supersedes: they publish nothing, so cancelling them leaves nothing
@@ -43,7 +48,7 @@ env:
   # "false" is the normal state. It is easy to leave this on "true" and then
   # silently keep shipping nothing to the configurator, so check it when cutting
   # a release rather than assuming.
-  prerelease: "false"
+  prerelease: "true"
 
 # Runner image and third-party actions are pinned, not floating.
 #
@@ -69,6 +74,8 @@ jobs:
   # restore-only, so a tree that a build has patched in place can never be saved
   # back — the cached modules stay pristine-plus-blobs.
   setup-zephyr:
+    outputs:
+      prerelease: ${{ env.prerelease }}
     runs-on: ubuntu-24.04
     concurrency:
       group: ${{ github.workflow }}-setup-zephyr-${{ github.ref }}
@@ -396,15 +403,17 @@ jobs:
         overwrite: true
 
   create-release:
-    needs: [build-nrf, build-esp32-companions, build-esp32-repeaters,
+    needs: [setup-zephyr, build-nrf, build-esp32-companions, build-esp32-repeaters,
             build-swd]
-    if: github.ref == 'refs/heads/master'
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      (needs.setup-zephyr.outputs.prerelease != 'true' || inputs.publish_release)
     runs-on: ubuntu-24.04
     concurrency:
       group: ${{ github.workflow }}-publish
       cancel-in-progress: false
     # Needs write to create the release AND to delete/replace an existing one for
-    # the same version (see the "replace existing release" step below).
+    # the same version when it is a stable release.
     permissions:
       contents: write
     outputs:
@@ -423,9 +432,8 @@ jobs:
     # compare a running device's reported firmware against the catalog and know
     # it's up to date. A timestamp tag could never match what the device reports.
     #
-    # NOTE: the tag is only unique per version — pushing master again without
-    # bumping ZEPHCORE_FIRMWARE_VERSION updates the existing release in place
-    # rather than cutting a new one. Bump the version to cut a new release.
+    # Stable releases can be rebuilt under the same version. A prerelease
+    # keeps the binaries validated for that version.
     - name: derive release tag from firmware version
       id: tag
       run: |
@@ -482,7 +490,7 @@ jobs:
           echo "notes_path=${RUNNER_TEMP}/empty_notes.md" >> $GITHUB_OUTPUT
         fi
 
-    # Replace any existing release for this version instead of piling onto it.
+    # Replace an existing stable release for this version instead of piling onto it.
     # Since the tag is the firmware version, re-pushing master without a bump
     # reuses the tag. action-gh-release only overwrites assets with the SAME
     # name, but our firmware filenames embed the commit hash — so a rebuild would
@@ -492,12 +500,18 @@ jobs:
     # The first release of a version has nothing to delete (`view` fails); a failing
     # delete aborts the job, because uploading over the old release piles up assets
     # until GitHub's 1000-per-release cap fails the upload.
-    - name: replace existing release for this version
+    - name: check whether to publish this version
+      id: release_exists
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         tag="${{ steps.tag.outputs.release_tag }}"
         if gh release view "$tag" >/dev/null 2>&1; then
+          if [[ "$prerelease" == "true" ]]; then
+            echo "Prerelease $tag is already published. Keeping its original binaries."
+            echo "keep=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "Existing release $tag found — deleting it (and its tag) so this build replaces it"
           gh release delete "$tag" --yes --cleanup-tag
         else
@@ -505,6 +519,7 @@ jobs:
         fi
 
     - name: create release
+      if: steps.release_exists.outputs.keep != 'true'
       uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

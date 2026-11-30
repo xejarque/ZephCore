@@ -21,8 +21,8 @@
 
 .search-input:focus {
   outline: none;
-  border-color: var(--brand-cyan);
-  box-shadow: 0 0 0 4px rgba(0, 242, 254, 0.15);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 4px var(--focus-ring);
   background: var(--bg-surface-elevated);
 }
 
@@ -56,14 +56,14 @@
 
 .filter-pill:hover,
 .filter-pill.active {
-  background: var(--gradient-primary);
-  color: #050811;
+  background: var(--action-bg);
+  color: var(--action-text);
   border-color: transparent;
-  box-shadow: 0 2px 10px rgba(0, 242, 254, 0.25);
 }
 
 /* Command Cards */
 .command-card {
+  overflow-wrap: anywhere;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -91,7 +91,7 @@
   font-family: var(--font-mono);
   font-size: 1.08rem;
   font-weight: 700;
-  color: var(--brand-cyan);
+  color: var(--text-accent);
 }
 
 .command-tag {
@@ -112,6 +112,8 @@
 }
 
 .command-example {
+  flex-wrap: wrap;
+  gap: .7rem;
   background: var(--code-bg);
   padding: 0.65rem 0.95rem;
   border-radius: var(--radius-sm);
@@ -136,18 +138,18 @@
 }
 
 .btn-copy-cmd:hover {
-  color: var(--brand-cyan);
-  border-color: var(--brand-cyan);
+  color: var(--text-accent);
+  border-color: var(--border-focus);
 }
 
 /* Interactive Command Builder Card */
 .cmd-builder-card {
   background: var(--bg-surface);
-  border: 1px solid var(--brand-cyan);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-lg);
   padding: 1.65rem;
   margin-bottom: 2.5rem;
-  box-shadow: var(--shadow-cyan-glow);
+  box-shadow: var(--shadow-sm);
 }
 
 .cmd-builder-grid {
@@ -164,6 +166,9 @@
 }
 
 .cmd-builder-output {
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+  gap: .7rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -173,7 +178,7 @@
   padding: 0.95rem 1.15rem;
   font-family: var(--font-mono);
   font-size: 0.98rem;
-  color: var(--brand-emerald);
+  color: var(--text-positive);
 }
 
 /* ==========================================================================
@@ -199,6 +204,7 @@
 }
 
 .cb-info-title-wrap {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -211,7 +217,7 @@
 .cb-info-name {
   font-family: var(--font-mono);
   font-size: 0.96rem;
-  color: var(--brand-cyan);
+  color: var(--text-accent);
   font-weight: 700;
 }
 
@@ -232,11 +238,12 @@
 }
 
 .cb-info-param-pill code {
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   background: var(--bg-surface-elevated);
   padding: 0.15rem 0.45rem;
   border-radius: var(--radius-sm);
-  color: var(--brand-cyan);
+  color: var(--text-accent);
   border: 1px solid var(--border-card);
 }
 

@@ -25,8 +25,12 @@
     const buttons = document.querySelectorAll(".theme-icon-btn, .theme-toggle-btn");
     buttons.forEach((btn) => {
       btn.innerHTML = theme === "dark" ? SUN_SVG : MOON_SVG;
-      btn.setAttribute("title", `Cambiar a tema ${theme === "dark" ? "claro" : "oscuro"}`);
-      btn.setAttribute("aria-label", `Cambiar a tema ${theme === "dark" ? "claro" : "oscuro"}`);
+      const label = window.ZephtaSite.t(
+        theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro",
+        theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+      );
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
     });
   }
 

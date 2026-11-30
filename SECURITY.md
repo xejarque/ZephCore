@@ -4,13 +4,13 @@
 
 Please report security issues privately. Do not open a public issue or discussion for them.
 
-- GitHub: use [private vulnerability reporting](https://github.com/xejarque/ZephCore/security/advisories/new)
+- GitHub: use [private vulnerability reporting](https://github.com/xejarque/ZephtaCore/security/advisories/new)
   on this repository.
 - Email: xavier.ejarque@gmail.com
 
 **Security contact:** xejarque (maintainer of this fork)
 
-This is a fork of [liquidraver/ZephCore](https://github.com/liquidraver/ZephCore) that adds the Meshtastic bridge
+ZephtaCore is a fork of [liquidraver/ZephCore](https://github.com/liquidraver/ZephCore) that adds the Meshtastic bridge
 (`docs/zephtacore/`). Report to the address above; if the problem is in code this fork did not touch, it can also go
 to the upstream maintainer, whose policy is in that repository.
 
@@ -31,7 +31,7 @@ built from. Older releases are not patched.
 
 ## Scope
 
-In scope: the ZephCore firmware in this repository, including the mesh protocol implementation, companion
+In scope: the ZephtaCore firmware in this repository, including the mesh protocol implementation, companion
 transports (BLE, USB, TCP/WiFi), the repeater CLI and OTA paths, and the storage and crypto code.
 
 In scope as well, because only this fork has them: the Meshtastic bridge — the `z.mt.*` commands of ADR 0014, the

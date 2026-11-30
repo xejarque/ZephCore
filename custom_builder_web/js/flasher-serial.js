@@ -2,6 +2,7 @@
  * Zephtacore Web Serial & Interactive Terminal Controller
  */
 window.ZephtacoreSerial = (function () {
+  const t = window.ZephtaSite?.t ?? ((es) => es);
   let port = null;
   let reader = null;
   let writer = null;
@@ -33,7 +34,7 @@ window.ZephtacoreSerial = (function () {
     if (isConnected && given && given !== port) await disconnect();
     if (isConnected) return true;
     if (!("serial" in navigator)) {
-      alert("Tu navegador no soporta Web Serial API. Por favor usa Google Chrome, Microsoft Edge o Opera en escritorio.");
+      alert(t("Tu navegador no soporta Web Serial API. Por favor usa Google Chrome, Microsoft Edge o Opera en escritorio.", "Open Chrome or Edge on a desktop to use Web Serial."));
       return false;
     }
 
@@ -189,7 +190,7 @@ window.ZephtacoreSerial = (function () {
     const btn = connectBtn();
     const badge = statusBadge();
     if (btn) {
-      btn.textContent = connected ? "🔌 Desconectar" : "⚡ Conectar Puerto Serie";
+      btn.textContent = connected ? t("🔌 Desconectar", "Disconnect") : t("⚡ Conectar Puerto Serie", "Connect serial port");
       btn.className = connected ? "btn btn-outline btn-sm" : "btn btn-primary btn-sm";
     }
     if (badge) {

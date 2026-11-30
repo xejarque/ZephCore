@@ -1,104 +1,41 @@
 <!doctype html>
 <html lang="es" data-theme="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zephtacore · Arquitectura Técnica Dual-Mesh</title>
-    <meta name="description" content="Detalle de ingeniería de la recepción y transmisión simultánea MeshCore + Meshtastic sobre el transceptor LoRa con registro híbrido 0x14B4 y 0x1B." />
-    <link rel="icon" type="image/svg+xml" href="../logo.svg" />
-    <link rel="stylesheet" href="../css/theme.css" />
-    <link rel="stylesheet" href="../css/layout.css" />
-    <link rel="stylesheet" href="../css/docs.css" />
-    <script src="../js/theme.js"></script>
-    <script src="../js/navigation-menu.js"></script>
-  </head>
-  <body>
-    <header class="site-nav">
-      <div class="nav-content">
-        <div class="nav-left">
-          <a href="../index.html" class="brand-logo">
-            <img src="../logo.svg" alt="Zephtacore" width="30" height="30" />
-            <span>Zephtacore</span>
-          </a>
-          <span class="brand-badge">ARQUITECTURA</span>
-        </div>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title data-en="Dual-mesh architecture | ZephtaCore">Arquitectura dual | ZephtaCore</title>
+	<link rel="icon" href="../assets/zephtacore-mark.png" type="image/png">
+	<link rel="stylesheet" href="../css/theme.css">
+	<link rel="stylesheet" href="../css/layout.css">
+	<link rel="stylesheet" href="../css/site.css">
+	<script src="../js/site.js" defer></script>
+	<script src="../js/theme.js" defer></script>
+	<script src="../js/radio-demo.js" defer></script>
+</head>
+<body>
+	<header class="site-nav" data-site-header></header>
+	<main id="main" class="container container-sm field-guide">
+		<h1 data-en="How one radio handles both networks">Cómo una radio maneja las dos redes</h1>
+		<p data-en="ZephtaCore uses a hybrid LoRa sync word to receive frames from both networks with matching radio parameters. The transmitter uses the correct sync word for each frame.">ZephtaCore usa una palabra de sincronía LoRa híbrida para recibir tramas de ambas redes cuando comparten parámetros de radio. Al transmitir usa la palabra de sincronía correspondiente a cada trama.</p>
+		<ul>
+			<li><strong>SX126x</strong> <span data-en="uses 0x14B4 in hybrid receive mode.">usa 0x14B4 en recepción híbrida.</span></li>
+			<li><strong>LR1110 / LR2021</strong> <span data-en="use 0x22 in hybrid receive mode. On the T1000-E (LR1110), a very strong Meshtastic signal can cause packet loss.">usan 0x22 en recepción híbrida. En el T1000-E (LR1110), una señal Meshtastic muy fuerte puede causar pérdidas de paquetes.</span></li>
+		</ul>
+		<section aria-labelledby="demo-title" class="radio-demo">
+			<h2 id="demo-title" data-en="Reception diagram">Esquema de recepción</h2>
+			<p data-en="Send illustrative frames towards an SX1262 receiver. This diagram shows the two inputs that share a radio.">Envía tramas ilustrativas hacia un receptor SX1262. El esquema muestra las dos entradas que comparten una radio.</p>
+			<canvas id="rfCanvas" class="sim-canvas" width="680" height="180" aria-hidden="true"></canvas>
+			<div class="sim-controls">
+				<button id="btnEmitMC" class="sim-btn" type="button">MeshCore</button>
+				<button id="btnEmitMT" class="sim-btn" type="button">Meshtastic</button>
+				<button id="btnEmitBoth" class="sim-btn" type="button" data-en="Both">Ambas</button>
+			</div>
+		</section>
 
-        <ul class="nav-center">
-          <li><a href="../index.html">Inicio</a></li>
-          <li><a href="../builder.html">Web Builder</a></li>
-          <li><a href="../flasher.html">Web Flasher</a></li>
-          <li><a href="index.html" class="active">Documentación</a></li>
-        </ul>
-
-        <div class="nav-actions">
-          <button class="btn-open-menu" type="button" aria-label="Abrir menú de navegación">
-            <span>☰ Menú</span>
-          </button>
-          <button class="theme-icon-btn" type="button" aria-label="Cambiar tema"></button>
-          <a href="../builder.html" class="nav-cta-btn">
-            <span>🚀 Abrir Builder</span>
-          </a>
-        </div>
-      </div>
-    </header>
-
-    <main class="container container-sm" style="margin-top: 2.5rem; margin-bottom: 4rem;">
-      <a href="index.html" style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; margin-bottom: 1.5rem;">
-        ← Volver al Centro de Ayuda
-      </a>
-
-      <article>
-        <span class="section-tag">Ingeniería del Transceptor</span>
-        <h1 class="section-title">Coexistencia LoRa Simultánea</h1>
-        <p class="section-desc">
-          Cómo Zephtacore escucha y transmite tramas de MeshCore y Meshtastic con un único transceptor Semtech sin perder sensibilidad.
-        </p>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">1. El Registro de Sync Word Híbrido</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            En redes LoRa Semtech, las tramas de diferentes redes se aíslan lógicamente mediante una palabra de sincronización (Sync Word).
-          </p>
-          <ul style="padding-left: 1.25rem; color: var(--text-secondary); line-height: 1.7;">
-            <li><strong>MeshCore:</strong> Sync Word estándar <code>0x12</code> (SX126x <code>0x1424</code>).</li>
-            <li><strong>Meshtastic:</strong> Sync Word estándar <code>0x2B</code> (SX126x <code>0x2B44</code>).</li>
-            <li><strong>Zephtacore Híbrido:</strong> Registro <code>0x14B4</code> en SX126x y <code>0x1B</code> en LR1110 / LR2021.</li>
-          </ul>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            Al configurar el receptor en este valor híbrido, el demodulador de hardware dispara la interrupción de recepción tanto si el paquete proviene de un nodo MeshCore como si proviene de un nodo Meshtastic.
-          </p>
-        </div>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">2. Flujo de Procesamiento en Zephyr RTOS</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            El flujo interno en el dispatcher del firmware sigue esta ruta:
-          </p>
-          <div class="code-block" style="font-size: 0.8rem;">
-            <code>Radio RX (0x14B4) -> Dispatcher::checkRecv
-  ↳ CompanionMesh::onRecvForeign -> mt::Bridge::handleFrame
-        ↳ ¿Descifra en canales Meshtastic?
-             SÍ: Enviar a app móvil como #mt-*, relay opcional, fin.
-             NO: Procesar como trama MeshCore nativa.</code>
-          </div>
-        </div>
-
-        <div class="card" style="margin: 2rem 0;">
-          <h2 class="card-title">3. Backoff Reactivo por SNR</h2>
-          <p style="margin: 0.75rem 0; color: var(--text-secondary); line-height: 1.6;">
-            Para evitar que múltiples repetidores que escuchan la misma trama transmitan al mismo tiempo y destruyan los paquetes en el aire, Zephtacore asigna ranuras aleatorias inversamente proporcionales al SNR (Signal to Noise Ratio). Las señales más débiles esperan menos para garantizar el avance de la trama, mientras que una señal idéntica escuchada retrasa la emisión propia, que nunca se cancela.
-          </p>
-        </div>
-      </article>
-    </main>
-
-    <footer class="site-footer">
-      <div class="container">
-        <div class="footer-bottom">
-          <p>© 2026 Zephtacore · Especificación Técnica.</p>
-          <a href="index.html">Volver a Documentación</a>
-        </div>
-      </div>
-    </footer>
-  </body>
+		<h2 data-en="Handling frames">Procesamiento de tramas</h2>
+		<p data-en="MeshCore frames follow the MeshCore path. ZephtaCore decodes supported Meshtastic traffic for the app or relays it according to the selected policy. The radio sends one frame at a time.">Las tramas MeshCore siguen el flujo MeshCore. ZephtaCore decodifica el tráfico Meshtastic compatible para la app o lo retransmite de acuerdo con la política elegida. La radio transmite una trama cada vez.</p>
+		<a class="launch-link" href="https://github.com/xejarque/ZephtaCore/blob/master/docs/zephtacore/README.md" data-en="Technical reference and bench results →">Referencia técnica y pruebas de banco →</a>
+	</main>
+	<footer class="container site-footer-links" data-site-footer></footer>
+</body>
 </html>

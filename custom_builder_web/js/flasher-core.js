@@ -2,6 +2,7 @@
  * Zephtacore Web Flasher Core Engine - Direct USB Configuration Injection
  */
 function initFlasherCore() {
+  const t = window.ZephtaSite?.t ?? ((es) => es);
   const {
     buildConfigCommands, catalogFiles, dfuProgress, findCatalogFile, formatterUrl, maskedCommand, nodeRole, refusalReason, sha256Matches,
     skippedSetting, withDisabled
@@ -15,6 +16,7 @@ function initFlasherCore() {
   const consoleSection = document.getElementById("consoleSection");
 
   // Preview elements
+  const boardNotice = document.getElementById("boardNotice");
   const boardPreviewBox = document.getElementById("boardPreviewBox");
   const previewBoardTitle = document.getElementById("previewBoardTitle");
   const previewBoardDesc = document.getElementById("previewBoardDesc");
@@ -51,9 +53,9 @@ function initFlasherCore() {
     const chosen = boardSelect.value;
     const built = (b) => !files || PUBLISHED_ROLES.some((role) => findCatalogFile(files, b, role));
     const options = window.ZEPHTACORE_BOARDS.map(
-      (b) => `<option value="${b.id}">${b.name} — [${b.mcu}]${built(b) ? "" : " · sin build"}</option>`
+      (b) => `<option value="${b.id}">${b.name} — [${b.mcu}]${built(b) ? "" : t(" · sin build", " · no binary")}</option>`
     );
-    boardSelect.innerHTML = ['<option value="" disabled selected>Elige tu placa…</option>', ...options].join("");
+    boardSelect.innerHTML = [`<option value="" disabled selected>${t("Elige tu placa…", "Choose your board…")}</option>`, ...options].join("");
     boardSelect.value = chosen;
   }
   offerBoards();
@@ -62,7 +64,7 @@ function initFlasherCore() {
   function offerRoles(chosen) {
     if (!roleSelect || !window.ZEPHTACORE_ROLES) return;
     roleSelect.innerHTML = window.ZEPHTACORE_ROLES.filter((r) => PUBLISHED_ROLES.includes(r.id) || r.id === chosen).map(
-      (r) => `<option value="${r.id}">${r.name}</option>`
+      (r) => `<option value="${r.id}">${t(r.name, r.nameEn)}</option>`
     ).join("");
   }
 
@@ -101,27 +103,31 @@ function initFlasherCore() {
   function syncBoardPreview() {
     const board = selectedBoard();
     if (boardPreviewBox) boardPreviewBox.style.display = board ? "" : "none";
+    if (boardNotice) {
+      boardNotice.hidden = !board?.notice;
+      boardNotice.textContent = board?.notice ? t(...board.notice) : "";
+    }
     if (!board) return;
 
     if (previewBoardTitle) previewBoardTitle.textContent = board.name;
-    if (previewBoardDesc) previewBoardDesc.textContent = board.desc;
+    if (previewBoardDesc) previewBoardDesc.textContent = t(board.desc, board.descEn);
     if (previewMcuTag) previewMcuTag.textContent = board.mcu;
     if (previewRadioTag) previewRadioTag.textContent = board.radio;
     if (previewFlashTag) {
       if (board.flashType === "uf2") {
         previewFlashTag.textContent = "serial" in navigator ? "DFU por USB (Adafruit bootloader)" : "Modo UF2 (Arrastrar a Disco)";
         previewFlashTag.style.background = "rgba(139, 92, 246, 0.1)";
-        previewFlashTag.style.color = "var(--brand-purple)";
+        previewFlashTag.style.color = "var(--text-violet)";
         previewFlashTag.style.borderColor = "rgba(139, 92, 246, 0.3)";
       } else if (board.flashType === "hex") {
         previewFlashTag.textContent = "Modo SWD / JTAG (zephyr.hex)";
         previewFlashTag.style.background = "rgba(245, 158, 11, 0.1)";
-        previewFlashTag.style.color = "#f59e0b";
+        previewFlashTag.style.color = "var(--text-warning)";
         previewFlashTag.style.borderColor = "rgba(245, 158, 11, 0.3)";
       } else {
         previewFlashTag.textContent = "Grabado por USB (esptool-js, 0x0)";
         previewFlashTag.style.background = "rgba(0, 242, 254, 0.1)";
-        previewFlashTag.style.color = "var(--brand-cyan)";
+        previewFlashTag.style.color = "var(--text-accent)";
         previewFlashTag.style.borderColor = "rgba(0, 242, 254, 0.3)";
       }
     }
@@ -308,25 +314,16 @@ function initFlasherCore() {
   }
   if (btnNextStep) btnNextStep.addEventListener("click", () => exclusively(runNextStep));
 
-  const CATALOG_URLS = [
-    "firmware/catalog.json",
-    "https://cdn.jsdelivr.net/gh/liquidraver/ZephCore@firmware-dist/catalog.json"
-  ];
-  // Files of the catalogs that load, fetched once per page.
+  // The Pages deployment ships a catalog for the announced release.
   let catalogFilesPromise = null;
   function loadCatalogFiles() {
     if (!catalogFilesPromise) {
-      catalogFilesPromise = Promise.all(
-        CATALOG_URLS.map(async (catUrl) => {
-          try {
-            const resp = await fetch(`${catUrl}?_t=${Date.now()}`);
-            return resp.ok ? catalogFiles(await resp.json()) : null;
-          } catch (err) {
-            console.warn("Catalog fetch error:", catUrl, err);
-            return null;
-          }
-        })
-      ).then((lists) => (lists.some(Boolean) ? lists.flat().filter(Boolean) : null));
+      catalogFilesPromise = fetch("firmware/catalog.json", { cache: "no-cache" })
+        .then(async (response) => response.ok ? catalogFiles(await response.json()) : null)
+        .catch((err) => {
+          console.warn("Catalog fetch error:", err);
+          return null;
+        });
     }
     return catalogFilesPromise;
   }
@@ -348,7 +345,7 @@ function initFlasherCore() {
     if (installModeBox) installModeBox.style.display = "none";
     if (!btnUnifiedFlash) return;
     btnUnifiedFlash.disabled = true;
-    btnUnifiedFlash.textContent = "Elige tu placa para grabar";
+    btnUnifiedFlash.textContent = t("Elige tu placa para grabar", "Choose your board to install");
   }
 
   // Downloads the DFU package ahead, so that flashing starts as soon as the port is chosen.
@@ -372,18 +369,18 @@ function initFlasherCore() {
       return;
     }
 
-    previewBuildTag.textContent = "Consultando catálogo...";
+    previewBuildTag.textContent = t("Consultando catálogo...", "Loading the firmware catalog…");
     const files = await loadCatalogFiles();
     if (board !== selectedBoard() || role !== selectedRole()) return;
 
     const available = !!files && PUBLISHED_ROLES.includes(role) && !!findCatalogFile(files, board, role);
     previewBuildTag.textContent = !files
-      ? "Catálogo no disponible"
-      : available ? "Build Zephtacore publicado" : "Sin build Zephtacore: compílalo con west";
-    previewBuildTag.style.color = available ? "var(--brand-emerald)" : "var(--text-muted)";
+      ? t("Catálogo no disponible", "Firmware catalog unavailable")
+      : available ? t("Build Zephtacore publicado", "Firmware available") : t("Sin build Zephtacore: compílalo con west", "No binary available. Build with west.");
+    previewBuildTag.style.color = available ? "var(--text-positive)" : "var(--text-muted)";
     if (btnUnifiedFlash) {
       btnUnifiedFlash.disabled = !available;
-      btnUnifiedFlash.textContent = usesWebSerialFlash(board) ? "⚡ Grabar firmware por USB" : "⬇️ Descargar firmware";
+      btnUnifiedFlash.textContent = usesWebSerialFlash(board) ? t("⚡ Grabar firmware por USB", "Install over USB") : t("⬇️ Descargar firmware", "Download firmware");
     }
     if (available) prefetchDfu(board, role);
     await refreshInstallChoice();
@@ -398,7 +395,7 @@ function initFlasherCore() {
   // Fetches the catalog binary for the board and role. Throws when there is none.
   async function fetchFirmware(board, role) {
     const file = await findBuild(board, role);
-    if (!file) throw new Error(`No hay build Zephtacore publicado para ${board.name} (${role}). Compílalo con west desde el Builder.`);
+    if (!file) throw new Error(t(`No hay build Zephtacore publicado para ${board.name} (${role}). Compílalo con west desde el Builder.`, `No firmware is available for ${board.name} (${role}). Build it with west from Configure.`));
 
     return { name: file.url.split("/").pop(), bytes: await fetchBytes(file.url, file.sha256) };
   }
@@ -444,7 +441,7 @@ function initFlasherCore() {
   // clean. The chip must answer and be the board's own family before anything is written.
   async function flashEsp32(board, role, clean) {
     if (!("serial" in navigator)) {
-      alert("Web Serial no está soportado en este navegador. Por favor usa Google Chrome o Microsoft Edge en tu ordenador.");
+      alert(t("Web Serial no está soportado en este navegador. Por favor usa Google Chrome o Microsoft Edge en tu ordenador.", "Open Chrome or Edge on a desktop to use Web Serial."));
       return;
     }
     const serial = window.ZephtacoreSerial;
@@ -453,10 +450,10 @@ function initFlasherCore() {
     let flashedPort = null;
     try {
       // requestPort needs a recent user gesture: ask for it before the download.
-      setProgress(5, "Elige el puerto de la placa (si no aparece, mantén BOOT y pulsa RESET).");
+      setProgress(5, t("Elige el puerto de la placa (si no aparece, mantén BOOT y pulsa RESET).", "Choose the board's port. If it does not appear, hold BOOT and press RESET."));
       const port = await navigator.serial.requestPort();
 
-      setProgress(10, `Descargando el firmware de ${board.name}...`);
+      setProgress(10, t(`Descargando el firmware de ${board.name}...`, `Downloading firmware for ${board.name}…`));
       const { name, bytes } = await fetchFirmware(board, role);
       const { ESPLoader, Transport } = window.ZephtacoreEsptool || (await import("../vendor/esptool-js.bundle.js"));
       transport = new Transport(port, false);
@@ -467,13 +464,13 @@ function initFlasherCore() {
       };
       const loader = new ESPLoader({ transport, baudrate: 460800, romBaudrate: 115200, terminal });
 
-      setProgress(15, "Conectando con el chip...");
+      setProgress(15, t("Conectando con el chip...", "Connecting to the chip…"));
       const chipDescription = await loader.main();
       if (loader.chip.CHIP_NAME.toUpperCase() !== board.mcu.toUpperCase()) {
-        throw new Error(`El chip detectado (${chipDescription}) no es un ${board.mcu}. No se ha escrito nada.`);
+        throw new Error(t(`El chip detectado (${chipDescription}) no es un ${board.mcu}. No se ha escrito nada.`, `Detected ${chipDescription}, but this board needs ${board.mcu}. Nothing was written.`));
       }
 
-      setProgress(20, clean ? `Borrando toda la flash y grabando ${name} en 0x0 (puede tardar un minuto)...` : `Grabando ${name} en 0x0...`);
+      setProgress(20, clean ? t(`Borrando toda la flash y grabando ${name} en 0x0 (puede tardar un minuto)...`, `Erasing flash and writing ${name} at 0x0. This may take a minute…`) : t(`Grabando ${name} en 0x0...`, `Writing ${name} at 0x0…`));
       await loader.writeFlash({
         fileArray: [{ data: bytes, address: 0 }],
         flashSize: "keep",
@@ -481,7 +478,7 @@ function initFlasherCore() {
         flashFreq: "keep",
         eraseAll: clean,
         compress: true,
-        reportProgress: (_file, written, total) => setProgress(20 + Math.round((written / total) * 75), `Grabando ${name}...`)
+        reportProgress: (_file, written, total) => setProgress(20 + Math.round((written / total) * 75), t(`Grabando ${name}...`, `Writing ${name}…`))
       });
 
       watch = watchForNode();
@@ -499,14 +496,14 @@ function initFlasherCore() {
 
   function afterDownloadHint(board, fileName) {
     const next = SEND_SETTINGS_HINT();
-    if (board.flashType === "uf2") return `Descargado "${fileName}". Cópialo al disco UF2 de la placa.${next}`;
-    if (board.flashType === "hex") return `Descargado "${fileName}". Prográmalo con west flash o una sonda SWD.${next}`;
-    return `Descargado "${fileName}".${next}`;
+    if (board.flashType === "uf2") return t(`Descargado "${fileName}". Cópialo al disco UF2 de la placa.${next}`, `Downloaded "${fileName}". Copy it to the board's UF2 drive.${next}`);
+    if (board.flashType === "hex") return t(`Descargado "${fileName}". Prográmalo con west flash o una sonda SWD.${next}`, `Downloaded "${fileName}". Write it using west flash or an SWD probe.${next}`);
+    return t(`Descargado "${fileName}".${next}`, `Downloaded "${fileName}".${next}`);
   }
 
   // The Builder left settings to send once the new firmware runs.
   const SEND_SETTINGS_HINT = () =>
-    pendingConfig ? ' Cuando la placa arranque, pulsa "Enviar ajustes por USB".' : "";
+    pendingConfig ? t(' Cuando la placa arranque, pulsa "Enviar ajustes por USB".', " Once the board boots, select \"Send settings over USB\".") : "";
 
   function selectedBoard() {
     const boards = window.ZEPHTACORE_BOARDS || [];
@@ -517,23 +514,23 @@ function initFlasherCore() {
     return (roleSelect && roleSelect.value) || "companion";
   }
 
-  const CLEAN_LOSS = "Se pierden la identidad del nodo (clave nueva: tus contactos lo verán como otro nodo), los ajustes, los contactos y los emparejamientos Bluetooth.";
+  const CLEAN_LOSS = t("Se pierden la identidad del nodo (clave nueva: tus contactos lo verán como otro nodo), los ajustes, los contactos y los emparejamientos Bluetooth.", "This deletes the node identity, settings, contacts and Bluetooth pairings. Contacts will see the new identity as a new node.");
   const CLEAN_TEXT = {
-    bin: `Borra TODA la flash de la placa antes de grabar el firmware, por si el sistema de archivos quedó corrupto. ${CLEAN_LOSS}`,
-    dfu: `Primero se carga en la placa el formateador oficial de su SoftDevice, que borra el sistema de archivos, y después se instala el firmware, todo por USB. El navegador puede pedirte elegir el puerto. ${CLEAN_LOSS}`,
-    uf2: `Primero se descarga un formateador que borra el sistema de archivos, y después el firmware (dos copias al disco UF2). ${CLEAN_LOSS}`
+    bin: t(`Borra TODA la flash de la placa antes de grabar el firmware, por si el sistema de archivos quedó corrupto. ${CLEAN_LOSS}`, `Erases all flash before writing the firmware. ${CLEAN_LOSS}`),
+    dfu: t(`Primero se carga en la placa el formateador oficial de su SoftDevice, que borra el sistema de archivos, y después se instala el firmware, todo por USB. El navegador puede pedirte elegir el puerto. ${CLEAN_LOSS}`, `The SoftDevice formatter clears the file system, then the firmware is installed over USB. The browser may ask you to choose a port. ${CLEAN_LOSS}`),
+    uf2: t(`Primero se descarga un formateador que borra el sistema de archivos, y después el firmware (dos copias al disco UF2). ${CLEAN_LOSS}`, `Download a file-system formatter and then the firmware. Each file is copied separately to the UF2 drive. ${CLEAN_LOSS}`)
   };
 
   // ESP32 and nRF52 are written from the browser; nRF52 needs Web Serial for the DFU.
   function usesWebSerialFlash(board) {
-    return board.flashType === "bin" || (board.flashType === "uf2" && "serial" in navigator);
+    return "serial" in navigator && ["bin", "uf2"].includes(board.flashType);
   }
 
   // Whether the page can clean the board: the ESP32 flash is erased from here, and a UF2 board needs
   // the SoftDevice formatter of the catalog.
   async function canCleanInstall(board, role) {
     if (!PUBLISHED_ROLES.includes(role)) return false;
-    return board.flashType === "bin" || (board.flashType === "uf2" && !!(await resolveFormatterUrl(board, role)));
+    return board.flashType === "bin" ? usesWebSerialFlash(board) : board.flashType === "uf2" && !!(await resolveFormatterUrl(board, role));
   }
 
   // Shows the keep / clean choice only for a board that can be cleaned.
@@ -584,11 +581,11 @@ function initFlasherCore() {
   }
 
   const DFU_STAGE_TEXT = {
-    start: "iniciando",
-    erase: "borrando la memoria de la placa",
-    init: "enviando el paquete de inicialización",
-    write: "escribiendo",
-    activate: "activando la imagen, no desconectes la placa"
+    start: t("iniciando", "starting"),
+    erase: t("borrando la memoria de la placa", "erasing flash"),
+    init: t("enviando el paquete de inicialización", "sending init packet"),
+    write: t("escribiendo", "writing"),
+    activate: t("activando la imagen, no desconectes la placa", "activating the image, keep the board connected")
   };
 
   const isSameDevice = (a, b) => {
@@ -618,17 +615,17 @@ function initFlasherCore() {
   // SoftDevice's formatter first, which erases the file system and returns the board to the bootloader.
   async function flashNrf52(board, role, clean) {
     const nrf = window.ZephtacoreNrf || (await import("./flasher-nrf.mjs"));
-    setProgress(5, "Elige el puerto de la placa en marcha para reiniciarla en modo bootloader (si ya está en modo DFU, cancela y sigue).");
+    setProgress(5, t("Elige el puerto de la placa en marcha para reiniciarla en modo bootloader (si ya está en modo DFU, cancela y sigue).", "Choose the running board's port to reboot it into the bootloader. If it is already in DFU mode, cancel and continue."));
     let dfuPort = await rebootToBootloader(nrf);
 
-    setProgress(10, "Descargando los paquetes DFU...");
+    setProgress(10, t("Descargando los paquetes DFU...", "Downloading DFU packages…"));
     const file = await findBuild(board, role, "dfu");
-    if (!file) throw new Error(`No hay paquete DFU publicado para ${board.name} (${role}).`);
+    if (!file) throw new Error(t(`No hay paquete DFU publicado para ${board.name} (${role}).`, `No DFU package is available for ${board.name} (${role}).`));
     const firmware = nrf.openDfuZip(await fetchBytes(file.url, file.sha256));
     let formatter = null;
     if (clean) {
       const url = formatterUrl(file, "zip");
-      if (!url) throw new Error(`El catálogo no tiene formateador para ${board.name}.`);
+      if (!url) throw new Error(t(`El catálogo no tiene formateador para ${board.name}.`, `The catalog has no formatter for ${board.name}.`));
       formatter = nrf.openDfuZip(await fetchBytes(url, file.erase_sha256));
     }
 
@@ -638,7 +635,7 @@ function initFlasherCore() {
         setProgress(from + Math.round(dfuProgress(stage, fraction) * (to - from)), `${label}: ${DFU_STAGE_TEXT[stage] || stage}...`);
       await nrf.flashNrf(pkg, {
         port: dfuPort,
-        onConnected: () => setProgress(from, `${label}: conectado a la placa.`),
+        onConnected: () => setProgress(from, t(`${label}: conectado a la placa.`, `${label}: connected to the board.`)),
         onStage: (stage) => report(stage, 0),
         onProgress: report
       });
@@ -648,22 +645,22 @@ function initFlasherCore() {
     // device, whose port the browser already allows.
     const install = async () => {
       if (formatter) {
-        await flash(formatter, "Formateando", 15, 50);
-        setProgress(50, "Formateador cargado: la placa borra sus datos y vuelve sola a modo DFU (con memoria externa puede tardar hasta un minuto)...");
+        await flash(formatter, t("Formateando", "Formatting"), 15, 50);
+        setProgress(50, t("Formateador cargado: la placa borra sus datos y vuelve sola a modo DFU (con memoria externa puede tardar hasta un minuto)...", "Formatter loaded. The board is erasing data and will return to DFU mode. External flash can take up to a minute…"));
         dfuPort = await nrf.waitForPort(dfuPort, 120000);
       }
       const watch = watchForNode();
       try {
-        await flash(firmware, "Grabando el firmware", clean ? 55 : 15, 95);
+        await flash(firmware, t("Grabando el firmware", "Writing firmware"), clean ? 55 : 15, 95);
       } catch (err) {
         watch?.stop();
         throw err;
       }
-      await finishInstall("Firmware instalado.", watch);
+      await finishInstall(t("Firmware instalado.", "Firmware installed."), watch);
     };
 
     if (!dfuPort) {
-      setProgress(14, "Elige el puerto de la placa en modo DFU: es otro dispositivo USB y el navegador pide permiso aparte.");
+      setProgress(14, t("Elige el puerto de la placa en modo DFU: es otro dispositivo USB y el navegador pide permiso aparte.", "Choose the board's DFU port. The bootloader appears as a different USB device and needs separate browser permission."));
     }
     try {
       await install();
@@ -671,22 +668,22 @@ function initFlasherCore() {
       console.warn("nRF52 DFU without a click:", err);
       dfuPort = null;
       const why = err.name === "NotFoundError" || err.name === "SecurityError" ? "" : `Error: ${err.message} `;
-      setProgress(14, `${why}Pulsa el botón y elige el puerto de la placa en modo DFU (si no lo está, pulsa dos veces RESET).`);
-      offerSteps([{ button: "Elegir el puerto en modo DFU e instalar", run: install }]);
+      setProgress(14, t(`${why}Pulsa el botón y elige el puerto de la placa en modo DFU (si no lo está, pulsa dos veces RESET).`, `${why}Select the button and choose the DFU port. Press RESET twice if the board is not in DFU mode.`));
+      offerSteps([{ button: t("Elegir el puerto en modo DFU e instalar", "Choose DFU port and install"), run: install }]);
     }
   }
 
   // nRF52 without Web Serial, clean install, step 1: the formatter UF2 erases the file system
   // and puts the board back in UF2 mode; the firmware is downloaded once the user says it is back.
   async function startCleanUf2(board, role) {
-    setProgress(20, `Descargando el formateador para ${board.name}...`);
+    setProgress(20, t(`Descargando el formateador para ${board.name}...`, `Downloading the formatter for ${board.name}…`));
     const file = await findBuild(board, role);
     const url = formatterUrl(file, "uf2");
-    if (!url) throw new Error(`El catálogo no tiene formateador para ${board.name}.`);
+    if (!url) throw new Error(t(`El catálogo no tiene formateador para ${board.name}.`, `The catalog has no formatter for ${board.name}.`));
     const name = url.split("/").pop();
     saveBytes(name, await fetchBytes(url, file.erase_uf2_sha256));
-    setProgress(40, `Descargado "${name}". Pon la placa en modo UF2 (doble pulsación de reset) y cópialo al disco: se formatea y vuelve sola a modo UF2. Cuando el disco reaparezca, pulsa "Ya formateada: descargar firmware".`);
-    offerNextStep("Ya formateada: descargar firmware", downloadAfterFormat);
+    setProgress(40, t(`Descargado "${name}". Pon la placa en modo UF2 (doble pulsación de reset) y cópialo al disco: se formatea y vuelve sola a modo UF2. Cuando el disco reaparezca, pulsa "Ya formateada: descargar firmware".`, `Downloaded "${name}". Press RESET twice to enter UF2 mode and copy the formatter to the drive. When the drive appears again, select "Formatted: download firmware".`));
+    offerNextStep(t("Ya formateada: descargar firmware", "Formatted: download firmware"), downloadAfterFormat);
   }
 
   async function downloadAfterFormat() {
@@ -718,7 +715,7 @@ function initFlasherCore() {
     // An open console holds the port the flasher needs.
     if (usesWebSerialFlash(board)) await window.ZephtacoreSerial.disconnect();
 
-    if (board.flashType === "bin") {
+    if (board.flashType === "bin" && usesWebSerialFlash(board)) {
       await flashEsp32(board, targetRole, mode === "clean");
       return;
     }
@@ -732,7 +729,7 @@ function initFlasherCore() {
         await startCleanUf2(board, targetRole);
         return;
       }
-      setProgress(20, `Consultando catálogo de firmware para ${board.name}...`);
+      setProgress(20, t(`Consultando catálogo de firmware para ${board.name}...`, `Looking up firmware for ${board.name}…`));
       const fileName = await downloadFirmware(board, targetRole);
       setProgress(60, afterDownloadHint(board, fileName));
     } catch (err) {
@@ -745,7 +742,7 @@ function initFlasherCore() {
   async function runInjectOnly() {
     if (!pendingConfig) return;
     if (!("serial" in navigator)) {
-      alert("Web Serial no está soportado en este navegador. Por favor usa Google Chrome o Microsoft Edge en tu ordenador.");
+      alert(t("Web Serial no está soportado en este navegador. Por favor usa Google Chrome o Microsoft Edge en tu ordenador.", "Open Chrome or Edge on a desktop to use Web Serial."));
       return;
     }
 

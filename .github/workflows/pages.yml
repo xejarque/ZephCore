@@ -14,6 +14,11 @@ on:
       - "zephcore/boards/**/zephcore.yml"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
+    inputs:
+      firmware_tag:
+        description: Release tag to serve in the installer
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -49,32 +54,60 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The browser cannot fetch Release assets (no CORS header), so the site carries
-      # the latest release's files itself and a catalog pointing at them.
-      - name: Add the latest release's firmware and catalog
+      - name: Select the published firmware version
+        id: firmware
         env:
           GH_TOKEN: ${{ github.token }}
+          FIRMWARE_TAG: ${{ inputs.firmware_tag || vars.PAGES_FIRMWARE_TAG }}
+        run: |
+          tag="$FIRMWARE_TAG"
+          if [[ -z "$tag" ]]; then
+            tag="$(sed -n 's/^set(ZEPHCORE_FIRMWARE_VERSION "\(.*\)")/\1/p' zephcore/CMakeLists.txt)"
+            if [[ -z "$tag" ]]; then
+              echo "::error::Could not read the firmware version"
+              exit 1
+            fi
+            if ! result="$(gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/$tag" 2>&1)"; then
+              if [[ "$result" == *"HTTP 404"* && "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]]; then
+                echo "::notice::Firmware $tag has not been released. Skipping Pages deployment."
+                exit 0
+              fi
+              printf '%s\n' "$result" >&2
+              exit 1
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # The browser cannot fetch Release assets, so Pages hosts the selected binaries.
+      - name: Add the release firmware and catalog
+        if: steps.firmware.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          tag: ${{ steps.firmware.outputs.tag }}
         run: |
           pip install -r requirements.txt
-          tag="$(gh release view --json tagName --jq .tagName)"
           gh release download "$tag" --dir custom_builder_web/firmware
           python gen_provider_catalog.py --firmware-dir custom_builder_web/firmware \
             --url-base "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/firmware" \
             --version "$tag" --out custom_builder_web/firmware/catalog.json
 
       - name: Setup Pages
+        if: steps.firmware.outputs.tag != ''
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Stamp local scripts and styles with the commit
+        if: steps.firmware.outputs.tag != ''
         run: |
           find custom_builder_web -name '*.html' -exec sed -i -E \
             "s#((src|href)=\"(\.\./)?(js|css|vendor)/[^\"?]+\.(js|css))\"#\1?v=${GITHUB_SHA::8}\"#" {} +
 
       - name: Upload Pages artifact
+        if: steps.firmware.outputs.tag != ''
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: "custom_builder_web"
 
       - name: Deploy to GitHub Pages
+        if: steps.firmware.outputs.tag != ''
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
