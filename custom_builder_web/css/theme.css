@@ -36,34 +36,34 @@
 }
 
 /* ==========================================================================
-   Dark Theme (Default - Deep Space Navy / Cyberpunk Refined)
+   Dark theme
    ========================================================================== */
 html[data-theme="dark"],
 :root {
   color-scheme: dark;
-  --bg-page: #060911;
-  --bg-surface: #0b1120;
-  --bg-surface-elevated: #111a30;
-  --bg-surface-glass: rgba(11, 17, 32, 0.78);
-  --bg-input: #090e1a;
-  --bg-input-focus: #0c1324;
+  accent-color: var(--action-bg);
+  --bg-page: #15212d;
+  --bg-surface: #20313e;
+  --bg-surface-elevated: #293e4b;
+  --bg-input: #182732;
+  --bg-input-focus: #1c2d3a;
 
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-card: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(0, 242, 254, 0.3);
-  --border-focus: #00f2fe;
+  --border-subtle: #3c4f5e;
+  --border-card: #506573;
+  --border-strong: #708797;
+  --border-focus: #a2d6cc;
 
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #8796ab;
-  --text-accent: #73e5e8;
-  --text-positive: #6ee7b7;
+  --text-primary: #f5f8fa;
+  --text-secondary: #bccbd6;
+  --text-muted: #a8bac7;
+  --text-accent: #a2d6cc;
+  --text-positive: #a5e2be;
   --text-violet: #c9bcff;
-  --text-warning: #fbd38d;
-  --action-bg: #73e5e8;
-  --action-hover: #a0f1f2;
-  --action-text: #09151d;
-  --focus-ring: rgba(0, 242, 254, 0.18);
+  --text-warning: #f4d59f;
+  --action-bg: #a2d6cc;
+  --action-hover: #bce6de;
+  --action-text: #15212d;
+  --focus-ring: rgba(162, 214, 204, 0.22);
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55);
@@ -71,42 +71,41 @@ html[data-theme="dark"],
   --shadow-cyan-glow: 0 0 30px rgba(0, 242, 254, 0.2);
   --shadow-emerald-glow: 0 0 30px rgba(16, 185, 129, 0.2);
 
-  --badge-bg: rgba(0, 242, 254, 0.1);
-  --badge-border: rgba(0, 242, 254, 0.25);
-  --badge-text: #38bdf8;
+  --badge-bg: #263b47;
+  --badge-border: #506573;
+  --badge-text: #c6d8e2;
 
   --terminal-bg: #03060c;
-  --code-bg: #080d18;
+  --code-bg: #182732;
 }
 
 /* ==========================================================================
-   Light Theme (Clean Crisp Architectural)
+   Light theme
    ========================================================================== */
 html[data-theme="light"] {
   color-scheme: light;
-  --bg-page: #f8fafc;
+  --bg-page: #f2f6f7;
   --bg-surface: #ffffff;
-  --bg-surface-elevated: #f1f5f9;
-  --bg-surface-glass: rgba(255, 255, 255, 0.82);
-  --bg-input: #f8fafc;
+  --bg-surface-elevated: #e7eff0;
+  --bg-input: #f8faf9;
   --bg-input-focus: #ffffff;
 
-  --border-subtle: #e2e8f0;
-  --border-card: #cbd5e1;
-  --border-strong: #94a3b8;
-  --border-focus: #0284c7;
+  --border-subtle: #ccd9dd;
+  --border-card: #b7c9ce;
+  --border-strong: #66828b;
+  --border-focus: #126362;
 
   --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #556277;
-  --text-accent: #075985;
+  --text-secondary: #415466;
+  --text-muted: #4c5e6a;
+  --text-accent: #126362;
   --text-positive: #076149;
   --text-violet: #5b37a7;
   --text-warning: #81520d;
-  --action-bg: #075985;
-  --action-hover: #084a6c;
+  --action-bg: #126362;
+  --action-hover: #0c5353;
   --action-text: #ffffff;
-  --focus-ring: rgba(7, 89, 133, 0.18);
+  --focus-ring: rgba(18, 99, 98, 0.2);
 
   --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 8px 20px rgba(0, 0, 0, 0.06);
@@ -114,12 +113,12 @@ html[data-theme="light"] {
   --shadow-cyan-glow: 0 0 24px rgba(2, 132, 199, 0.15);
   --shadow-emerald-glow: 0 0 24px rgba(5, 150, 105, 0.15);
 
-  --badge-bg: rgba(2, 132, 199, 0.08);
-  --badge-border: rgba(2, 132, 199, 0.2);
-  --badge-text: #075985;
+  --badge-bg: #e7eff0;
+  --badge-border: #b7c9ce;
+  --badge-text: #415466;
 
   --terminal-bg: #0f172a;
-  --code-bg: #f1f5f9;
+  --code-bg: #e7eff0;
 }
 
 /* Reset & Defaults */
@@ -140,10 +139,6 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color var(--transition-normal), color var(--transition-normal);
-  background-image: 
-    radial-gradient(circle at 50% 0%, rgba(0, 242, 254, 0.07) 0%, transparent 50%),
-    radial-gradient(circle at 85% 30%, rgba(139, 92, 246, 0.05) 0%, transparent 40%);
-  background-attachment: fixed;
 }
 
 a {

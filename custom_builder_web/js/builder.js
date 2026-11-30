@@ -107,17 +107,17 @@ document.addEventListener("DOMContentLoaded", () => {
       card.ariaPressed = String(selected);
       card.className = selected ? "select-card selected" : "select-card";
       const flashBadge = b.flashType === "uf2" 
-        ? `<span class="select-card-tag" style="background: rgba(139, 92, 246, 0.12); border-color: rgba(139, 92, 246, 0.3); color: var(--text-violet);">UF2</span>`
+        ? `<span class="select-card-tag">UF2</span>`
         : (b.flashType === "hex" 
-          ? `<span class="select-card-tag" style="background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.3); color: var(--text-warning);">SWD/HEX</span>`
-          : `<span class="select-card-tag" style="background: rgba(0, 242, 254, 0.12); border-color: rgba(0, 242, 254, 0.3); color: var(--text-accent);">WebSerial</span>`);
+          ? `<span class="select-card-tag">SWD/HEX</span>`
+          : `<span class="select-card-tag">Web Serial</span>`);
 
       card.innerHTML = `
         <span class="select-card-name">${b.name}</span>
         <span class="select-card-desc">${description}</span>
         <span class="select-card-tags">
           <span class="select-card-tag">${b.mcu}</span>
-          <span class="select-card-tag" style="background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.25); color: var(--text-positive);">${b.radio}</span>
+          <span class="select-card-tag">${b.radio}</span>
           ${flashBadge}
         </span>
       `;
