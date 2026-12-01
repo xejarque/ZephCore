@@ -452,7 +452,7 @@ In explicit-header mode the chip checks the payload CRC only when the received h
 | LR20xx | `crc` of `lr20xx_radio_lora_get_packet_status()` |
 | SX127x | `RegHopChannel` `CrcOnPayload` in loramac-node `SX1276OnDio0Irq` (module patch 0001) |
 
-One register or command read per received LoRa frame. GFSK and a CRC-off configuration are unchanged. Evidence and limits: `devdocs/lld/03-radio-contract.md` §15.
+One register or command read per received LoRa frame. GFSK and a CRC-off configuration are unchanged. Decision and evidence: [ADR 0029](adr/0029-rx-drop-frames-with-crc-flag-off.md).
 
 ### 5.3 Noise Floor EMA
 

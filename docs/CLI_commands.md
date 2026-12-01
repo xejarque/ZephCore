@@ -128,7 +128,7 @@ Regions control which flood packets the repeater forwards. The region tree is hi
 | `region list denied` | List all regions that deny floods |
 | `mc.regions [page]` | *(ZephCore only)* Repeater and room server: the map as `region` exports it, cut into replies of whole lines, `Regions 1/3` and then the lines. `region` answers at most 160 bytes and leaves out the lines that do not fit; this gives them all, over USB or the mesh. Without a page, page 1; a page past the last says `Regions: page 4 of 3` (a page that is not a plain number is page 0) |
 
-**Un-scoped floods:** plain floods, and transport floods whose first code is `0` (no region computes `0`; as upstream 1.18.0). The wildcard `*` decides them: `region denyf *` stops forwarding them, and `flood.max.unscoped` limits their hops. Upstream applies neither to the code-`0` case; ZephCore applies both. A reply to such a request is sent un-scoped.
+**Un-scoped floods:** plain floods, and transport floods whose first code is `0` (no region computes `0`; upstream 1.18.0 maps it to the `*` region). The wildcard `*` decides them: `region denyf *` stops forwarding them, and `flood.max.unscoped` limits their hops. Upstream 1.18.0 does not apply `denyf *` to code `0` in the region lookup, and its hop limit does not count it. Upstream's `fix-scope-zero` branch (bd882a2a, after 1.18.0) adds both, as ZephCore does. A reply to such a request is sent un-scoped.
 
 **Region load format:** one region per line, indented with spaces to indicate depth. Append `F` after the name to mark flood-allowed (otherwise flood is denied by default).
 

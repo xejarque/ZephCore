@@ -672,7 +672,7 @@ a good packet. MeshCore always transmits with CRC on, so with CRC configured on
 register 0x076B bit 4 (DS Table 12-1, "LoRa CRC configuration Rx"), and rejects
 the frame like a CRC error when the flag is off. One register read per received
 LoRa frame; GFSK and a CRC-off configuration are unchanged. Field evidence and
-the other radio families: devdocs/lld/03-radio-contract.md.
+the other radio families: docs/adr/0029-rx-drop-frames-with-crc-flag-off.md.
 
 == Per-frame TX preamble and sync words (Zephtacore) ==
 
