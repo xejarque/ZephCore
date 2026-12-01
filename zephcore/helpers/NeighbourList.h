@@ -23,8 +23,8 @@ static constexpr size_t kListMax = 64;   /* most nodes a list can hold */
 static constexpr size_t kNameMax = 14;   /* bytes of a name in a line */
 static constexpr size_t kShortMax = 4;   /* Meshtastic short name */
 
-/* One node heard directly. */
-struct Entry {
+/* One node heard directly. Packed: 14 bytes, not 16. */
+struct __attribute__((packed)) Entry {
 	uint32_t id;       /* 0: free entry */
 	uint32_t heard_s;  /* uptime seconds of the last frame */
 	int8_t snr_x4;

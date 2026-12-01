@@ -277,11 +277,12 @@ private:
 		uint8_t hash;
 		uint8_t key[16];
 	};
-	struct Seen {
+	/* Packed: 9 bytes, not 12, for each of the kDedupSize frames. */
+	struct __attribute__((packed)) Seen {
 		uint32_t from;
 		uint32_t id;
-		bool relayed;
-		bool sealed;  /* for us and not opened: a copy that opens is still delivered */
+		bool relayed : 1;
+		bool sealed : 1;  /* for us and not opened: a copy that opens is still delivered */
 	};
 
 	AesBlockFn _aes;
