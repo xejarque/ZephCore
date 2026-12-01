@@ -113,12 +113,11 @@ public:
 	 * MeshCore, RX_IGNORED otherwise. Only the first reaches the MeshCore stack. */
 	static mt::RxResult unopened(const uint8_t raw[], int len, uint32_t self);
 
-	/* A frame we originate, answers included, after 0 to 7 slots (RadioInterface::getTxDelayMsec). */
-	bool send(const uint8_t *frame, size_t len);
+	/* A frame of our own, in the window its kind waits in (mt::ownTxWindow). snr_x4: the SNR
+	 * of the frame a bot answers. */
+	bool send(const uint8_t *frame, size_t len, mt::OwnFrame kind = mt::OwnFrame::Message,
+		  int8_t snr_x4 = 0);
 	bool sendNodeInfo(uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p);
-	/* A bot's answer to a frame heard at snr_x4, in the window of a client's repeat:
-	 * several bots may answer the same frame at once. */
-	bool sendReply(const uint8_t *frame, size_t len, int8_t snr_x4);
 
 	/* The next wait of a queued frame, in its window. */
 	uint32_t contentionDelay(const mesh::Packet &packet) const;
@@ -147,7 +146,6 @@ private:
 
 	uint32_t slotMs() const;
 	uint32_t drawDelay(mt::TxWindow window, int8_t snr_x4) const;
-	bool queueOwn(const uint8_t *frame, size_t len, mt::TxWindow window, int8_t snr_x4);
 	void noteDirect(const uint8_t raw[], int len, int8_t snr_x4);
 	void noteOnline(const uint8_t raw[], int len);
 	void keepHop(const uint8_t raw[], int len, uint8_t *relay, const Policy &policy);
@@ -155,5 +153,5 @@ private:
 	void queue(const uint8_t *relay, size_t len, int8_t snr_x4, const Policy &policy);
 	/* NodeInfoModule::allocReply: the channel under 40 % and the timeout since our last NodeInfo. */
 	bool nodeInfoClear(uint32_t now_ms, const mt::RepeaterPrefs &p, bool short_timeout);
-	bool sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms);
+	bool sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms, mt::OwnFrame kind);
 };

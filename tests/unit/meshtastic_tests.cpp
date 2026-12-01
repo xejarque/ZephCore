@@ -1710,6 +1710,14 @@ TEST(mt_discriminate_shapes, "UNIT-MT-040", "Every MeshCore payload type, route 
     }
 }
 
+TEST(mt_own_window, "UNIT-MT-096", "A frame of our own waits in the origin window, ACKs, NAKs and answers included; only a bot's answer waits like a client's repeat") {
+    CHECK(ownTxWindow(OwnFrame::Message) == TxWindow::Origin);
+    CHECK(ownTxWindow(OwnFrame::Ack) == TxWindow::Origin);
+    CHECK(ownTxWindow(OwnFrame::Nak) == TxWindow::Origin);
+    CHECK(ownTxWindow(OwnFrame::Answer) == TxWindow::Origin);
+    CHECK(ownTxWindow(OwnFrame::BotReply) == TxWindow::Client);
+}
+
 TEST(mt_origin_delay, "UNIT-MT-041", "A frame of our own waits 0 to 7 slots, never as long as a client repeat") {
     const uint32_t slot = slotTimeMs(11, 250.0f);     // LongFast
     CHECK(slot == 28 && originWindow() == 8);

@@ -431,8 +431,7 @@ private:
 	void mtStoreKey(uint32_t node, const uint8_t key[32]);
 	bool mtKeyInUse(uint32_t node);
 	uint32_t mtKeyUsers();
-	/* An ACK is an answer: it goes out in the client window at the SNR of the frame it answers,
-	 * with the hop limit given. */
+	/* The ACK of request_id to to, with the hop limit given, in the origin window. */
 	void mtSendAck(uint32_t to, uint32_t request_id, uint8_t hop_limit);
 	/* Our NodeInfo to a node on a channel (kNoChannel: the first one), asking for
 	 * its own (name and public key) when want_response. */

@@ -154,7 +154,7 @@ bool MtRelayPort::sendNodeInfo(uint8_t channel, uint32_t now_ms, const mt::Repea
 	uint8_t frame[mt::kMaxTxFrame];
 	const size_t n = _bridge.buildNodeInfo(channel, frame, sizeof(frame));
 
-	return n > 0 && sendNodeInfoFrame(frame, n, now_ms);
+	return n > 0 && sendNodeInfoFrame(frame, n, now_ms, mt::OwnFrame::Message);
 }
 
 void MtRelayPort::tick(uint32_t now_ms, const mt::RepeaterPrefs &p, uint8_t channel, Source &src)
@@ -167,7 +167,7 @@ void MtRelayPort::tick(uint32_t now_ms, const mt::RepeaterPrefs &p, uint8_t chan
 
 		if (nodeInfoClear(now_ms, p, false) &&
 		    (n = _bridge.buildNodeInfo(channel, frame, sizeof(frame))) > 0) {
-			sendNodeInfoFrame(frame, n, now_ms);
+			sendNodeInfoFrame(frame, n, now_ms, mt::OwnFrame::Message);
 		}
 		mt::Position pos = {};
 
@@ -209,9 +209,9 @@ bool MtRelayPort::nodeInfoClear(uint32_t now_ms, const mt::RepeaterPrefs &p, boo
 	return _util.below(now_ms, kNodeInfoMaxUtil) && _nodeinfo_gate.clear(now_ms, timeout, short_timeout);
 }
 
-bool MtRelayPort::sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms)
+bool MtRelayPort::sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms, mt::OwnFrame kind)
 {
-	if (!send(frame, len)) {
+	if (!send(frame, len, kind)) {
 		return false;
 	}
 	_nodeinfo_gate.sent(now_ms);
@@ -232,7 +232,7 @@ void MtRelayPort::answerNodeInfo(const mt::NodeInfoAsk &ask, uint32_t now_ms, co
 	const size_t n = _bridge.buildNodeInfoReply(on, ask, frame, sizeof(frame));
 
 	if (n > 0) {
-		sendNodeInfoFrame(frame, n, now_ms);
+		sendNodeInfoFrame(frame, n, now_ms, mt::OwnFrame::Answer);
 	}
 }
 
@@ -243,7 +243,7 @@ void MtRelayPort::sendNodeInfoSoon(uint32_t to, uint8_t channel, uint32_t now_ms
 
 	if (_bridge.hasPki() && nodeInfoClear(now_ms, p, true) &&
 	    (n = _bridge.buildNodeInfoTo(channel, to, false, frame, sizeof(frame))) > 0) {
-		sendNodeInfoFrame(frame, n, now_ms);
+		sendNodeInfoFrame(frame, n, now_ms, mt::OwnFrame::Message);
 	}
 }
 
@@ -253,7 +253,7 @@ void MtRelayPort::sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_p
 	const size_t n = _bridge.buildAck(to, request_id, peer_pub, frame, sizeof(frame), hop_limit);
 
 	if (n > 0) {
-		send(frame, n);
+		send(frame, n, mt::OwnFrame::Ack);
 	}
 }
 
@@ -263,7 +263,7 @@ void MtRelayPort::answerTrace(const mt::TraceAsk &ask)
 	const size_t n = _bridge.buildTraceReply(ask, frame, sizeof(frame));
 
 	if (n > 0) {
-		send(frame, n);
+		send(frame, n, mt::OwnFrame::Answer);
 	}
 }
 
@@ -348,7 +348,7 @@ void MtRelayPort::answerPosition(const mt::PositionAsk &ask, uint32_t now_ms, So
 
 	if (n > 0) {
 		_position_gate.sent(now_ms);
-		send(frame, n);
+		send(frame, n, mt::OwnFrame::Answer);
 	}
 }
 
@@ -358,7 +358,7 @@ void MtRelayPort::sendNak(const mt::Nak &nak, uint8_t channel)
 	const size_t n = _bridge.buildNak(channel, nak, frame, sizeof(frame));
 
 	if (n > 0) {
-		send(frame, n);
+		send(frame, n, mt::OwnFrame::Nak);
 	}
 }
 
@@ -388,18 +388,10 @@ void MtRelayPort::formatStats(char *out, size_t cap) const
 		 (unsigned)_stats.kept);
 }
 
-bool MtRelayPort::send(const uint8_t *frame, size_t len)
+bool MtRelayPort::send(const uint8_t *frame, size_t len, mt::OwnFrame kind, int8_t snr_x4)
 {
-	return queueOwn(frame, len, mt::TxWindow::Origin, 0);
-}
+	const mt::TxWindow window = mt::ownTxWindow(kind);
 
-bool MtRelayPort::sendReply(const uint8_t *frame, size_t len, int8_t snr_x4)
-{
-	return queueOwn(frame, len, mt::TxWindow::Client, snr_x4);
-}
-
-bool MtRelayPort::queueOwn(const uint8_t *frame, size_t len, mt::TxWindow window, int8_t snr_x4)
-{
 	if (!_mesh.sendForeign(frame, (int)len, 1, drawDelay(window, snr_x4), (uint8_t)window, snr_x4)) {
 		LOG_WRN("mt: frame not queued (len=%u)", (unsigned)len);
 		return false;

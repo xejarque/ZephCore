@@ -1833,6 +1833,11 @@
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
+      "id": "UNIT-MT-096",
+      "name": "A frame of our own waits in the origin window, ACKs, NAKs and answers included; only a bot's answer waits like a client's repeat",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
       "id": "UNIT-CLIPARSE-001",
       "name": "A plain decimal timestamp is accepted",
       "source": "tests/unit/cli_parse_tests.cpp"

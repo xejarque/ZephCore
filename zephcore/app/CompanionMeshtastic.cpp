@@ -884,7 +884,7 @@ bool CompanionMesh::mtSendChannelText(int ch_idx, uint32_t timestamp, const char
 		mtNoteText(h.id, prefs.node_name);
 		s.len = (uint8_t)(len < sizeof(s.text) ? len : sizeof(s.text));
 		memcpy(s.text, text, s.len);
-		sent = reply_snr ? _mtport.sendReply(frame, n, *reply_snr) : _mtport.send(frame, n);
+		sent = reply_snr ? _mtport.send(frame, n, mt::OwnFrame::BotReply, *reply_snr) : _mtport.send(frame, n);
 	}
 	return true;
 }
