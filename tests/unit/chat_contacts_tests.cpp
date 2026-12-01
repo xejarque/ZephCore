@@ -34,6 +34,11 @@ struct ChatMesh : BaseChatMesh {
     uint8_t onContactRequest(const ContactInfo&, uint32_t, const uint8_t*, uint8_t, uint8_t*) override { return 0; }
     void onContactResponse(const ContactInfo&, const uint8_t*, uint8_t) override {}
     using BaseChatMesh::searchPeersByHash;
+    bool overwrite = false;
+    int overwritten = 0;
+    bool shouldOverwriteWhenFull() const override { return overwrite; }
+    bool isForeignContact(const ContactInfo& c) const override { return c.sync_since != 0; }
+    void onContactOverwrite(const uint8_t*) override { overwritten++; }
     bool forward = false;
     bool allowPacketForward(const mesh::Packet*) override { return forward; }
 };
@@ -149,4 +154,24 @@ TEST(direct_zero_hops, "UNIT-CHAT-006", "A direct packet with no recorded hops i
     f.radio.incoming.push_back({uint8_t((PAYLOAD_TYPE_ACK << 2) | ROUTE_TYPE_DIRECT), 0, 1, 2, 3, 4});
     f.mesh.loop();
     CHECK(f.pool.getOutboundTotal() == 0 && f.radio.attempts == 0 && f.pool.getFreeCount() == 32);
+}
+
+TEST(full_table_evicts, "UNIT-CHAT-007", "A full contact table takes a new contact in place of a Meshtastic node, overwrite off, and reports it") {
+    ChatFixture f;
+    for (int i = 0; i < MAX_CONTACTS; ++i) {
+        ContactInfo c = makeContact(uint8_t(i + 1), ADV_TYPE_CHAT, "mc");
+        c.lastmod = f.rtc.now - 60;
+        CHECK(f.mesh.addContact(c));
+    }
+    ContactInfo late = makeContact(0xF0, ADV_TYPE_CHAT, "late");
+    CHECK(!f.mesh.addContact(late));
+    CHECK(f.mesh.getNumContacts() == MAX_CONTACTS && f.mesh.overwritten == 0);
+
+    ContactInfo *mt = f.mesh.lookupContactByPubKey(makeContact(6, 0, "").id.pub_key, PUB_KEY_SIZE);
+    CHECK(mt != nullptr);
+    mt->sync_since = 42;
+    CHECK(f.mesh.addContact(late));
+    CHECK(f.mesh.overwritten == 1);
+    CHECK(f.mesh.lookupContactByPubKey(late.id.pub_key, PUB_KEY_SIZE) != nullptr);
+    CHECK(f.mesh.lookupContactByPubKey(makeContact(6, 0, "").id.pub_key, PUB_KEY_SIZE) == nullptr);
 }

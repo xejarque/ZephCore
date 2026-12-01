@@ -33,3 +33,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0027](0027-meshtastic-traceroute-of-our-own.md) | Zephtacore: `mt.trace` starts a Meshtastic traceroute, as Meshtastic's TraceRouteModule::startTraceRoute |
 | [0028](0028-meshtastic-origin-window-from-channel-utilisation.md) | Zephtacore: the window of our own Meshtastic frames follows Meshtastic's channel utilisation, MeshCore frames not counted |
 | [0030](0030-offline-queue-in-bytes.md) | The companion's offline queue is sized in bytes, 128 full frames by default |
+| [0031](0031-contact-eviction-meshtastic-first.md) | Zephtacore: a full contact table drops Meshtastic nodes first, and MeshCore contacts not heard in 3 days with overwrite off |

@@ -23,6 +23,7 @@ add_executable(zephcore_unit
   unit/telemetry_text_tests.cpp
   unit/kiss_modem_tests.cpp
   unit/chat_contacts_tests.cpp
+  unit/contact_eviction_tests.cpp
   unit/meshtastic_tests.cpp
   unit/neighbour_tests.cpp
   unit/offline_queue_tests.cpp

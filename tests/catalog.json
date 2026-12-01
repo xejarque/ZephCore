@@ -1966,6 +1966,36 @@
       "id": "UNIT-OFFQ-007",
       "name": "An empty frame is not stored",
       "source": "tests/unit/offline_queue_tests.cpp"
+    },
+    {
+      "id": "UNIT-CHAT-007",
+      "name": "A full contact table takes a new contact in place of a Meshtastic node, overwrite off, and reports it",
+      "source": "tests/unit/chat_contacts_tests.cpp"
+    },
+    {
+      "id": "UNIT-EVICT-001",
+      "name": "A full table drops the Meshtastic node heard longest ago first, before older MeshCore contacts",
+      "source": "tests/unit/contact_eviction_tests.cpp"
+    },
+    {
+      "id": "UNIT-EVICT-002",
+      "name": "With no Meshtastic node, the MeshCore contact not heard in 3 days heard longest ago leaves, overwrite off included",
+      "source": "tests/unit/contact_eviction_tests.cpp"
+    },
+    {
+      "id": "UNIT-EVICT-003",
+      "name": "A MeshCore contact heard in the last 3 days leaves only with overwrite on, the one heard longest ago",
+      "source": "tests/unit/contact_eviction_tests.cpp"
+    },
+    {
+      "id": "UNIT-EVICT-004",
+      "name": "A new Meshtastic node drops a dead MeshCore contact only with overwrite on, and a live one never without it",
+      "source": "tests/unit/contact_eviction_tests.cpp"
+    },
+    {
+      "id": "UNIT-EVICT-005",
+      "name": "Favourites and anonymous slots never leave, and a clock behind a contact does not make it dead",
+      "source": "tests/unit/contact_eviction_tests.cpp"
     }
   ]
 }
