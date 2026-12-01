@@ -32,3 +32,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0026](0026-protocol-cli-namespaces.md) | Protocol namespaces and direct CLI commands |
 | [0027](0027-meshtastic-traceroute-of-our-own.md) | Zephtacore: `mt.trace` starts a Meshtastic traceroute, as Meshtastic's TraceRouteModule::startTraceRoute |
 | [0028](0028-meshtastic-origin-window-from-channel-utilisation.md) | Zephtacore: the window of our own Meshtastic frames follows Meshtastic's channel utilisation, MeshCore frames not counted |
+| [0029](0029-rx-drop-frames-with-crc-flag-off.md) | Received LoRa frames whose header has the CRC flag off are receive errors on the SX126x, LR11xx and LR20xx drivers (SX127x not verified on hardware); TX unchanged |
