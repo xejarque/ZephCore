@@ -26,7 +26,13 @@ is not an anonymous request. Favourites and anonymous slots never leave. In orde
 
 With none of them the new contact is refused, as upstream. "Heard" is `lastmod`, which an advert, a message or a
 NodeInfo moves; a contact whose `lastmod` is ahead of the clock is not taken as dead. The app is told of every
-contact that leaves (`PUSH_CODE_CONTACT_DELETED`), as for upstream's overwrite.
+contact that leaves (`PUSH_CODE_CONTACT_DELETED`), as for upstream's overwrite, and an ACK still awaited for its
+slot is dropped.
+
+Step 2 trusts `lastmod` only once the clock is valid (not before the firmware build): a companion that boots without
+a valid time judges no contact dead, and when the time arrives the contacts stamped before it (before the build)
+count as heard then. A contact the app adds is stamped with the current time, not the one it was exported with. Loading
+the contacts file never makes room: a full table stops the load.
 
 ## Consequences
 

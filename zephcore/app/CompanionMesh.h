@@ -312,6 +312,7 @@ protected:
 	uint8_t getAutoAddMaxHops() const override;
 	void onContactsFull() override;
 	void onContactOverwrite(const uint8_t *pub_key) override;
+	bool isClockValid() override { return _contacts_clock_ok; }
 #if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
 	bool isForeignContact(const ContactInfo &contact) const override;
 #endif
@@ -712,6 +713,10 @@ private:
 	/* Emit a pending SEND_CONFIRMED now. Idempotent. */
 	void vcontactFlushConfirm();
 	bool vcontactClockValid();
+	/* lastmod can judge a contact dead (ADR 0031): the clock was valid when every contact was stamped. */
+	bool _contacts_clock_ok = false;
+	/* The clock just became valid: contacts stamped before it count as heard now. */
+	void contactsClockSynced();
 	bool vcontactReady() {
 		return isVContactEnabled() && !_vcontact_app_hidden && _vcontact_lastmod != 0;
 	}

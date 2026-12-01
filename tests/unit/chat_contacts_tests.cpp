@@ -39,6 +39,7 @@ struct ChatMesh : BaseChatMesh {
     bool shouldOverwriteWhenFull() const override { return overwrite; }
     bool isForeignContact(const ContactInfo& c) const override { return c.sync_since != 0; }
     void onContactOverwrite(const uint8_t*) override { overwritten++; }
+    bool isClockValid() override { return true; }
     bool forward = false;
     bool allowPacketForward(const mesh::Packet*) override { return forward; }
 };

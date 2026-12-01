@@ -1996,6 +1996,11 @@
       "id": "UNIT-EVICT-005",
       "name": "Favourites and anonymous slots never leave, and a clock behind a contact does not make it dead",
       "source": "tests/unit/contact_eviction_tests.cpp"
+    },
+    {
+      "id": "UNIT-EVICT-006",
+      "name": "With the clock not set no MeshCore contact counts as dead; Meshtastic nodes still make room",
+      "source": "tests/unit/contact_eviction_tests.cpp"
     }
   ]
 }

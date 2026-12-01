@@ -123,6 +123,8 @@ protected:
   virtual void onContactOverwrite(const uint8_t* pub_key) {};
   // ZEPHCORE: a contact another protocol's bridge added (a Meshtastic node); the first to make room.
   virtual bool isForeignContact(const ContactInfo& contact) const { return false; }
+  // ZEPHCORE: the clock, and every contact's lastmod, can be trusted to judge a contact dead.
+  virtual bool isClockValid() { return false; }
   virtual void onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) = 0;
   virtual ContactInfo* processAck(const uint8_t *data) = 0;
   virtual void onContactPathUpdated(const ContactInfo& contact) = 0;

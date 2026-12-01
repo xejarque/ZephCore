@@ -22,9 +22,9 @@ ContactInfo contact(uint8_t id, uint32_t heard, bool foreign = false, bool fav =
 
 bool foreign(const ContactInfo &c) { return c.sync_since != 0; }
 
-int pick(const ContactInfo *c, int n, bool new_foreign, bool overwrite)
+int pick(const ContactInfo *c, int n, bool new_foreign, bool overwrite, bool clock_valid = true)
 {
-    return contact_eviction::pick(c, n, kNow, new_foreign, overwrite, foreign);
+    return contact_eviction::pick(c, n, kNow, clock_valid, new_foreign, overwrite, foreign);
 }
 
 } // namespace
@@ -64,4 +64,11 @@ TEST(evict_never_fav_or_anon, "UNIT-EVICT-005", "Favourites and anonymous slots 
     c[2].type = ADV_TYPE_NONE;
     CHECK(pick(c, 4, false, false) == -1);
     CHECK(pick(c, 4, false, true) == 3);
+}
+
+TEST(evict_no_clock, "UNIT-EVICT-006", "With the clock not set no MeshCore contact counts as dead; Meshtastic nodes still make room") {
+    ContactInfo c[] = {contact(1, kNow - 9 * kDay), contact(2, kNow - 1 * kDay, true)};
+    CHECK(pick(c, 1, false, false, false) == -1);
+    CHECK(pick(c, 2, false, false, false) == 1);
+    CHECK(pick(c, 1, false, true, false) == 0);
 }

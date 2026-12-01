@@ -1,6 +1,6 @@
 #include "BaseChatMesh.h"
 #include <mesh/Utils.h>
-#include "ContactEviction.h"  // ZEPHCORE
+#include "ContactEviction.h"  // ZEPHCORE: ADR 0031
 
 // ZEPHCORE: libc headers that Arduino.h pulls in upstream, and the log module
 // backing MESH_DEBUG_PRINTLN (see MeshCore.h).
@@ -88,25 +88,38 @@ ContactInfo* BaseChatMesh::allocateContactSlot(bool transient_only, bool foreign
     return &contacts[num_contacts++];
   // ZEPHCORE: a full table makes room as ADR 0031 says, overwrite off included.
   } else if (!transient_only) {
-    int idx = contact_eviction::pick(contacts, num_contacts, getRTCClock()->getCurrentTime(), foreign,
-                                     shouldOverwriteWhenFull(),
+    int idx = contact_eviction::pick(contacts, num_contacts, getRTCClock()->getCurrentTime(), isClockValid(),
+                                     foreign, shouldOverwriteWhenFull(),
                                      [this](const ContactInfo& c) { return isForeignContact(c); });
     if (idx >= 0) {
       onContactOverwrite(contacts[idx].id.pub_key);
       return &contacts[idx];
     }
-  } else {
+    return NULL;
+  // ZEPHCORE: end
+  } else if (transient_only || shouldOverwriteWhenFull()) {
     int oldest_idx = -1;
     uint32_t oldest_lastmod = 0xFFFFFFFF;
     for (int i = 0; i < num_contacts; i++) {
-      // transient/anon requests only ever recycle an existing anon slot
-      if (contacts[i].type == ADV_TYPE_NONE && contacts[i].lastmod < oldest_lastmod) {
-        oldest_lastmod = contacts[i].lastmod;
-        oldest_idx = i;
+      if (transient_only) {
+        // transient/anon requests only ever recycle an existing anon slot
+        if (contacts[i].type == ADV_TYPE_NONE && contacts[i].lastmod < oldest_lastmod) {
+          oldest_lastmod = contacts[i].lastmod;
+          oldest_idx = i;
+        }
+      } else {
+        bool is_favourite = (contacts[i].flags & 0x01) != 0;
+        if (!is_favourite && contacts[i].lastmod < oldest_lastmod && contacts[i].type != ADV_TYPE_NONE) {
+          oldest_lastmod = contacts[i].lastmod;
+          oldest_idx = i;
+        }
       }
     }
     if (oldest_idx >= 0) {
-      // NOTE: do NOT call onContactOverwrite() for a recycled anon slot
+      if (!transient_only) {
+        // NOTE: do NOT call onContactOverwrite() for a recycled anon slot
+        onContactOverwrite(contacts[oldest_idx].id.pub_key);
+      }
       return &contacts[oldest_idx];
     }
   }
