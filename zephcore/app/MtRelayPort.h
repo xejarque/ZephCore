@@ -139,7 +139,8 @@ private:
 	neighbours::Table _neighbours;
 	mt::ZeroHop _zerohop;
 	mt::Timer _nodeinfo, _telemetry;
-	mt::ChannelUtil _util;
+	mt::ChannelUtil _util;     /* every frame: the radio's share of the channel, for NodeInfo */
+	mt::ChannelUtil _mt_util;  /* Meshtastic frames alone, as an official node measures it */
 	mt::OnlineNodes _online;
 	mt::NodeInfoGate _nodeinfo_gate;
 	mt::PositionReplyGate _position_gate;

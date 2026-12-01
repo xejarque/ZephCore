@@ -241,6 +241,23 @@ TEST(dispatch_foreign_rx_airtime, "UNIT-DISPATCH-022", "A consumed foreign frame
     CHECK(f.dispatcher.getReceiveAirTime() == 160);
 }
 
+TEST(dispatch_foreign_airtime_total, "UNIT-DISPATCH-037", "Foreign airtime counts the foreign frames heard and sent, and no MeshCore one") {
+    Fixture f; f.begin();
+    std::vector<uint8_t> frame(40, 7);
+    CHECK(f.dispatcher.sendForeign(frame.data(), (int)frame.size(), 1, 0));
+    f.dispatcher.loop(); f.complete();
+    CHECK(f.dispatcher.getForeignAirTime() == 60);
+    f.dispatcher.sendPacket(f.packet(), 2, 0); f.dispatcher.loop(); f.complete();
+    CHECK(f.dispatcher.getForeignAirTime() == 60 && f.dispatcher.getTotalAirTime() == 160);
+    const std::vector<uint8_t> meshcore = {9, 0, 0xAA}, other(30, 0xDE);
+    f.radio.incoming = {other};
+    f.dispatcher.consume_foreign = true; f.dispatcher.loop();
+    CHECK(f.dispatcher.getForeignAirTime() == 120);
+    f.radio.incoming = {meshcore};
+    f.dispatcher.consume_foreign = false; f.dispatcher.loop();
+    CHECK(f.dispatcher.getForeignAirTime() == 120 && f.dispatcher.getReceiveAirTime() == 160);
+}
+
 TEST(dispatch_foreign_queue, "UNIT-DISPATCH-023", "Foreign frames in the queue are counted, and the lowest priority leaves after a due MeshCore packet") {
     Fixture f; f.begin();
     CHECK(f.dispatcher.getForeignQueued() == 0);

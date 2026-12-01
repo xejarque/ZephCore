@@ -1718,7 +1718,7 @@ TEST(mt_own_window, "UNIT-MT-096", "A frame of our own waits in the origin windo
     CHECK(ownTxWindow(OwnFrame::BotReply) == TxWindow::Client);
 }
 
-TEST(mt_origin_delay, "UNIT-MT-041", "A frame of our own waits 0 to 7 slots, never as long as a client repeat") {
+TEST(mt_origin_delay, "UNIT-MT-041", "On a quiet channel a frame of our own waits 0 to 7 slots, never as long as a client repeat") {
     const uint32_t slot = slotTimeMs(11, 250.0f);     // LongFast
     CHECK(slot == 28 && originWindow(0) == 8);
     CHECK(originDelayMs(slot, 0) == 0 && originDelayMs(slot, 7) == 7 * slot);

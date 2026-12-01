@@ -25,6 +25,7 @@ Dispatcher::Dispatcher(Radio& radio, MillisecondClock& ms, PacketManager& mgr)
   outbound = NULL;
   outbound_priority = 0;
   total_air_time = rx_air_time = 0;
+  foreign_air_time = 0;  // ZEPHCORE
   next_tx_time = 0;
   cad_busy_start = 0;
   lbt_busy_start = 0;
@@ -149,6 +150,7 @@ void Dispatcher::loop() {
                                          : _radio->getEstAirtimeFor(outbound->getRawLength());
       MESH_DEBUG_PRINTLN("TX complete: air=%ums wall=%ums", t, (uint32_t)_ms->getMillis() - outbound_start);
       total_air_time += t;
+      if (outbound->isForeign()) foreign_air_time += t;  // ZEPHCORE
 
       updateTxBudget();
 
@@ -344,7 +346,9 @@ bool Dispatcher::checkRecv() {
       heard = true;
       // ZEPHCORE: a foreign frame is not a MeshCore raw packet: it is not logged as one.
       if (onRecvForeign(raw, len, _radio->getLastSNR(), _radio->getLastRSSI())) {
-        rx_air_time += _radio->getEstForeignAirtimeFor(len);  // on the air all the same
+        uint32_t air = _radio->getEstForeignAirtimeFor(len);  // on the air all the same
+        rx_air_time += air;
+        foreign_air_time += air;
         continue;
       }
       logRxRaw(_radio->getLastSNR(), _radio->getLastRSSI(), raw, len);

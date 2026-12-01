@@ -33,5 +33,5 @@ RX and TX (`RadioLibInterface::onNotify`, `setTransmitDelay`).
 - On a saturated channel a Meshtastic frame can keep redrawing, as it does in Meshtastic. At most 8 wait; past that a repeat
   is shed.
 - Left out: the window of our own Meshtastic frames stays 2^3 (Meshtastic scales it with channel utilisation; done
-  since, see `docs/ARCHITECTURE.md`), `client_base`
+  since, ADR 0028), `client_base`
   has no late clamp for favourites, and the slot time covers sub-GHz only.

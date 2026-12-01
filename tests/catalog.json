@@ -899,7 +899,7 @@
     },
     {
       "id": "UNIT-MT-041",
-      "name": "A frame of our own waits 0 to 7 slots, never as long as a client repeat",
+      "name": "On a quiet channel a frame of our own waits 0 to 7 slots, never as long as a client repeat",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
@@ -1715,6 +1715,11 @@
     {
       "id": "UNIT-DISPATCH-036",
       "name": "A chip that is not command-ready keeps a due packet's schedule; only a busy channel draws it again",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
+      "id": "UNIT-DISPATCH-037",
+      "name": "Foreign airtime counts the foreign frames heard and sent, and no MeshCore one",
       "source": "tests/unit/dispatcher_tests.cpp"
     },
     {
