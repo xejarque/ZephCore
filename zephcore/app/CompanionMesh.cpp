@@ -455,10 +455,10 @@ void CompanionMesh::addToOfflineQueue(const uint8_t *data, size_t len)
 
 	LOG_DBG("addToOfflineQueue: len=%u type=0x%02x count_before=%d", (unsigned)len, data[0],
 		_offline_queue.count());
-	/* Full: the oldest channel messages make room, as upstream. With none the new
-	 * frame is dropped, never one the app has not been sent yet. */
+	/* Full: the oldest channel messages make room, as upstream. When they cannot,
+	 * the new frame is dropped, never one the app has not been sent yet. */
 	switch (_offline_queue.push(data, len, isChannelMessage, &head_dropped)) {
-	case OfflineQueue<OFFLINE_QUEUE_BYTES, 172>::Push::DROPPED_NEW:
+	case OfflineQueue<OFFLINE_QUEUE_BYTES, MAX_FRAME_SIZE>::Push::DROPPED_NEW:
 		LOG_WRN("offline queue full, dropped new frame type=0x%02x", data[0]);
 		return;
 	default:

@@ -59,7 +59,7 @@
 #ifdef CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES
 #define OFFLINE_QUEUE_BYTES CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES
 #else
-#define OFFLINE_QUEUE_BYTES (16 * 173)
+#define OFFLINE_QUEUE_BYTES (16 * (MAX_FRAME_SIZE + 1))
 #endif
 
 #ifdef CONFIG_ZEPHCORE_ACK_TABLE_SIZE
@@ -489,7 +489,7 @@ private:
 	uint32_t _contact_iter_lastmod;
 	uint32_t _contact_iter_since;  /* only contacts with lastmod > this */
 
-	OfflineQueue<OFFLINE_QUEUE_BYTES, 172> _offline_queue;
+	OfflineQueue<OFFLINE_QUEUE_BYTES, MAX_FRAME_SIZE> _offline_queue;
 	bool _sync_pending;  /* the last peeked message is not yet ACKed by the app */
 
 	struct AckEntry {

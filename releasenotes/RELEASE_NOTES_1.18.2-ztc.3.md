@@ -37,9 +37,9 @@ Based on ZephCore `1.18.2-zephcore`.
 
 ## Companion
 
-- The messages a companion keeps while the app is away take only their own length. The queue uses half the RAM
-  (22 KB) and holds about 300 typical messages instead of 256; never fewer than 128. On the T-Beam it is 16 KB,
-  about 230 messages. Build option `CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES` replaces `CONFIG_ZEPHCORE_OFFLINE_QUEUE_SIZE`.
+- The messages a companion keeps while the app is away take only their own length. The queue uses about half the
+  RAM (22 KB) and holds about 300 typical messages instead of 256; never fewer than 128. On the T-Beam it is 16 KB,
+  about 230 messages. The longest messages no longer lose their last 4 characters in the queue. Build option `CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES` replaces `CONFIG_ZEPHCORE_OFFLINE_QUEUE_SIZE`.
 
 ## CLI
 

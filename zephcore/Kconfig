@@ -372,12 +372,12 @@ config ZEPHCORE_MAX_CHANNELS
 
 config ZEPHCORE_OFFLINE_QUEUE_BYTES
 	int "Offline message queue size in bytes"
-	default 22144
-	range 173 1048576
+	default 22656
+	range 177 1048576
 	help
 	  RAM the companion keeps for frames the app has not fetched yet. A
-	  frame takes its own length plus one byte, at most 173 B, so the
-	  default holds at least 128 frames and about 300 of a typical message.
+	  frame takes its own length plus one byte, at most 177 B, so the
+	  default holds at least 128 frames.
 
 config ZEPHCORE_ACK_TABLE_SIZE
 	int "ACK tracking table size"

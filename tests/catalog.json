@@ -1956,6 +1956,16 @@
       "id": "UNIT-OFFQ-005",
       "name": "Dropping the frame peek returned is reported, so the app's pending confirm is cancelled",
       "source": "tests/unit/offline_queue_tests.cpp"
+    },
+    {
+      "id": "UNIT-OFFQ-006",
+      "name": "Room freed at the start by confirmed frames is used again, the frames keeping their order",
+      "source": "tests/unit/offline_queue_tests.cpp"
+    },
+    {
+      "id": "UNIT-OFFQ-007",
+      "name": "An empty frame is not stored",
+      "source": "tests/unit/offline_queue_tests.cpp"
     }
   ]
 }

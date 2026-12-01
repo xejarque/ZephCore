@@ -89,3 +89,24 @@ TEST(offq_head, "UNIT-OFFQ-005", "Dropping the frame peek returned is reported, 
     CHECK(push(q, frame(0x07, 9, 3), &head) && head);
     CHECK(q.count() == 2 && peek(q) == frame(0x07, 9, 2));
 }
+
+TEST(offq_wrap, "UNIT-OFFQ-006", "Room freed at the start by confirmed frames is used again, the frames keeping their order") {
+    OfflineQueue<30, 9> q;
+    CHECK(push(q, frame(0x07, 9, 1)) && push(q, frame(0x07, 9, 2)) && push(q, frame(0x07, 9, 3)));
+    q.pop();
+    CHECK(push(q, frame(0x07, 9, 4)));
+    CHECK(q.count() == 3 && q.used() == 30);
+    CHECK(peek(q) == frame(0x07, 9, 2)); q.pop();
+    CHECK(peek(q) == frame(0x07, 9, 3)); q.pop();
+    CHECK(peek(q) == frame(0x07, 9, 4)); q.pop();
+    CHECK(q.count() == 0 && q.used() == 0);
+}
+
+TEST(offq_empty_frame, "UNIT-OFFQ-007", "An empty frame is not stored") {
+    OfflineQueue<20, 9> q;
+    const uint8_t none[1] = {0};
+    bool head = true;
+    using Q = OfflineQueue<20, 9>;
+    CHECK(q.push(none, 0, isChannel, &head) == Q::Push::DROPPED_NEW && !head);
+    CHECK(q.count() == 0 && q.used() == 0);
+}
