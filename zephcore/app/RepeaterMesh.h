@@ -183,7 +183,7 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   void mtFormatNeighbours(char* reply, size_t cap, size_t page, bool recent) const;
 #endif
   mesh::GroupChannel _ping_channel;  // PING_MC_CHANNEL
-  ping::MeshCoreNames _ping_mc_names;
+  ping::MeshCoreNames _mc_names;  // repeater adverts: ping hops and neighbours
   ping::Stats _ping_stats = {};
   RateLimiter _ping_limit_mc{ping::kAnswersPerWindow, ping::kAnswerWindowS};
   RateLimiter _ping_limit_mt{ping::kAnswersPerWindow, ping::kAnswerWindowS};

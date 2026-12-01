@@ -138,10 +138,10 @@ struct Heard {
 /* The name of the node behind a hash: 0 unknown, 1 known, 2 known among several that share it. */
 typedef int (*NameFn)(void *ctx, Protocol w, const uint8_t *hash, uint8_t size, char *out, size_t cap);
 
-/* A verified advert names a hop only while the bot is on, and only a repeater's advert with a name. */
-inline bool learnsName(bool bot_on, bool repeater, const char *name)
+/* Only a verified repeater advert with a name names a hop or a neighbour. */
+inline bool learnsName(bool repeater, const char *name)
 {
-	return bot_on && repeater && name && name[0];
+	return repeater && name && name[0];
 }
 
 class MeshCoreNames {

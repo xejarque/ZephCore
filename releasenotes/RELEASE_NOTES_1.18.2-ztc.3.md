@@ -40,3 +40,5 @@ Based on ZephCore `1.18.2-zephcore`.
 - Extensions now use `mt.*`, `mc.*` or `zc.*`. Run a setting alone to read it, or add a value to change it. For example, `mt.relay essential` sets the relay mode. Use `help` and `help <key>` to browse the tree.
 - The web configurator and node backup tool detect the command syntax used by the connected firmware. Existing backup files still work.
 - The previous `get z.*` and `set z.*` syntax is removed from the CLI. Update scripts before running them on this release.
+- A repeater's `mc.neighbors` shows each neighbour's name, from its last advert (up to 10 bytes), instead of the
+  first bytes of its key in hex. The repeater now learns those names with the ping bot off too.

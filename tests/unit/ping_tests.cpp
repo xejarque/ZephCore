@@ -147,12 +147,11 @@ TEST(ping_mc_names_sanitize, "UNIT-PING-020", "A learned name cannot break the a
 	CHECK(std::string(out) == "X__[Bob]_");
 }
 
-TEST(ping_mc_names_filter, "UNIT-PING-021", "The repeater learns names only from named repeater adverts while the MeshCore bot is on") {
-	CHECK(ping::learnsName(true, true, "Montjuic"));
-	CHECK(!ping::learnsName(false, true, "Montjuic"));
-	CHECK(!ping::learnsName(true, false, "Ana"));
-	CHECK(!ping::learnsName(true, true, nullptr));
-	CHECK(!ping::learnsName(true, true, ""));
+TEST(ping_mc_names_filter, "UNIT-PING-021", "The repeater learns names only from named repeater adverts, with the MeshCore bot on or off") {
+	CHECK(ping::learnsName(true, "Montjuic"));
+	CHECK(!ping::learnsName(false, "Ana"));
+	CHECK(!ping::learnsName(true, nullptr));
+	CHECK(!ping::learnsName(true, ""));
 }
 
 TEST(ping_mt_route, "UNIT-PING-003", "Meshtastic: the last relay only, by name or in hex") {

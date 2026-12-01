@@ -600,7 +600,7 @@ void RepeaterMesh::onGroupDataRecv(mesh::Packet* packet, uint8_t type, const mes
                              {packet->path, packet->getPathHashSize(), hops}};
 
   if (ping::reply(_prefs.ping, _ping_stats.mc, ping::PROTO_MC, (const char*)&data[5], heard,
-                  ping::MeshCoreNames::lookup, &_ping_mc_names,
+                  ping::MeshCoreNames::lookup, &_mc_names,
                   out, sizeof(out), &_ping_limit_mc, getRTCClock()->getCurrentTime()) == 0) {
     return;
   }
@@ -904,16 +904,14 @@ void RepeaterMesh::onAdvertRecv(mesh::Packet* packet, const mesh::Identity& id, 
 	const uint8_t hops = packet->getPathHashCount();
 
 	_timesync.onAdvertHeard(id.pub_key, timestamp, hops, (uint32_t)(k_uptime_get() / 1000));
-	if (hops == 0 || _prefs.ping.mc.enable) {
-		AdvertDataParser parser(app_data, app_data_len);
-		const bool repeater = parser.isValid() && parser.getType() == ADV_TYPE_REPEATER;
+	AdvertDataParser parser(app_data, app_data_len);
+	const bool repeater = parser.isValid() && parser.getType() == ADV_TYPE_REPEATER;
 
-		if (repeater && hops == 0) {
-			putNeighbour(id, timestamp, packet->getSNR());
-		}
-		if (ping::learnsName(_prefs.ping.mc.enable, repeater, parser.hasName() ? parser.getName() : nullptr)) {
-			_ping_mc_names.note(id.pub_key, parser.getName(), timestamp);
-		}
+	if (repeater && hops == 0) {
+		putNeighbour(id, timestamp, packet->getSNR());
+	}
+	if (ping::learnsName(repeater, parser.hasName() ? parser.getName() : nullptr)) {
+		_mc_names.note(id.pub_key, parser.getName(), timestamp);
 	}
 }
 
@@ -1432,19 +1430,28 @@ void RepeaterMesh::formatNeighborsReply(char* reply, size_t cap) {
 namespace {
 class McNeighbours : public neighbours::List {
 public:
-  McNeighbours(const NeighbourInfo* n, uint32_t now) : _n(n), _now(now) {}
+  McNeighbours(const NeighbourInfo* n, const ping::MeshCoreNames& names, uint32_t now) : _n(n), _names(names), _now(now) {}
   size_t size() const override { return MAX_NEIGHBOURS; }
   bool key(size_t i, int8_t& snr_x4, uint32_t& age_s) const override {
     snr_x4 = _n[i].snr;
     age_s = _now > _n[i].heard_timestamp ? _now - _n[i].heard_timestamp : 0;
     return _n[i].heard_timestamp != 0;
   }
+  /* The name of its last advert, else the first 4 bytes of its key in hex. */
   void row(size_t i, neighbours::Row& r) const override {
+    char name[neighbours::kNameMax + 1];
+
     key(i, r.snr_x4, r.age_s);
-    mesh::Utils::toHex(r.name, _n[i].id.pub_key, 4);
+    if (ping::MeshCoreNames::lookup(const_cast<ping::MeshCoreNames*>(&_names), ping::PROTO_MC,
+                                    _n[i].id.pub_key, 3, name, sizeof(name)) == 1) {
+      neighbours::setRowName(r, name);
+    } else {
+      mesh::Utils::toHex(r.name, _n[i].id.pub_key, 4);
+    }
   }
 private:
   const NeighbourInfo* _n;
+  const ping::MeshCoreNames& _names;
   uint32_t _now;
 };
 }
@@ -1452,7 +1459,7 @@ private:
 
 void RepeaterMesh::formatMcNeighbours(char* reply, size_t cap, size_t page, bool recent) {
 #if MAX_NEIGHBOURS > 0
-  neighbours::format(reply, cap, "MeshCore neighbors", McNeighbours(neighbours, getRTCClock()->getCurrentTime()), page, recent);
+  neighbours::format(reply, cap, "MeshCore neighbors", McNeighbours(neighbours, _mc_names, getRTCClock()->getCurrentTime()), page, recent);
 #else
   snprintf(reply, cap, "MeshCore neighbors: -none-");
 #endif

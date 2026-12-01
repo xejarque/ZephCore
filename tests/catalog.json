@@ -1614,7 +1614,7 @@
     },
     {
       "id": "UNIT-PING-021",
-      "name": "The repeater learns names only from named repeater adverts while the MeshCore bot is on",
+      "name": "The repeater learns names only from named repeater adverts, with the MeshCore bot on or off",
       "source": "tests/unit/ping_tests.cpp"
     },
     {
