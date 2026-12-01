@@ -1,4 +1,5 @@
 #include "test.h"
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -2530,6 +2531,37 @@ TEST(mt_key_file_epoch, "UNIT-MT-098", "The key file asks its epoch only when it
     auto keep_one = [](uint32_t n, void *) { return n == 1; };
     CHECK(f.put("", 4, k, 2, keep_one, &ctx, epoch) == MTKEY_STORED);  // new epoch: rewritten, room made
     CHECK(g_mtkeys.size() == 2 && g_mtkeys[0].first == 1 && g_mtkeys[1].first == 4);
+}
+
+TEST(mt_key_file_find, "UNIT-MT-099", "A key file read a block at a time finds a node's first record, counts every whole record and stops at a torn last one") {
+    std::vector<uint8_t> file;
+    for (uint32_t n = 1; n <= 16; n++) {                            // two whole blocks and two records more
+        uint8_t rec[MTKEY_REC_SZ];
+        memcpy(rec, &n, 4);
+        memset(rec + 4, (int)n, 32);
+        file.insert(file.end(), rec, rec + sizeof(rec));
+    }
+    const uint32_t dup = 9;
+    file.insert(file.end(), (const uint8_t *)&dup, (const uint8_t *)&dup + 4);
+    file.insert(file.end(), 32, 0xEE);                              // a second record of node 9
+    file.insert(file.end(), 10, 0xAA);                              // torn by a power cut mid-append
+    auto finds = [&](uint32_t node, uint8_t key[32], uint32_t *count) {
+        size_t at = 0;
+        auto read = [&](uint8_t *buf, size_t cap) {
+            const size_t n = std::min(cap, file.size() - at);
+            memcpy(buf, file.data() + at, n);
+            at += n;
+            return (long)n;
+        };
+        return mtkeys_find(read, node, key, count);
+    };
+    uint8_t key[32];
+    uint32_t count = 0;
+    CHECK(finds(16, key, &count) && key[0] == 16 && count == 17);   // past the first block
+    CHECK(finds(9, key, &count) && key[0] == 9);                    // the first record wins
+    CHECK(!finds(99, key, &count) && count == 17);
+    file.clear();
+    CHECK(!finds(1, key, &count) && count == 0);
 }
 
 TEST(mt_direct_max_text, "UNIT-MT-074", "A direct text of the app's maximum length is built and arrives whole past MeshCore's payload size, and a text too long for the frame is refused") {

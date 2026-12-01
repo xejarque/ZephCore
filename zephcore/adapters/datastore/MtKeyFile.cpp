@@ -10,14 +10,9 @@
 #include <zephyr/logging/log.h>
 LOG_MODULE_REGISTER(zephcore_mtkeys, CONFIG_ZEPHCORE_DATASTORE_LOG_LEVEL);
 
-static constexpr size_t MTKEY_REC_SZ = 36;  /* node u32 LE + X25519 key */
-
 bool mtkeys_scan(const char *path, uint32_t node, uint8_t key[32], uint32_t *count)
 {
 	struct fs_file_t file;
-	uint8_t rec[MTKEY_REC_SZ];
-	uint32_t n = 0;
-	bool found = false;
 
 	*count = 0;
 	if (!zephcore_fs_exists(path)) {
@@ -27,18 +22,10 @@ bool mtkeys_scan(const char *path, uint32_t node, uint8_t key[32], uint32_t *cou
 	if (fs_open(&file, path, FS_O_READ) < 0) {
 		return false;
 	}
-	while (fs_read(&file, rec, MTKEY_REC_SZ) == (ssize_t)MTKEY_REC_SZ) {
-		uint32_t rn;
+	const bool found = mtkeys_find([&file](uint8_t *buf, size_t cap) { return fs_read(&file, buf, cap); },
+				       node, key, count);
 
-		memcpy(&rn, rec, 4);
-		n++;
-		if (rn == node && !found) {
-			memcpy(key, rec + 4, 32);
-			found = true;
-		}
-	}
 	fs_close(&file);
-	*count = n;
 	return found;
 }
 

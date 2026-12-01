@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 #include <helpers/meshtastic/MtKeyCache.h>
@@ -14,6 +15,41 @@ enum MtKeyResult { MTKEY_STORED, MTKEY_SAME, MTKEY_CONFLICT, MTKEY_FAILED };
 typedef bool (*MtKeyKeep)(uint32_t node, void *ctx);
 /* What keep() answers from; a full file is rewritten again only once it changes. */
 typedef uint32_t (*MtKeyEpoch)(void *ctx);
+
+static constexpr size_t MTKEY_REC_SZ = 36;  /* node u32 LE + X25519 key */
+static constexpr size_t MTKEY_SCAN_RECS = 7;  /* records read at once */
+
+/* The first record of node among those read(buf, cap) gives, MTKEY_SCAN_RECS at a time, up to
+ * the first read that is not whole records or fills less than buf; *count is the number of
+ * whole records. */
+template <class Read> bool mtkeys_find(Read read, uint32_t node, uint8_t key[32], uint32_t *count)
+{
+	uint8_t buf[MTKEY_SCAN_RECS * MTKEY_REC_SZ];
+	bool found = false;
+
+	*count = 0;
+	for (;;) {
+		const long n = (long)read(buf, sizeof(buf));
+
+		if (n <= 0) {
+			break;
+		}
+		for (long at = 0; at + (long)MTKEY_REC_SZ <= n; at += MTKEY_REC_SZ) {
+			uint32_t rn;
+
+			memcpy(&rn, buf + at, 4);
+			(*count)++;
+			if (rn == node && !found) {
+				memcpy(key, buf + at + 4, 32);
+				found = true;
+			}
+		}
+		if (n != (long)sizeof(buf)) {
+			break;
+		}
+	}
+	return found;
+}
 
 /* The record of node, or false; *count is the number of records. */
 bool mtkeys_scan(const char *path, uint32_t node, uint8_t key[32], uint32_t *count);

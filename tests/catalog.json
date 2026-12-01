@@ -1798,6 +1798,11 @@
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
+      "id": "UNIT-MT-099",
+      "name": "A key file read a block at a time finds a node's first record, counts every whole record and stops at a torn last one",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
       "id": "UNIT-MT-090",
       "name": "The stored-node set forgets the oldest and the removed; a full key file keeps nodes online and drops only the first others",
       "source": "tests/unit/meshtastic_tests.cpp"
