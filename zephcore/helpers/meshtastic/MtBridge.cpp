@@ -197,9 +197,11 @@ uint32_t rebroadcastDelayMs(uint32_t slot_ms, uint32_t r)
 	return (2U * kCwMax + r) * slot_ms;
 }
 
-uint32_t originWindow()
+uint32_t originWindow(uint32_t util_pct)
 {
-	return 1U << kCwMin;
+	const uint32_t pct = util_pct < 100U ? util_pct : 100U;
+
+	return 1U << (kCwMin + pct * (kCwMax - kCwMin) / 100U);
 }
 
 uint32_t originDelayMs(uint32_t slot_ms, uint32_t r)
@@ -270,11 +272,11 @@ uint32_t relayWindow(int8_t snr_x4, bool early)
 	return early ? 2U * cw : 1U << cw;
 }
 
-uint32_t windowSlots(TxWindow w, int8_t snr_x4)
+uint32_t windowSlots(TxWindow w, int8_t snr_x4, uint32_t util_pct)
 {
 	switch (w) {
 	case TxWindow::Origin:
-		return originWindow();
+		return originWindow(util_pct);
 	case TxWindow::Router:
 		return relayWindow(snr_x4, true);
 	default:

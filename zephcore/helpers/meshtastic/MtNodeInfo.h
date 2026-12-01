@@ -31,16 +31,22 @@ public:
 		_noted = true;
 	}
 
-	/* AirTime::isTxAllowedChannelUtil: busy less than percent of the last minute. */
-	bool below(uint32_t now_ms, uint32_t percent)
+	/* AirTime::isTxAllowedChannelUtil: busy less than limit percent of the last minute. */
+	bool below(uint32_t now_ms, uint32_t limit)
 	{
-		uint32_t busy = 0;
+		return percent(now_ms) < limit;
+	}
+
+	/* AirTime::channelUtilizationPercent, rounded down. */
+	uint32_t percent(uint32_t now_ms)
+	{
+		uint64_t busy = 0;
 
 		advance(now_ms);
 		for (uint32_t b : _busy) {
 			busy += b;
 		}
-		return (uint64_t)busy * 100u < (uint64_t)percent * kBucketMs * kBuckets;
+		return (uint32_t)(busy * 100u / ((uint64_t)kBucketMs * kBuckets));
 	}
 
 private:

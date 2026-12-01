@@ -1562,12 +1562,12 @@ TEST(mt_tx_windows, "UNIT-MT-073", "Each role draws from its window, and a late 
     CHECK(relayTxWindow(ROLE_CLIENT) == TxWindow::Client && relayTxWindow(ROLE_REPEATER) == TxWindow::Client);
     CHECK(relayTxWindow(ROLE_CLIENT_BASE) == TxWindow::Client);
     const uint32_t slot = 12;
-    CHECK(windowSlots(TxWindow::Origin, 40) == 8 && windowDelayMs(TxWindow::Origin, 40, slot, 7) == 7 * slot);
+    CHECK(windowSlots(TxWindow::Origin, 40, 0) == 8 && windowDelayMs(TxWindow::Origin, 40, slot, 7) == 7 * slot);
     for (int snr = -80; snr <= 40; snr += 4) {
         const int8_t s = (int8_t)snr;
         const uint32_t w = 1u << rebroadcastCw(s);
-        CHECK(windowSlots(TxWindow::Client, s) == w && windowSlots(TxWindow::Late, s) == w && windowSlots(TxWindow::LateHeard, s) == w);
-        CHECK(windowSlots(TxWindow::Router, s) == 2u * rebroadcastCw(s));
+        CHECK(windowSlots(TxWindow::Client, s, 0) == w && windowSlots(TxWindow::Late, s, 0) == w && windowSlots(TxWindow::LateHeard, s, 0) == w);
+        CHECK(windowSlots(TxWindow::Router, s, 0) == 2u * rebroadcastCw(s));
         CHECK(windowDelayMs(TxWindow::Late, s, slot, w - 1) == (16 + w - 1) * slot);
         CHECK(windowDelayMs(TxWindow::LateHeard, s, slot, 0) == (32 + w) * slot);      // after the worst case
         CHECK(windowDelayMs(TxWindow::LateHeard, s, slot, w - 1) < 2 * (16 + w) * slot);  // Meshtastic's clamp
@@ -1720,11 +1720,37 @@ TEST(mt_own_window, "UNIT-MT-096", "A frame of our own waits in the origin windo
 
 TEST(mt_origin_delay, "UNIT-MT-041", "A frame of our own waits 0 to 7 slots, never as long as a client repeat") {
     const uint32_t slot = slotTimeMs(11, 250.0f);     // LongFast
-    CHECK(slot == 28 && originWindow() == 8);
+    CHECK(slot == 28 && originWindow(0) == 8);
     CHECK(originDelayMs(slot, 0) == 0 && originDelayMs(slot, 7) == 7 * slot);
-    for (uint32_t r = 0; r < originWindow(); r++) {
+    for (uint32_t r = 0; r < originWindow(0); r++) {
         CHECK(originDelayMs(slot, r) < rebroadcastDelayMs(slot, 0));  // the first slot a client repeat can take
     }
+}
+
+TEST(mt_origin_util, "UNIT-MT-097", "The window of a frame of our own grows from 2^3 to 2^8 slots with the channel's utilisation, in steps of 20 points, as getTxDelayMsec's does") {
+    // map(util, 0, 100, 3, 8) on whole percents: 20 points a step.
+    CHECK(originWindow(0) == 8 && originWindow(19) == 8);
+    CHECK(originWindow(20) == 16 && originWindow(39) == 16);
+    CHECK(originWindow(40) == 32 && originWindow(60) == 64 && originWindow(80) == 128 && originWindow(99) == 128);
+    CHECK(originWindow(100) == 256 && originWindow(250) == 256);
+    // Only the origin window follows the utilisation; the repeat windows follow the SNR.
+    for (int snr = -80; snr <= 40; snr += 4) {
+        const int8_t s = (int8_t)snr;
+        CHECK(windowSlots(TxWindow::Origin, s, 60) == 64);
+        CHECK(windowSlots(TxWindow::Client, s, 100) == windowSlots(TxWindow::Client, s, 0));
+        CHECK(windowSlots(TxWindow::Router, s, 100) == windowSlots(TxWindow::Router, s, 0));
+        CHECK(windowSlots(TxWindow::LateHeard, s, 100) == windowSlots(TxWindow::LateHeard, s, 0));
+    }
+    // The utilisation is the busy share of the last minute, rounded down, as below() reads it.
+    ChannelUtil u;
+    CHECK(u.percent(0) == 0);
+    u.note(0, 0);
+    u.note(1000, 23999);                 // just under 40 %
+    CHECK(u.percent(1000) == 39 && u.below(1000, 40));
+    u.note(2000, 24000);
+    CHECK(u.percent(2000) == 40 && !u.below(2000, 40));
+    CHECK(originWindow(u.percent(2000)) == 32);
+    CHECK(u.percent(60000) == 0);        // the busy bucket has gone
 }
 
 static std::string toHexStr(const uint8_t* b, size_t n) {

@@ -32,5 +32,6 @@ RX and TX (`RadioLibInterface::onNotify`, `setTransmitDelay`).
   repeat ending at about 2.7 s instead of 1.4 s in MeshCore.
 - On a saturated channel a Meshtastic frame can keep redrawing, as it does in Meshtastic. At most 8 wait; past that a repeat
   is shed.
-- Left out: the window of our own Meshtastic frames stays 2^3 (Meshtastic scales it with channel utilisation), `client_base`
+- Left out: the window of our own Meshtastic frames stays 2^3 (Meshtastic scales it with channel utilisation; done
+  since, see `docs/ARCHITECTURE.md`), `client_base`
   has no late clamp for favourites, and the slot time covers sub-GHz only.

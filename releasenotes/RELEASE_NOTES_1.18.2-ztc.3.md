@@ -26,6 +26,9 @@ Based on ZephCore `1.18.2-zephcore`.
 - The node's ACKs, NAKs and answers to NodeInfo, position and traceroute requests go out within the first few slots,
   as an official node sends them. They used to wait as long as a repeat, up to about 7.6 s on LongFast, long enough
   for the sender to give up on the ACK and send its message again.
+- What the node sends on Meshtastic waits longer before it goes out when the channel is busy, as an official node
+  does: from up to 8 slots on a quiet channel to up to 256 when it is full. The node counts MeshCore traffic as busy
+  too, since it hears both.
 - A Meshtastic app's "request position" to a companion or repeater is answered with the position its MeshCore adverts
   share, at most once every 3 minutes; a node that shares none says so at once. A companion that shares its location
   in adverts now also sends it on Meshtastic after each NodeInfo.

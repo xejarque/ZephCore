@@ -45,9 +45,9 @@ uint32_t rebroadcastDelayMs(uint32_t slot_ms, uint32_t r);
  * 2 x cw (RadioInterface::getTxDelayMsecWeighted, router branch), r < 2 * cw. */
 uint32_t earlyDelayMs(uint32_t slot_ms, uint32_t r);
 
-/* A frame of our own waits slot r of 2^3, the smallest contention window
- * (RadioInterface::getTxDelayMsec). */
-uint32_t originWindow();
+/* A frame of our own waits slot r of 2^cw, cw going from 3 to 8 as the channel's utilisation
+ * goes from 0 to 100 %, in steps of 20 points (RadioInterface::getTxDelayMsec). */
+uint32_t originWindow(uint32_t util_pct);
 uint32_t originDelayMs(uint32_t slot_ms, uint32_t r);
 
 /* Hop limit of the frame that answers one which crossed hops_away hops: two more than it
@@ -120,9 +120,10 @@ struct Nak {
 /* Slots to draw r from: 2 x cw for a router (early), 2^cw for a client. */
 uint32_t relayWindow(int8_t snr_x4, bool early);
 
-/* Slots window w draws from, and the delay of slot r of them. LateHeard goes after the
- * worst case of the client window, by another draw of it (clampToLateRebroadcastWindow). */
-uint32_t windowSlots(TxWindow w, int8_t snr_x4);
+/* Slots window w draws from, and the delay of slot r of them. Only Origin depends on
+ * util_pct. LateHeard goes after the worst case of the client window, by another draw of it
+ * (clampToLateRebroadcastWindow). */
+uint32_t windowSlots(TxWindow w, int8_t snr_x4, uint32_t util_pct);
 uint32_t windowDelayMs(TxWindow w, int8_t snr_x4, uint32_t slot_ms, uint32_t r);
 
 class Sink {

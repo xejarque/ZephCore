@@ -113,14 +113,15 @@ public:
 	 * MeshCore, RX_IGNORED otherwise. Only the first reaches the MeshCore stack. */
 	static mt::RxResult unopened(const uint8_t raw[], int len, uint32_t self);
 
-	/* A frame of our own, in the window its kind waits in (mt::ownTxWindow). snr_x4: the SNR
+	/* A frame of our own, in the window its kind waits in (mt::ownTxWindow), the
+	 * origin window sized by the channel's utilisation. snr_x4: the SNR
 	 * of the frame a bot answers. */
 	bool send(const uint8_t *frame, size_t len, mt::OwnFrame kind = mt::OwnFrame::Message,
 		  int8_t snr_x4 = 0);
 	bool sendNodeInfo(uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p);
 
 	/* The next wait of a queued frame, in its window. */
-	uint32_t contentionDelay(const mesh::Packet &packet) const;
+	uint32_t contentionDelay(const mesh::Packet &packet);
 
 	const Stats &stats() const { return _stats; }
 	/* The nodes heard directly: hop_start set and equal to hop_limit. */
@@ -145,7 +146,7 @@ private:
 	mt::TraceRun _trace;
 
 	uint32_t slotMs() const;
-	uint32_t drawDelay(mt::TxWindow window, int8_t snr_x4) const;
+	uint32_t drawDelay(mt::TxWindow window, int8_t snr_x4);
 	void noteDirect(const uint8_t raw[], int len, int8_t snr_x4);
 	void noteOnline(const uint8_t raw[], int len);
 	void keepHop(const uint8_t raw[], int len, uint8_t *relay, const Policy &policy);

@@ -406,14 +406,15 @@ uint32_t MtRelayPort::slotMs() const
 	return mt::slotTimeMs(radio->getActiveSpreadingFactor(), radio->getActiveBandwidthKHzX10() / 10.0f);
 }
 
-uint32_t MtRelayPort::drawDelay(mt::TxWindow window, int8_t snr_x4) const
+uint32_t MtRelayPort::drawDelay(mt::TxWindow window, int8_t snr_x4)
 {
-	const uint32_t r = (uint32_t)_mesh.getRNG()->nextInt(0, (int)mt::windowSlots(window, snr_x4));
+	const uint32_t slots = mt::windowSlots(window, snr_x4, _util.percent(k_uptime_get_32()));
+	const uint32_t r = (uint32_t)_mesh.getRNG()->nextInt(0, (int)slots);
 
 	return mt::windowDelayMs(window, snr_x4, slotMs(), r);
 }
 
-uint32_t MtRelayPort::contentionDelay(const mesh::Packet &packet) const
+uint32_t MtRelayPort::contentionDelay(const mesh::Packet &packet)
 {
 	return drawDelay((mt::TxWindow)packet.tx_window, packet._snr);
 }
