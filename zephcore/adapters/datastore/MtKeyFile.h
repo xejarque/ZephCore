@@ -12,6 +12,8 @@
 
 enum MtKeyResult { MTKEY_STORED, MTKEY_SAME, MTKEY_CONFLICT, MTKEY_FAILED };
 typedef bool (*MtKeyKeep)(uint32_t node, void *ctx);
+/* What keep() answers from; a full file is rewritten again only once it changes. */
+typedef uint32_t (*MtKeyEpoch)(void *ctx);
 
 /* The record of node, or false; *count is the number of records. */
 bool mtkeys_scan(const char *path, uint32_t node, uint8_t key[32], uint32_t *count);
@@ -40,9 +42,9 @@ public:
 	/* A node's first key is kept: a different one is MTKEY_CONFLICT, as in Meshtastic, except
 	 * for a node found or stored lately, which is MTKEY_SAME unread. At max_keys records, those
 	 * keep() refuses are dropped first; when every record is kept, the file is not rewritten
-	 * again until epoch changes. */
+	 * again until epoch() changes. epoch() is asked only of a full file. */
 	MtKeyResult put(const char *path, uint32_t node, const uint8_t key[32], uint32_t max_keys,
-			MtKeyKeep keep, void *ctx, uint32_t epoch)
+			MtKeyKeep keep, void *ctx, MtKeyEpoch epoch)
 	{
 		uint8_t have[32];
 		uint32_t count;
@@ -58,7 +60,9 @@ public:
 			return MTKEY_SAME;
 		}
 		if (count >= max_keys) {
-			if (_all_in_use && _epoch == epoch) {
+			const uint32_t now = epoch(ctx);
+
+			if (_all_in_use && _epoch == now) {
 				return MTKEY_FAILED;
 			}
 			_cache.clear();
@@ -67,7 +71,7 @@ public:
 				return MTKEY_FAILED;
 			}
 			_all_in_use = count >= max_keys;
-			_epoch = epoch;
+			_epoch = now;
 			if (_all_in_use) {
 				return MTKEY_FAILED;
 			}

@@ -12,6 +12,7 @@
 #include <helpers/meshtastic/MtZeroHop.h>
 #include <helpers/meshtastic/MtKeyCache.h>
 #include <helpers/meshtastic/MtTrace.h>
+#include <adapters/datastore/MtKeyFile.h>
 #include <mesh/ContentionTracker.h>
 #include <mesh/Packet.h>
 
@@ -2479,6 +2480,56 @@ TEST(mt_key_set_eviction, "UNIT-MT-090", "The stored-node set forgets the oldest
     CHECK(kept == std::vector<uint32_t>({2, 4, 5, 6, 7}));          // 1 and 3, the first offline, go
     mt::KeyEviction none(online, nullptr, 0);
     CHECK(mt::KeyEviction::keep(1, &none));
+}
+
+namespace {
+// The mtkeys file of the MtKeyFile tests: records in memory.
+std::vector<std::pair<uint32_t, std::vector<uint8_t>>> g_mtkeys;
+}
+
+bool mtkeys_scan(const char *, uint32_t node, uint8_t key[32], uint32_t *count)
+{
+    *count = (uint32_t)g_mtkeys.size();
+    for (const auto &r : g_mtkeys) {
+        if (r.first == node) { memcpy(key, r.second.data(), 32); return true; }
+    }
+    return false;
+}
+
+bool mtkeys_append(const char *, uint32_t node, const uint8_t key[32])
+{
+    g_mtkeys.push_back({node, std::vector<uint8_t>(key, key + 32)});
+    return true;
+}
+
+bool mtkeys_rewrite(const char *, MtKeyKeep keep, void *ctx, uint32_t *kept)
+{
+    decltype(g_mtkeys) out;
+    for (const auto &r : g_mtkeys) if (keep(r.first, ctx)) out.push_back(r);
+    g_mtkeys = out;
+    *kept = (uint32_t)out.size();
+    return true;
+}
+
+TEST(mt_key_file_epoch, "UNIT-MT-098", "The key file asks its epoch only when it is full, and a full file whose keys are all in use is not rewritten again until the epoch changes") {
+    struct Ctx { uint32_t epoch, asked; } ctx = {1, 0};
+    auto keep_all = [](uint32_t, void *) { return true; };
+    auto epoch = [](void *c) { static_cast<Ctx *>(c)->asked++; return static_cast<Ctx *>(c)->epoch; };
+    MtKeyFile<2> f;
+    uint8_t k[32];
+    memset(k, 7, 32);
+    g_mtkeys.clear();
+    CHECK(f.put("", 1, k, 2, keep_all, &ctx, epoch) == MTKEY_STORED);
+    CHECK(f.put("", 2, k, 2, keep_all, &ctx, epoch) == MTKEY_STORED);
+    CHECK(f.put("", 1, k, 2, keep_all, &ctx, epoch) == MTKEY_SAME);
+    CHECK(ctx.asked == 0);                                          // not full yet: never asked
+    CHECK(f.put("", 3, k, 2, keep_all, &ctx, epoch) == MTKEY_FAILED);
+    CHECK(ctx.asked == 1);
+    CHECK(f.put("", 4, k, 2, keep_all, &ctx, epoch) == MTKEY_FAILED);  // same epoch: refused unread
+    ctx.epoch = 2;
+    auto keep_one = [](uint32_t n, void *) { return n == 1; };
+    CHECK(f.put("", 4, k, 2, keep_one, &ctx, epoch) == MTKEY_STORED);  // new epoch: rewritten, room made
+    CHECK(g_mtkeys.size() == 2 && g_mtkeys[0].first == 1 && g_mtkeys[1].first == 4);
 }
 
 TEST(mt_direct_max_text, "UNIT-MT-074", "A direct text of the app's maximum length is built and arrives whole past MeshCore's payload size, and a text too long for the frame is refused") {

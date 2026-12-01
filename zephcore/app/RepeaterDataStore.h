@@ -67,7 +67,7 @@ public:
 	/* Meshtastic node public keys, as the companion keeps them (MtKeyFile). */
 	bool getMtKey(uint32_t node, uint8_t key[32]) { return _mtkeys.get(MTKEYS_PATH, node, key); }
 	MtKeyResult putMtKey(uint32_t node, const uint8_t key[32], uint32_t max_keys, MtKeyKeep keep,
-			     void *ctx, uint32_t epoch)
+			     void *ctx, MtKeyEpoch epoch)
 	{
 		return _mtkeys.put(MTKEYS_PATH, node, key, max_keys, keep, ctx, epoch);
 	}

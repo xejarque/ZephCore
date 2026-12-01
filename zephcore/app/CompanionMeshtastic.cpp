@@ -1044,8 +1044,9 @@ void CompanionMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
 		return;
 	}
 	auto in_use = [](uint32_t n, void *self) { return static_cast<CompanionMesh *>(self)->mtKeyInUse(n); };
+	auto users = [](void *self) { return static_cast<CompanionMesh *>(self)->mtKeyUsers(); };
 
-	switch (_store->putMtKey(node, key, MAX_CONTACTS, in_use, this, mtKeyUsers())) {
+	switch (_store->putMtKey(node, key, MAX_CONTACTS, in_use, this, users)) {
 	case MTKEY_STORED:
 		LOG_INF("mt: key of %08x stored", (unsigned)node);
 		break;

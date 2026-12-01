@@ -38,7 +38,7 @@ public:
 	/* Meshtastic node public keys (Zephtacore PKI), see MtKeyFile. */
 	bool getMtKey(uint32_t node, uint8_t key[32]);
 	MtKeyResult putMtKey(uint32_t node, const uint8_t key[32], uint32_t max_keys, MtKeyKeep keep,
-			     void *ctx, uint32_t epoch);
+			     void *ctx, MtKeyEpoch epoch);
 	bool removeMtKey(uint32_t node);
 
 	void loadChannels(DataStoreHost *host);

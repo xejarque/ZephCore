@@ -604,7 +604,7 @@ bool ZephyrDataStore::getMtKey(uint32_t node, uint8_t key[32])
 }
 
 MtKeyResult ZephyrDataStore::putMtKey(uint32_t node, const uint8_t key[32], uint32_t max_keys,
-				      MtKeyKeep keep, void *ctx, uint32_t epoch)
+				      MtKeyKeep keep, void *ctx, MtKeyEpoch epoch)
 {
 	return _mtkeys.put(mtKeysFile(), node, key, max_keys, keep, ctx, epoch);
 }

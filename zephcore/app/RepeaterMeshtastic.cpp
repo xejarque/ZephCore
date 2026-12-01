@@ -102,7 +102,7 @@ void RepeaterMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
 {
 	auto online = [](uint32_t n, void *self) { return static_cast<RepeaterMesh *>(self)->_mtport.isOnline(n); };
 	mt::KeyEviction evict(online, this, kMtKeysDropped);
-	const uint32_t hour = (uint32_t)(k_uptime_get() / (3600 * 1000));
+	auto hour = [](void *) { return (uint32_t)(k_uptime_get() / (3600 * 1000)); };
 
 	switch (_store->putMtKey(node, key, kMtMaxKeys, mt::KeyEviction::keep, &evict, hour)) {
 	case MTKEY_STORED:

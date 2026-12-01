@@ -1793,6 +1793,11 @@
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
+      "id": "UNIT-MT-098",
+      "name": "The key file asks its epoch only when it is full, and a full file whose keys are all in use is not rewritten again until the epoch changes",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
       "id": "UNIT-MT-090",
       "name": "The stored-node set forgets the oldest and the removed; a full key file keeps nodes online and drops only the first others",
       "source": "tests/unit/meshtastic_tests.cpp"
