@@ -1723,6 +1723,11 @@
       "source": "tests/unit/dispatcher_tests.cpp"
     },
     {
+      "id": "UNIT-DISPATCH-038",
+      "name": "The airtime of a frame offered as foreign is readable while it is handled, and only a consumed one stays counted",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
       "id": "UNIT-RADIO-001",
       "name": "Only a busy channel relaxes the CAD, a driver error is re-queued without touching it",
       "source": "tests/unit/radio_tests.cpp"

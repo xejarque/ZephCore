@@ -194,10 +194,10 @@ static uint32_t uptimeS()
 /* Channel utilisation above which no NodeInfo goes out (AirTime::max_channel_util_percent). */
 static constexpr uint32_t kNodeInfoMaxUtil = 40;
 
-void MtRelayPort::noteAirtime(uint32_t now_ms)
+void MtRelayPort::noteAirtime(uint32_t now_ms, uint32_t heard_ms)
 {
-	_util.note(now_ms, _mesh.getTotalAirTime() + _mesh.getReceiveAirTime());
-	_mt_util.note(now_ms, _mesh.getForeignAirTime());
+	_util.note(now_ms, _mesh.getTotalAirTime() + _mesh.getReceiveAirTime() + heard_ms);
+	_mt_util.note(now_ms, _mesh.getForeignAirTime() + heard_ms);
 }
 
 bool MtRelayPort::nodeInfoClear(uint32_t now_ms, const mt::RepeaterPrefs &p, bool short_timeout)
@@ -413,7 +413,7 @@ uint32_t MtRelayPort::drawDelay(mt::TxWindow window, int8_t snr_x4)
 	 * channel utilisation, the frame that just ended included. */
 	const uint32_t now_ms = k_uptime_get_32();
 
-	noteAirtime(now_ms);
+	noteAirtime(now_ms, _mesh.getHeardForeignAirTime());
 	const uint32_t slots = mt::windowSlots(window, snr_x4, _mt_util.percent(now_ms));
 	const uint32_t r = (uint32_t)_mesh.getRNG()->nextInt(0, (int)slots);
 

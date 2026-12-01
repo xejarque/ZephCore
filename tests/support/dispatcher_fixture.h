@@ -72,6 +72,7 @@ struct Dispatcher : mesh::Dispatcher {
     unsigned successes = 0, failures = 0;
     bool consume_foreign = false;
     std::vector<std::vector<uint8_t>> foreign_rx;
+    std::vector<uint32_t> heard_air;
     unsigned raw_logged = 0;
     Dispatcher(Radio& radio, Clock& clock, mesh::PacketManager& pool) : mesh::Dispatcher(radio, clock, pool) {
         setTxQueuedCallback([](uint32_t delay, void *self) {
@@ -84,7 +85,8 @@ struct Dispatcher : mesh::Dispatcher {
         return action;
     }
     bool onRecvForeign(const uint8_t raw[], int len, float, float) override {
-        foreign_rx.emplace_back(raw, raw + len); return consume_foreign;
+        foreign_rx.emplace_back(raw, raw + len); heard_air.push_back(getHeardForeignAirTime());
+        return consume_foreign;
     }
     void logRxRaw(float, float, const uint8_t[], int) override { ++raw_logged; }
     uint8_t getDutyCyclePercent() const override { return duty; }

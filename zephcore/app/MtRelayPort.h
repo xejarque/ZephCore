@@ -71,8 +71,9 @@ public:
 	/* Sends what is due on this channel. */
 	void tick(uint32_t now_ms, const mt::RepeaterPrefs &p, uint8_t channel, Source &src);
 
-	/* The radio may have been busy: after each frame heard or sent. */
-	void noteAirtime(uint32_t now_ms);
+	/* The radio may have been busy: after each frame heard or sent. heard_ms: the airtime of a
+	 * Meshtastic frame being handled, which the Dispatcher counts only once it is. */
+	void noteAirtime(uint32_t now_ms, uint32_t heard_ms = 0);
 	/* A node asked for a NodeInfo: ours answers it as Meshtastic's NodeInfoModule would,
 	 * on the channel it came on, or on channel when it came as PKI. */
 	void answerNodeInfo(const mt::NodeInfoAsk &ask, uint32_t now_ms, const mt::RepeaterPrefs &p,

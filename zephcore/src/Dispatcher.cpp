@@ -25,7 +25,7 @@ Dispatcher::Dispatcher(Radio& radio, MillisecondClock& ms, PacketManager& mgr)
   outbound = NULL;
   outbound_priority = 0;
   total_air_time = rx_air_time = 0;
-  foreign_air_time = 0;  // ZEPHCORE
+  foreign_air_time = foreign_rx_air = 0;  // ZEPHCORE
   next_tx_time = 0;
   cad_busy_start = 0;
   lbt_busy_start = 0;
@@ -345,8 +345,11 @@ bool Dispatcher::checkRecv() {
       }
       heard = true;
       // ZEPHCORE: a foreign frame is not a MeshCore raw packet: it is not logged as one.
-      if (onRecvForeign(raw, len, _radio->getLastSNR(), _radio->getLastRSSI())) {
-        uint32_t air = _radio->getEstForeignAirtimeFor(len);  // on the air all the same
+      uint32_t air = _radio->getEstForeignAirtimeFor(len);  // on the air all the same
+      foreign_rx_air = air;  // ZEPHCORE
+      bool foreign = onRecvForeign(raw, len, _radio->getLastSNR(), _radio->getLastRSSI());
+      foreign_rx_air = 0;
+      if (foreign) {
         rx_air_time += air;
         foreign_air_time += air;
         continue;
