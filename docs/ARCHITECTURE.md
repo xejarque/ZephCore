@@ -899,7 +899,7 @@ Full command reference with constraints and remote-admin restrictions: `CLI_comm
 - **BLE bonds**: NVS (`storage_partition`, 0xD0000 on nRF52) via Zephyr settings backend (≥1.16.2). Server roles,
   which have no Bluetooth, keep the rescue copy there
 - **Prefs**: `prefs.json` through upstream's `ConfigSerializer`, with upstream's key names for shared fields and ZephCore's own under `zc` (see §13); the older binary file is read once to migrate and kept
-- **Contacts**: 152-byte records, stored on external flash if available
+- **Contacts**: 152-byte records, stored on external flash if available. 350 by default; 510, the most the companion protocol reports (the maximum halved in one byte), on boards whose contacts go to external flash or a 384 KB `/lfs`. Saving rewrites the whole file, and LittleFS keeps the old copy until the new one is written, so the file needs its size free twice over
 - **Channels**: 68-byte records (4 pad + 32 name + 32 secret)
 - **Blobs**: Fixed-size records with LRU eviction by timestamp
 
