@@ -119,12 +119,12 @@ void RepeaterMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
 	}
 }
 
-void RepeaterMesh::mtSendAck(uint32_t to, uint32_t request_id, int8_t snr_x4, uint8_t hop_limit)
+void RepeaterMesh::mtSendAck(uint32_t to, uint32_t request_id, uint8_t hop_limit)
 {
 	uint8_t key[32];
 
 	if (_store->getMtKey(to, key)) {
-		_mtport.sendAck(to, request_id, key, snr_x4, hop_limit);
+		_mtport.sendAck(to, request_id, key, hop_limit);
 	}
 }
 
@@ -171,20 +171,20 @@ void RepeaterMesh::MtSink::onDirectText(uint32_t from, uint32_t id, uint32_t rep
 					const char *text, size_t len, int8_t snr_x4, uint8_t hops,
 					uint8_t ack_hops)
 {
-	(void)reply_id; (void)text; (void)len; (void)hops;
+	(void)reply_id; (void)text; (void)len; (void)snr_x4; (void)hops;
 	if (want_ack) {
-		m.mtSendAck(from, id, snr_x4, ack_hops);
+		m.mtSendAck(from, id, ack_hops);
 	}
 }
 
-void RepeaterMesh::MtSink::onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4)
+void RepeaterMesh::MtSink::onDirectRepeat(uint32_t from, uint32_t id)
 {
-	m.mtSendAck(from, id, snr_x4, 0);
+	m.mtSendAck(from, id, 0);
 }
 
-void RepeaterMesh::MtSink::onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4)
+void RepeaterMesh::MtSink::onAckForAck(uint32_t from, uint32_t request_id)
 {
-	m.mtSendAck(from, request_id, snr_x4, 0);
+	m.mtSendAck(from, request_id, 0);
 }
 
 void RepeaterMesh::MtSink::onAck(uint32_t from, uint32_t request_id, uint32_t error_reason)

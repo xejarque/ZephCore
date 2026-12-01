@@ -322,7 +322,7 @@ RxResult Bridge::handleFrame(const uint8_t *raw, size_t len, int8_t snr_x4, Sink
 		Seen *seen = findSeen(h.from, h.id);
 
 		if (h.from == _self || (seen && !seen->sealed)) {
-			repeatAck(h, raw, plen, snr_x4, sink, buf, d);
+			repeatAck(h, raw, plen, sink, buf, d);
 			return RX_DUPLICATE;
 		}
 		if (openPki(h, raw, plen, sink, buf, d)) {
@@ -354,7 +354,7 @@ RxResult Bridge::handleFrame(const uint8_t *raw, size_t len, int8_t snr_x4, Sink
 	}
 	if (!match) {
 		if (h.to == _self) {
-			return refuse(h, snr_x4, sink);
+			return refuse(h, sink);
 		}
 		if (!_relay || !_relay_opaque || looksLikeMeshCore(raw, len, _self)) {
 			return RX_NOT_MESHTASTIC;
@@ -437,7 +437,7 @@ bool Bridge::openPki(const Header &h, const uint8_t *raw, size_t plen, Sink &sin
 	return n > 0 && decodeData(buf, (size_t)n, d);
 }
 
-RxResult Bridge::refuse(const Header &h, int8_t snr_x4, Sink &sink)
+RxResult Bridge::refuse(const Header &h, Sink &sink)
 {
 	if (h.from == _self || findSeen(h.from, h.id)) {
 		return RX_DUPLICATE;
@@ -450,7 +450,7 @@ RxResult Bridge::refuse(const Header &h, int8_t snr_x4, Sink &sink)
 		uint8_t peer[32];
 		const bool unknown = h.channel == 0 && !sink.peerKey(h.from, peer);
 		const Nak nak = {h.from, h.id, unknown ? ROUTING_PKI_UNKNOWN_PUBKEY : ROUTING_NO_CHANNEL,
-				 snr_x4, responseHopLimitFor(h, false, _hops)};
+				 responseHopLimitFor(h, false, _hops)};
 
 		sink.onNakDue(nak);
 	}
@@ -460,7 +460,7 @@ RxResult Bridge::refuse(const Header &h, int8_t snr_x4, Sink &sink)
 /* A copy of a frame we already took. A sender repeats a frame until it hears its ACK, so one
  * heard straight from it and asking for an ACK is answered again; a copy that does not open is
  * never confirmed, and nothing is delivered twice. */
-void Bridge::repeatAck(const Header &h, const uint8_t *raw, size_t plen, int8_t snr_x4, Sink &sink,
+void Bridge::repeatAck(const Header &h, const uint8_t *raw, size_t plen, Sink &sink,
 		       uint8_t *buf, Data &d)
 {
 	if (h.from == _self || !h.wantAck() || h.hopsAway() != 0) {
@@ -470,12 +470,12 @@ void Bridge::repeatAck(const Header &h, const uint8_t *raw, size_t plen, int8_t 
 		return;
 	}
 	if (d.portnum == PORT_TEXT && d.payload_len > 0) {
-		sink.onDirectRepeat(h.from, h.id, snr_x4);
+		sink.onDirectRepeat(h.from, h.id);
 	} else if (d.portnum == PORT_ROUTING && d.request_id != 0) {
 		uint32_t reason;
 
 		if (decodeRouting(d.payload, d.payload_len, reason)) {
-			sink.onAckForAck(h.from, h.id, snr_x4);
+			sink.onAckForAck(h.from, h.id);
 		}
 	}
 }
@@ -505,7 +505,7 @@ void Bridge::deliverData(const Header &h, const Data &d, uint8_t channel_id, int
 		if (decodeUser(d.payload, d.payload_len, u)) {
 			sink.onNodeInfo(h.from, u);
 			if (d.want_response) {
-				const NodeInfoAsk ask = {h.from, h.id, channel_id, snr_x4,
+				const NodeInfoAsk ask = {h.from, h.id, channel_id,
 							 responseHopLimitFor(h, d.has_bitfield, _hops), h.wantAck(),
 							 h.to == _self || h.to == kBroadcast};
 
@@ -521,7 +521,7 @@ void Bridge::deliverData(const Header &h, const Data &d, uint8_t channel_id, int
 			sink.onPosition(h.from, p);
 		}
 		if (d.want_response && channel_id != kNoChannel && (h.to == _self || h.to == kBroadcast)) {
-			const PositionAsk ask = {h.from, h.id, channel_id, snr_x4,
+			const PositionAsk ask = {h.from, h.id, channel_id,
 						 responseHopLimitFor(h, d.has_bitfield, _hops), h.wantAck()};
 
 			sink.onPositionRequest(ask);
@@ -539,7 +539,7 @@ void Bridge::deliverData(const Header &h, const Data &d, uint8_t channel_id, int
 			 * packet id, which the peer's ReliableRouter tracks), with no hops in
 			 * reserve that would make it flood. */
 			if (h.wantAck() && (h.hopsAway() == 0 || h.next_hop == relayByte(_self))) {
-				sink.onAckForAck(h.from, h.id, snr_x4);
+				sink.onAckForAck(h.from, h.id);
 			}
 		}
 	}
@@ -557,7 +557,6 @@ void Bridge::traceRequest(const Header &h, const Data &d, uint8_t channel_id, in
 	ask.from = h.from;
 	ask.id = h.id;
 	ask.channel_id = channel_id;
-	ask.snr_x4 = snr_x4;
 	ask.reply_hops = responseHopLimitFor(h, d.has_bitfield, _hops);
 	ask.want_ack = h.wantAck();
 	sink.onTraceRequest(ask);
@@ -577,7 +576,6 @@ void Bridge::traceAnswer(const Header &h, const Data &d, uint8_t channel_id, int
 	a.id = h.id;
 	a.request_id = d.request_id;
 	a.channel_id = channel_id;
-	a.snr_x4 = snr_x4;
 	a.ack = h.wantAck() && (h.fromOrigin() || h.next_hop != 0);
 	sink.onTraceAnswer(a);
 }

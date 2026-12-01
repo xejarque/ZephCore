@@ -154,7 +154,7 @@ bool MtRelayPort::sendNodeInfo(uint8_t channel, uint32_t now_ms, const mt::Repea
 	uint8_t frame[mt::kMaxTxFrame];
 	const size_t n = _bridge.buildNodeInfo(channel, frame, sizeof(frame));
 
-	return n > 0 && sendNodeInfoFrame(frame, n, now_ms, nullptr);
+	return n > 0 && sendNodeInfoFrame(frame, n, now_ms);
 }
 
 void MtRelayPort::tick(uint32_t now_ms, const mt::RepeaterPrefs &p, uint8_t channel, Source &src)
@@ -167,7 +167,7 @@ void MtRelayPort::tick(uint32_t now_ms, const mt::RepeaterPrefs &p, uint8_t chan
 
 		if (nodeInfoClear(now_ms, p, false) &&
 		    (n = _bridge.buildNodeInfo(channel, frame, sizeof(frame))) > 0) {
-			sendNodeInfoFrame(frame, n, now_ms, nullptr);
+			sendNodeInfoFrame(frame, n, now_ms);
 		}
 		mt::Position pos = {};
 
@@ -209,9 +209,9 @@ bool MtRelayPort::nodeInfoClear(uint32_t now_ms, const mt::RepeaterPrefs &p, boo
 	return _util.below(now_ms, kNodeInfoMaxUtil) && _nodeinfo_gate.clear(now_ms, timeout, short_timeout);
 }
 
-bool MtRelayPort::sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms, const int8_t *snr_x4)
+bool MtRelayPort::sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms)
 {
-	if (!(snr_x4 ? sendReply(frame, len, *snr_x4) : send(frame, len))) {
+	if (!send(frame, len)) {
 		return false;
 	}
 	_nodeinfo_gate.sent(now_ms);
@@ -232,7 +232,7 @@ void MtRelayPort::answerNodeInfo(const mt::NodeInfoAsk &ask, uint32_t now_ms, co
 	const size_t n = _bridge.buildNodeInfoReply(on, ask, frame, sizeof(frame));
 
 	if (n > 0) {
-		sendNodeInfoFrame(frame, n, now_ms, &ask.snr_x4);
+		sendNodeInfoFrame(frame, n, now_ms);
 	}
 }
 
@@ -243,18 +243,17 @@ void MtRelayPort::sendNodeInfoSoon(uint32_t to, uint8_t channel, uint32_t now_ms
 
 	if (_bridge.hasPki() && nodeInfoClear(now_ms, p, true) &&
 	    (n = _bridge.buildNodeInfoTo(channel, to, false, frame, sizeof(frame))) > 0) {
-		sendNodeInfoFrame(frame, n, now_ms, nullptr);
+		sendNodeInfoFrame(frame, n, now_ms);
 	}
 }
 
-void MtRelayPort::sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], int8_t snr_x4,
-			  uint8_t hop_limit)
+void MtRelayPort::sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], uint8_t hop_limit)
 {
 	uint8_t frame[mt::kMaxTxFrame];
 	const size_t n = _bridge.buildAck(to, request_id, peer_pub, frame, sizeof(frame), hop_limit);
 
 	if (n > 0) {
-		sendReply(frame, n, snr_x4);
+		send(frame, n);
 	}
 }
 
@@ -264,7 +263,7 @@ void MtRelayPort::answerTrace(const mt::TraceAsk &ask)
 	const size_t n = _bridge.buildTraceReply(ask, frame, sizeof(frame));
 
 	if (n > 0) {
-		sendReply(frame, n, ask.snr_x4);
+		send(frame, n);
 	}
 }
 
@@ -324,7 +323,7 @@ bool MtRelayPort::traceAnswered(const mt::TraceAnswer &answer, uint32_t now_ms)
 	const bool ours = _trace.answered(answer.from, answer.request_id, answer.route, now_ms);
 
 	if (answer.ack) {
-		const mt::Nak ack = {answer.from, answer.id, mt::ROUTING_NONE, answer.snr_x4, 0};
+		const mt::Nak ack = {answer.from, answer.id, mt::ROUTING_NONE, 0};
 
 		sendNak(ack, answer.channel_id);
 	}
@@ -340,7 +339,7 @@ void MtRelayPort::answerPosition(const mt::PositionAsk &ask, uint32_t now_ms, So
 		return;
 	}
 	if (!src.position(pos)) {
-		const mt::Nak nak = {ask.from, ask.id, mt::ROUTING_NO_RESPONSE, ask.snr_x4, ask.reply_hops};
+		const mt::Nak nak = {ask.from, ask.id, mt::ROUTING_NO_RESPONSE, ask.reply_hops};
 
 		sendNak(nak, ask.channel_id);
 		return;
@@ -349,7 +348,7 @@ void MtRelayPort::answerPosition(const mt::PositionAsk &ask, uint32_t now_ms, So
 
 	if (n > 0) {
 		_position_gate.sent(now_ms);
-		sendReply(frame, n, ask.snr_x4);
+		send(frame, n);
 	}
 }
 
@@ -359,7 +358,7 @@ void MtRelayPort::sendNak(const mt::Nak &nak, uint8_t channel)
 	const size_t n = _bridge.buildNak(channel, nak, frame, sizeof(frame));
 
 	if (n > 0) {
-		sendReply(frame, n, nak.snr_x4);
+		send(frame, n);
 	}
 }
 

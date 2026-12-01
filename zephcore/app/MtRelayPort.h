@@ -81,8 +81,7 @@ public:
 	 * once we have a key. */
 	void sendNodeInfoSoon(uint32_t to, uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p);
 	/* The ACK of request_id to its sender, sealed with its key peer_pub. */
-	void sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], int8_t snr_x4,
-		     uint8_t hop_limit);
+	void sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], uint8_t hop_limit);
 	/* Our answer to a traceroute, as TraceRouteModule's. */
 	void answerTrace(const mt::TraceAsk &ask);
 	/* "set z.mt.trace <node>": our traceroute to node on channel, as TraceRouteModule's, the
@@ -114,11 +113,11 @@ public:
 	 * MeshCore, RX_IGNORED otherwise. Only the first reaches the MeshCore stack. */
 	static mt::RxResult unopened(const uint8_t raw[], int len, uint32_t self);
 
-	/* A frame we originate, after 0 to 7 slots. */
+	/* A frame we originate, answers included, after 0 to 7 slots (RadioInterface::getTxDelayMsec). */
 	bool send(const uint8_t *frame, size_t len);
 	bool sendNodeInfo(uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p);
-	/* A frame that answers one heard at snr_x4, in the window of a client's repeat:
-	 * several nodes may answer the same frame at once. */
+	/* A bot's answer to a frame heard at snr_x4, in the window of a client's repeat:
+	 * several bots may answer the same frame at once. */
 	bool sendReply(const uint8_t *frame, size_t len, int8_t snr_x4);
 
 	/* The next wait of a queued frame, in its window. */
@@ -156,5 +155,5 @@ private:
 	void queue(const uint8_t *relay, size_t len, int8_t snr_x4, const Policy &policy);
 	/* NodeInfoModule::allocReply: the channel under 40 % and the timeout since our last NodeInfo. */
 	bool nodeInfoClear(uint32_t now_ms, const mt::RepeaterPrefs &p, bool short_timeout);
-	bool sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms, const int8_t *snr_x4);
+	bool sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms);
 };

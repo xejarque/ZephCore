@@ -150,9 +150,9 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
     void onNodeInfoRequest(const mt::NodeInfoAsk& ask) override;
     void onDirectText(uint32_t from, uint32_t id, uint32_t reply_id, bool want_ack, const char* text, size_t len,
                       int8_t snr_x4, uint8_t hops, uint8_t ack_hops) override;
-    void onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4) override;
+    void onDirectRepeat(uint32_t from, uint32_t id) override;
     void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason) override;
-    void onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4) override;
+    void onAckForAck(uint32_t from, uint32_t request_id) override;
     void onNakDue(const mt::Nak& nak) override;
     void onTraceRequest(const mt::TraceAsk& ask) override;
     void onPositionRequest(const mt::PositionAsk& ask) override;
@@ -174,7 +174,7 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   void mtApplyPrefs();
   void mtSetChannels();
   void mtStoreKey(uint32_t node, const uint8_t key[32]);
-  void mtSendAck(uint32_t to, uint32_t request_id, int8_t snr_x4, uint8_t hop_limit);
+  void mtSendAck(uint32_t to, uint32_t request_id, uint8_t hop_limit);
   void mtPing(const char* text, size_t len, uint32_t id, int8_t snr_x4, uint8_t hops, uint8_t relay, bool relayed);
   void mtTick();
   void mtFormatStats(char* reply, size_t cap) const;

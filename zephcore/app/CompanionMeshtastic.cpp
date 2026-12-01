@@ -680,10 +680,10 @@ void CompanionMesh::MtSink::onAck(uint32_t from, uint32_t request_id, uint32_t e
 	}
 }
 
-void CompanionMesh::MtSink::onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4)
+void CompanionMesh::MtSink::onAckForAck(uint32_t from, uint32_t request_id)
 {
 	/* The node repeats its ACK until one answers it: hop limit 0 ends that. */
-	m.mtSendAck(from, request_id, snr_x4, 0);
+	m.mtSendAck(from, request_id, 0);
 }
 
 void CompanionMesh::MtSink::onNodeInfoRequest(const mt::NodeInfoAsk &ask)
@@ -779,14 +779,14 @@ void CompanionMesh::MtSink::onDirectText(uint32_t from, uint32_t id, uint32_t re
 		m.releasePacket(pkt);
 	}
 	if (want_ack) {
-		m.mtSendAck(from, id, snr_x4, ack_hops);
+		m.mtSendAck(from, id, ack_hops);
 	}
 }
 
-void CompanionMesh::MtSink::onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4)
+void CompanionMesh::MtSink::onDirectRepeat(uint32_t from, uint32_t id)
 {
 	/* It reached us on the first try and its ACK was lost: answer it again, deliver nothing. */
-	m.mtSendAck(from, id, snr_x4, 0);
+	m.mtSendAck(from, id, 0);
 }
 
 void CompanionMesh::MtSink::onPosition(uint32_t from, const mt::Position &pos)
@@ -1060,12 +1060,12 @@ void CompanionMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
 	}
 }
 
-void CompanionMesh::mtSendAck(uint32_t to, uint32_t request_id, int8_t snr_x4, uint8_t hop_limit)
+void CompanionMesh::mtSendAck(uint32_t to, uint32_t request_id, uint8_t hop_limit)
 {
 	uint8_t key[32];
 
 	if (_store && _store->getMtKey(to, key)) {
-		_mtport.sendAck(to, request_id, key, snr_x4, hop_limit);
+		_mtport.sendAck(to, request_id, key, hop_limit);
 	}
 }
 

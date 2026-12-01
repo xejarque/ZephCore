@@ -23,6 +23,9 @@ Based on ZephCore `1.18.2-zephcore`.
 - `mt.trace <node>` starts a Meshtastic traceroute from a companion or repeater, as an official node does. The node
   can be its number, its last 4 hex digits, or a contact mentioned as `@[name]` on a companion. The route out and back,
   with the SNR of each hop, comes back to the console and to the companion's v-contact chat; `mt.trace` shows it again.
+- The node's ACKs, NAKs and answers to NodeInfo, position and traceroute requests go out within the first few slots,
+  as an official node sends them. They used to wait as long as a repeat, up to about 7.6 s on LongFast, long enough
+  for the sender to give up on the ACK and send its message again.
 - A Meshtastic app's "request position" to a companion or repeater is answered with the position its MeshCore adverts
   share, at most once every 3 minutes; a node that shares none says so at once. A companion that shares its location
   in adverts now also sends it on Meshtastic after each NodeInfo.

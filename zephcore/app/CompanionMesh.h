@@ -332,10 +332,10 @@ private:
 		void onDirectText(uint32_t from, uint32_t id, uint32_t reply_id, bool want_ack,
 				  const char *text, size_t len, int8_t snr_x4, uint8_t hops,
 				  uint8_t ack_hops) override;
-		void onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4) override;
+		void onDirectRepeat(uint32_t from, uint32_t id) override;
 		bool peerKey(uint32_t node, uint8_t key[32]) override;
 		void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason) override;
-		void onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4) override;
+		void onAckForAck(uint32_t from, uint32_t request_id) override;
 		void onNodeInfoRequest(const mt::NodeInfoAsk &ask) override;
 		void onNakDue(const mt::Nak &nak) override;
 		void onTraceRequest(const mt::TraceAsk &ask) override;
@@ -433,7 +433,7 @@ private:
 	uint32_t mtKeyUsers();
 	/* An ACK is an answer: it goes out in the client window at the SNR of the frame it answers,
 	 * with the hop limit given. */
-	void mtSendAck(uint32_t to, uint32_t request_id, int8_t snr_x4, uint8_t hop_limit);
+	void mtSendAck(uint32_t to, uint32_t request_id, uint8_t hop_limit);
 	/* Our NodeInfo to a node on a channel (kNoChannel: the first one), asking for
 	 * its own (name and public key) when want_response. */
 	void mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool want_response);

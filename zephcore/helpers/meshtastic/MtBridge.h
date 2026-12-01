@@ -64,7 +64,6 @@ struct NodeInfoAsk {
 	uint32_t from;
 	uint32_t id;          /* the answer's request_id */
 	uint8_t channel_id;   /* the channel it came on, kNoChannel when it came as PKI */
-	int8_t snr_x4;
 	uint8_t reply_hops;   /* hop limit of the answer */
 	bool want_ack;        /* the answer asks for an ACK as the request did */
 	bool to_us;           /* to us or to everyone; a request to another node is only heard */
@@ -85,7 +84,6 @@ struct TraceAsk {
 	uint32_t from;
 	uint32_t id;          /* the answer's request_id */
 	uint8_t channel_id;   /* the answer goes on the channel it came on */
-	int8_t snr_x4;
 	uint8_t reply_hops;
 	bool want_ack;
 	RouteDiscovery route; /* with our part added */
@@ -96,7 +94,6 @@ struct PositionAsk {
 	uint32_t from;
 	uint32_t id;          /* the answer's request_id */
 	uint8_t channel_id;   /* the answer goes on the channel it came on */
-	int8_t snr_x4;
 	uint8_t reply_hops;
 	bool want_ack;
 };
@@ -107,7 +104,6 @@ struct TraceAnswer {
 	uint32_t id;          /* its own packet id, which an ACK names */
 	uint32_t request_id;  /* the id of our traceroute */
 	uint8_t channel_id;
-	int8_t snr_x4;
 	bool ack;             /* asks for an ACK we owe at hop limit 0: heard from its sender, or sent through us */
 	RouteDiscovery route;
 };
@@ -118,7 +114,6 @@ struct Nak {
 	uint32_t to;
 	uint32_t request_id;
 	uint32_t reason;      /* ROUTING_PKI_UNKNOWN_PUBKEY: we hold no key for to; else ROUTING_NO_CHANNEL */
-	int8_t snr_x4;
 	uint8_t hops;         /* hop limit of the NAK */
 };
 
@@ -151,9 +146,9 @@ public:
 	}
 	/* A frame for us that we already took came again, heard straight from its sender and
 	 * asking for an ACK: answer its ACK again at hop limit 0. Nothing is delivered twice. */
-	virtual void onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4)
+	virtual void onDirectRepeat(uint32_t from, uint32_t id)
 	{
-		(void)from; (void)id; (void)snr_x4;
+		(void)from; (void)id;
 	}
 	/* An ACK (error_reason 0) or NAK for a packet of ours, from a node. */
 	virtual void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason)
@@ -162,9 +157,9 @@ public:
 	}
 	/* An ACK for one of our packets that asks for an ACK of its own: the node repeats it
 	 * until it hears one, so a hop limit 0 ACK ends that (ReliableRouter). */
-	virtual void onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4)
+	virtual void onAckForAck(uint32_t from, uint32_t request_id)
 	{
-		(void)from; (void)request_id; (void)snr_x4;
+		(void)from; (void)request_id;
 	}
 	/* A node sent its NodeInfo asking for one back, to us, to everyone or to another node. */
 	virtual void onNodeInfoRequest(const NodeInfoAsk &ask) { (void)ask; }
@@ -346,10 +341,10 @@ private:
 	void traceRelay(const Header &h, const Data &d, const Channel &c, int8_t snr_x4, uint8_t *relay_out,
 			size_t *relay_len);
 	/* A frame for us that no key opens: a NAK when it asks for an ACK, the first time. */
-	RxResult refuse(const Header &h, int8_t snr_x4, Sink &sink);
+	RxResult refuse(const Header &h, Sink &sink);
 	/* A copy of a frame we already took, heard straight from its sender and asking for an
 	 * ACK: ask the sink to answer it again. Only a copy that opens counts. */
-	void repeatAck(const Header &h, const uint8_t *raw, size_t plen, int8_t snr_x4, Sink &sink,
+	void repeatAck(const Header &h, const uint8_t *raw, size_t plen, Sink &sink,
 		       uint8_t *buf, Data &d);
 };
 

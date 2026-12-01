@@ -153,8 +153,8 @@ struct Capture : Sink {
     std::vector<NodeInfoAsk> asks;
     std::vector<Nak> naks;
     void onAck(uint32_t from, uint32_t id, uint32_t reason) override { acks.push_back({from, id, reason}); }
-    void onDirectRepeat(uint32_t from, uint32_t id, int8_t) override { repeats.push_back({from, id}); }
-    void onAckForAck(uint32_t from, uint32_t id, int8_t) override { acks_for_ack.push_back({from, id}); }
+    void onDirectRepeat(uint32_t from, uint32_t id) override { repeats.push_back({from, id}); }
+    void onAckForAck(uint32_t from, uint32_t id) override { acks_for_ack.push_back({from, id}); }
     void onNodeInfoRequest(const NodeInfoAsk& ask) override {
         asks.push_back(ask);
     }
@@ -857,7 +857,7 @@ TEST(mt_nodeinfo_reply, "UNIT-MT-079", "Our NodeInfo answering a request goes to
     Bridge a = makePkiNode(0xA1A1A1A1u, "alpha", 1, 7), b = makeNode(0xB2B2B2B2u, "beta", 2);
     uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame];
     size_t relay_len;
-    const NodeInfoAsk ask = {0xA1A1A1A1u, 0x12345678u, 3, 0, 2, true, true};
+    const NodeInfoAsk ask = {0xA1A1A1A1u, 0x12345678u, 3, 2, true, true};
     size_t n = b.buildNodeInfoReply(3, ask, frame, sizeof(frame));
     Header h;
     CHECK(n > 0 && parseHeader(frame, n, h) && h.to == 0xA1A1A1A1u && h.from == 0xB2B2B2B2u &&
@@ -901,7 +901,7 @@ TEST(mt_nak_frame, "UNIT-MT-084", "A NAK goes on a channel to the sender with th
     PkiPair t;
     uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame];
     size_t relay_len;
-    const Nak nak = {0xA1A1A1A1u, 0x4321u, ROUTING_PKI_UNKNOWN_PUBKEY, 0, 1};
+    const Nak nak = {0xA1A1A1A1u, 0x4321u, ROUTING_PKI_UNKNOWN_PUBKEY, 1};
     size_t n = t.b.buildNak(3, nak, frame, sizeof(frame));
     Header h;
     CHECK(n > 0 && parseHeader(frame, n, h) && h.to == 0xA1A1A1A1u && h.from == 0xB2B2B2B2u && h.channel != 0 &&
@@ -1101,7 +1101,7 @@ TEST(mt_position_request, "UNIT-MT-091", "A position to us or to everyone asking
     CHECK(c.handleFrame(frame, n, -8, cc, relay, &relay_len) == RX_HANDLED);
     CHECK(cc.positions.size() == 1 && cc.positions[0].first == 0xA1A1A1A1u && cc.position_asks.size() == 1);
     const PositionAsk ask = cc.position_asks[0];
-    CHECK(ask.from == 0xA1A1A1A1u && ask.id == 0x601u && ask.channel_id == 3 && ask.snr_x4 == -8 &&
+    CHECK(ask.from == 0xA1A1A1A1u && ask.id == 0x601u && ask.channel_id == 3 &&
           ask.reply_hops == 2 && ask.want_ack);
     // The answer: our position to the asker, on its channel, with its id.
     Position ours = {};
@@ -1155,7 +1155,7 @@ TEST(mt_trace_start, "UNIT-MT-093", "Our traceroute asks for an answer and an AC
     CHECK(a.handleFrame(relay, relay_len, 5, ca, frame, &n2) == RX_HANDLED && ca.trace_answers.size() == 1 &&
           ca.traces.empty());
     const TraceAnswer& t = ca.trace_answers[0];
-    CHECK(t.from == 0xC3C3C3C3u && t.request_id == sent_id && t.channel_id == 3 && t.snr_x4 == 5 && !t.ack);
+    CHECK(t.from == 0xC3C3C3C3u && t.request_id == sent_id && t.channel_id == 3 && !t.ack);
     CHECK(t.route.route_count == 1 && t.route.route[0] == 0xB2B2B2B2u && t.route.snr_towards_count == 2 &&
           t.route.snr_towards[0] == 10 && t.route.snr_towards[1] == -6 && t.route.route_back_count == 1 &&
           t.route.route_back[0] == 0xB2B2B2B2u && t.route.snr_back_count == 2 && t.route.snr_back[0] == 7 &&
