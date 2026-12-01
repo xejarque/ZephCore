@@ -50,7 +50,7 @@ function loadSection({ nodeRole = "repeater", accept = true, refused = [], hash 
 test("saving downloads the backup under the node's name and passes the warnings on", async () => {
   const { els, log } = loadSection();
   await els.btnBackupSave.listeners.click();
-  assert.deepEqual(log, ["connect", "download zephtacore-respaldo-Cima_Norte-2026-11-26.json", "disconnect"]);
+  assert.deepEqual(log, ["connect", "zc.info", "download zephtacore-respaldo-Cima_Norte-2026-11-26.json", "disconnect"]);
   assert.match(els.backupStatus.textContent, /Respaldo guardado.*Aviso\./);
 });
 
@@ -65,7 +65,7 @@ test("restoring asks for the port first, then confirms with the node's role at h
   await choose(JSON.stringify(BACKUP));
   assert.equal(els.btnBackupRestore.style.display, "");
   await els.btnBackupRestore.listeners.click();
-  assert.deepEqual(log, ["connect", "get role", "confirm", "restore", "disconnect"]);
+  assert.deepEqual(log, ["connect", "get role", "confirm", "zc.info", "restore", "disconnect"]);
   assert.match(els.confirmation, /room_server.*repeater/);
   assert.match(els.confirmation, /misma identidad/);
   assert.match(els.backupStatus.textContent, /restaurado/);

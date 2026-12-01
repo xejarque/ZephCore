@@ -17,7 +17,7 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0011](0011-esp32-companion-ble-ota.md) | ESP32 companions update over BLE with MCUmgr (sysbuild builds; `ble_ota: false` opts a board out) |
 | [0012](0012-meshtastic-pki-direct-messages.md) | Zephtacore: Meshtastic PKI direct messages, our key derived from the identity, node keys in `mtkeys` |
 | [0013](0013-meshtastic-settings-in-prefs-json.md) | Zephtacore: Meshtastic settings in `prefs.json` `mt{}`, only in builds with the bridge |
-| [0014](0014-cli-z-namespace.md) | Zephtacore: the commands this fork adds hang from `z.` (`z.mt.*`, `z.mc.ping.*`, `z.tx.stalls`, ...) |
+| [0014](0014-cli-z-namespace.md) | Original `z.` CLI namespace (superseded by ADR 0026) |
 | [0015](0015-meshtastic-channels-by-command.md) | Zephtacore: Meshtastic channels by command, shown to the app as `#mt-<name>` hashtag channels with the key kept in `prefs.json` |
 | [0016](0016-meshtastic-zero-hop-and-roles.md) | Zephtacore: zero hop between fixed Meshtastic neighbours, off by default; repeaters announce `client_base`, companions `client_mute` |
 | [0017](0017-low-battery-auto-shutdown-with-battery-wake.md) | Zephtacore: low-battery auto-shutdown with an LPCOMP battery wake; off by default on repeaters and room servers, companion default kept |
@@ -25,3 +25,10 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0019](0019-recontention-after-a-busy-channel.md) | A packet held by a busy channel draws its wait again; MeshCore and Meshtastic keep their own windows |
 | [0020](0020-fork-version-scheme.md) | Fork version scheme (`<upstream-base>-ztc.<n>`, starting at `1.18.2-ztc.1`) within the 20-byte `PACKET_DEVICE_INFO` wire field |
 | [0021](0021-rescue-copy-in-settings-nvs.md) | Zephtacore: a repeater or room server keeps a copy of its identity, `prefs.json` and regions in the settings NVS and restores it when a file is lost |
+| [0022](0022-meshtastic-nodeinfo-as-the-official-firmware.md) | Zephtacore: companion and repeater answer a Meshtastic NodeInfo request, and send their own, with the timeouts of Meshtastic's NodeInfoModule |
+| [0023](0023-meshtastic-keys-acks-and-naks-as-the-official-firmware.md) | Zephtacore: the repeater has a Meshtastic key and keeps those of other nodes; both roles NAK a frame for them that does not open, as Meshtastic's ReliableRouter |
+| [0024](0024-meshtastic-traceroute-as-the-official-firmware.md) | Zephtacore: both roles answer a Meshtastic traceroute and add their hop to one they repeat, as Meshtastic's TraceRouteModule |
+| [0025](0025-meshtastic-position-requests-as-the-official-firmware.md) | Zephtacore: both roles answer a Meshtastic position request with the MeshCore advert position, as Meshtastic's PositionModule |
+| [0026](0026-protocol-cli-namespaces.md) | Protocol namespaces and direct CLI commands |
+| [0027](0027-meshtastic-traceroute-of-our-own.md) | Zephtacore: `mt.trace` starts a Meshtastic traceroute, as Meshtastic's TraceRouteModule::startTraceRoute |
+| [0028](0028-meshtastic-origin-window-from-channel-utilisation.md) | Zephtacore: the window of our own Meshtastic frames follows Meshtastic's channel utilisation, MeshCore frames not counted |

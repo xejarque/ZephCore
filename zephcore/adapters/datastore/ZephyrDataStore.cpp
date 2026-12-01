@@ -210,7 +210,7 @@ bool ZephyrDataStore::formatFileSystem()
 
 	lfs_mounted = mounted;
 	ext_lfs_mounted = ext_mounted;
-	_mtkeys_cache.clear();
+	_mtkeys.forget();
 
 	LOG_INF("formatFileSystem: mount() returned %d", mounted ? 1 : 0);
 	return mounted;
@@ -598,170 +598,20 @@ void ZephyrDataStore::saveContacts(DataStoreHost *host)
 
 /* ── Meshtastic node keys: mtkeys (36B records) ─────────────────────── */
 
-static constexpr size_t MTKEY_REC_SZ = 36;  /* node u32 LE + X25519 key */
-
-/* Scans the file: the record of node, or the number of records. */
-static bool mtkeys_scan(const char *path, uint32_t node, uint8_t key[32], uint32_t *count)
-{
-	struct fs_file_t file;
-	uint8_t rec[MTKEY_REC_SZ];
-	uint32_t n = 0;
-	bool found = false;
-
-	*count = 0;
-	if (!zephcore_fs_exists(path)) {
-		return false;
-	}
-	fs_file_t_init(&file);
-	if (fs_open(&file, path, FS_O_READ) < 0) {
-		return false;
-	}
-	while (fs_read(&file, rec, MTKEY_REC_SZ) == (ssize_t)MTKEY_REC_SZ) {
-		uint32_t rn;
-
-		memcpy(&rn, rec, 4);
-		n++;
-		if (rn == node && !found) {
-			memcpy(key, rec + 4, 32);
-			found = true;
-		}
-	}
-	fs_close(&file);
-	*count = n;
-	return found;
-}
-
 bool ZephyrDataStore::getMtKey(uint32_t node, uint8_t key[32])
 {
-	uint32_t count;
-
-	if (_mtkeys_cache.get(node, key)) {
-		return true;
-	}
-	if (!mtkeys_scan(mtKeysFile(), node, key, &count)) {
-		return false;
-	}
-	_mtkeys_cache.put(node, key);
-	return true;
+	return _mtkeys.get(mtKeysFile(), node, key);
 }
 
-struct MtKeysRewrite {
-	const char *src;
-	ZephyrDataStore::MtKeyKeep keep;
-	void *ctx;
-	uint32_t kept;
-};
-
-bool ZephyrDataStore::rewriteMtKeys(MtKeyKeep keep, void *ctx, uint32_t *kept)
+MtKeyResult ZephyrDataStore::putMtKey(uint32_t node, const uint8_t key[32], uint32_t max_keys,
+				      MtKeyKeep keep, void *ctx, MtKeyEpoch epoch)
 {
-	MtKeysRewrite rw = {mtKeysFile(), keep, ctx, 0};
-	auto writer = [](struct fs_file_t *dst, void *arg) -> bool {
-		MtKeysRewrite *r = static_cast<MtKeysRewrite *>(arg);
-		struct fs_file_t src;
-		uint8_t rec[MTKEY_REC_SZ];
-
-		fs_file_t_init(&src);
-		if (fs_open(&src, r->src, FS_O_READ) < 0) {
-			LOG_ERR("rewriteMtKeys: fs_open(%s) failed", r->src);
-			return false;
-		}
-		bool ok = true;
-
-		for (;;) {
-			ssize_t n = fs_read(&src, rec, MTKEY_REC_SZ);
-
-			/* A read error or a partial record means the keys after it were
-			 * not copied: refuse the rewrite instead of truncating the file. */
-			if (n == 0) {
-				break;
-			}
-			if (n != (ssize_t)MTKEY_REC_SZ) {
-				LOG_ERR("rewriteMtKeys: read of %s failed: %d", r->src, (int)n);
-				ok = false;
-				break;
-			}
-			uint32_t rn;
-
-			memcpy(&rn, rec, 4);
-			if (!r->keep(rn, r->ctx)) {
-				continue;
-			}
-			ok = fs_write(dst, rec, MTKEY_REC_SZ) == (ssize_t)MTKEY_REC_SZ;
-			r->kept += ok ? 1 : 0;
-			if (!ok) {
-				break;
-			}
-		}
-		fs_close(&src);
-		return ok;
-	};
-
-	if (!zephcore_fs_exists(rw.src)) {
-		*kept = 0;
-		return true;
-	}
-	_mtkeys_cache.clear();
-	bool ok = zephcore_fs_atomic_write(rw.src, writer, &rw, "rewriteMtKeys");
-
-	*kept = rw.kept;
-	return ok;
-}
-
-ZephyrDataStore::MtKeyResult ZephyrDataStore::putMtKey(uint32_t node, const uint8_t key[32],
-						       uint32_t max_keys, MtKeyKeep keep, void *ctx,
-						       uint32_t epoch)
-{
-	const char *path = mtKeysFile();
-	uint8_t have[32];
-	uint32_t count;
-
-	if (mtkeys_scan(path, node, have, &count)) {
-		return memcmp(have, key, 32) == 0 ? MTKEY_SAME : MTKEY_CONFLICT;
-	}
-	if (count >= max_keys) {
-		/* Full of keys in use: nothing to drop until removeMtKey() frees one or the
-		 * caller's epoch (the contacts) changes. */
-		if ((_mtkeys_all_in_use && _mtkeys_epoch == epoch) || !rewriteMtKeys(keep, ctx, &count)) {
-			return MTKEY_FAILED;
-		}
-		_mtkeys_all_in_use = count >= max_keys;
-		_mtkeys_epoch = epoch;
-		if (_mtkeys_all_in_use) {
-			return MTKEY_FAILED;
-		}
-	}
-	uint8_t rec[MTKEY_REC_SZ];
-	struct fs_file_t file;
-
-	memcpy(rec, &node, 4);
-	memcpy(rec + 4, key, 32);
-	fs_file_t_init(&file);
-	if (fs_open(&file, path, FS_O_CREATE | FS_O_WRITE | FS_O_APPEND) < 0) {
-		LOG_ERR("putMtKey: fs_open(%s) failed", path);
-		return MTKEY_FAILED;
-	}
-	bool ok = fs_write(&file, rec, MTKEY_REC_SZ) == (ssize_t)MTKEY_REC_SZ;
-
-	ok = (fs_sync(&file) >= 0) && ok;
-	fs_close(&file);
-	if (!ok) {
-		return MTKEY_FAILED;
-	}
-	_mtkeys_cache.put(node, key);
-	return MTKEY_STORED;
+	return _mtkeys.put(mtKeysFile(), node, key, max_keys, keep, ctx, epoch);
 }
 
 bool ZephyrDataStore::removeMtKey(uint32_t node)
 {
-	uint8_t have[32];
-	uint32_t count, kept;
-
-	if (!mtkeys_scan(mtKeysFile(), node, have, &count)) {
-		return true;
-	}
-	_mtkeys_all_in_use = false;
-	return rewriteMtKeys([](uint32_t n, void *arg) { return n != *static_cast<uint32_t *>(arg); },
-			     &node, &kept);
+	return _mtkeys.remove(mtKeysFile(), node);
 }
 
 /* ── Channels ──────────────────────────────────────────────────────── */

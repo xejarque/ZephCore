@@ -470,12 +470,20 @@ test("after an install the pending settings go to the port the board comes up on
   const node = fakeNode();
   const els = await flashWithSettings(node);
   assert.deepEqual(node.opened, [node.port]);
-  assert.deepEqual(node.sent.slice(0, 3), ["get role", "set name Repe", "password secreta"]);
+  assert.deepEqual(node.sent.slice(0, 4), ["get role", "zc.info", "set name Repe", "password secreta"]);
   assert.equal(node.sent.at(-1), "reboot");
   assert.deepEqual(els.removed, ["zephtacore_pending_config"]);
   assert.match(els.alerts[0], /^Configuración enviada[\s\S]*Clave de administrador: la de tus ajustes/);
   assert.match(els.flashStatusText.textContent, /^Ajustes enviados/);
   assert.equal(els.listeners.size, 0);
+});
+
+test("configuration detects older firmware before sending extension settings", async () => {
+  const node = fakeNode({ replies: { "zc.info": "Error: unknown command" } });
+  await flashWithSettings(node);
+  assert.ok(node.sent.includes("set z.mt.relay essential"));
+  assert.ok(!node.sent.includes("mt.relay essential"));
+  assert.equal(node.sent.at(-1), "reboot");
 });
 
 test("settings already sent are not sent again by a later install", async () => {

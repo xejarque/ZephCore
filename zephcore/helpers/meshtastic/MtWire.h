@@ -87,6 +87,7 @@ struct Data {
 	uint32_t emoji;     /* non zero: the payload is a reaction to reply_id */
 	bool want_response;
 	uint8_t bitfield;
+	bool has_bitfield;  /* sent by Meshtastic 2.5+, which always sets hop_start */
 };
 
 /* False when the buffer is not well formed protobuf or has no portnum in 1..511. */
@@ -94,8 +95,31 @@ bool decodeData(const uint8_t *buf, size_t len, Data &d);
 /* Bytes written, 0 when cap is too small. */
 size_t encodeData(const Data &d, uint8_t *out, size_t cap);
 
+/* A traceroute's RouteDiscovery: the nodes it went through and the SNR (dB x 4) each heard it
+ * at, towards the destination and back. kBroadcast is a node and kUnknownSnr an SNR not known. */
+static constexpr int kRouteSize = 8;
+static constexpr int8_t kUnknownSnr = -128;
+struct RouteDiscovery {
+	uint8_t route_count;
+	uint8_t snr_towards_count;
+	uint8_t route_back_count;
+	uint8_t snr_back_count;
+	uint32_t route[kRouteSize];
+	int8_t snr_towards[kRouteSize];
+	uint32_t route_back[kRouteSize];
+	int8_t snr_back[kRouteSize];
+};
+
+/* Packed or not; false past kRouteSize entries or an SNR out of int8, as nanopb refuses them. */
+bool decodeRouteDiscovery(const uint8_t *buf, size_t len, RouteDiscovery &r);
+/* Packed, as nanopb writes it. Bytes written, 0 when cap is too small. */
+size_t encodeRouteDiscovery(const RouteDiscovery &r, uint8_t *out, size_t cap);
+
 /* Routing.error_reason of a routing payload: 0 is an ACK, anything else a NAK
  * (PKI_UNKNOWN_PUBKEY is 35). False when the payload carries none. */
+static constexpr uint32_t ROUTING_NONE = 0;
+static constexpr uint32_t ROUTING_NO_CHANNEL = 6;
+static constexpr uint32_t ROUTING_NO_RESPONSE = 8;
 static constexpr uint32_t ROUTING_PKI_UNKNOWN_PUBKEY = 35;
 bool decodeRouting(const uint8_t *buf, size_t len, uint32_t &error_reason);
 

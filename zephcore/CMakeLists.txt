@@ -33,7 +33,7 @@ list(APPEND BOARD_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 # Service advertises (CONFIG_BT_DIS_FW_REV_STR, generated from it below), what the
 # GitHub release is tagged/named, and what the Mesh America catalog uses as its
 # version key. The release workflow reads this line directly — keep its form (ADR 0020).
-set(ZEPHCORE_FIRMWARE_VERSION "1.18.2-ztc.2")
+set(ZEPHCORE_FIRMWARE_VERSION "1.18.2-ztc.3")
 
 # ========== Helpers ==========
 # Append FILE to the overlay list once, keeping its FIRST position. Position is
@@ -535,6 +535,7 @@ set(ZEPHTACORE_MT_SOURCES
   app/MtRelayPort.cpp
   helpers/meshtastic/MtWire.cpp
   helpers/meshtastic/MtBridge.cpp
+  helpers/meshtastic/MtTrace.cpp
   helpers/meshtastic/MtPki.cpp
   helpers/meshtastic/MtConfig.cpp
 )
@@ -577,7 +578,7 @@ if(CONFIG_ZEPHCORE_ROLE_REPEATER OR CONFIG_ZEPHCORE_ROLE_ROOM_SERVER)
     )
     if(CONFIG_ZEPHTACORE_MESHTASTIC)
       message(STATUS "Zephtacore: Meshtastic repeater")
-      target_sources(app PRIVATE app/RepeaterMeshtastic.cpp ${ZEPHTACORE_MT_SOURCES})
+      target_sources(app PRIVATE app/RepeaterMeshtastic.cpp adapters/datastore/MtKeyFile.cpp ${ZEPHTACORE_MT_SOURCES})
     endif()
     if(CONFIG_ZEPHCORE_REPEATER_ROOM)
       message(STATUS "ZephCore Repeater: virtual Room Server enabled")
@@ -689,6 +690,7 @@ else()
   target_sources(app PRIVATE
     src/main_companion.cpp
     adapters/datastore/ZephyrDataStore.cpp
+    adapters/datastore/MtKeyFile.cpp
     helpers/BaseChatMesh.cpp
     helpers/TransportKeyStore.cpp
     helpers/compat/SHA256.cpp

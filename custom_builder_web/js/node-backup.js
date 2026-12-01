@@ -3,6 +3,11 @@
  * and the commands that put it back. No DOM: loaded by flasher.html and by node --test.
  */
 (function (root) {
+  const { extensionCommand } = typeof module !== "undefined" && module.exports
+    ? require("./flasher-logic.js")
+    : root.ZephtacoreLogic;
+  const wireCommand = (command, legacy) => legacy ? command : extensionCommand(command);
+
   const FORMAT = "zephtacore-node-backup";
   const VERSION = 1;
   const ROLES = ["repeater", "room_server"];
@@ -147,10 +152,10 @@
   const regionName = (line) => (/^\s*([^\s^]+)/.exec(line) || [])[1];
 
   // ask(command, {secret}) resolves to {reply, refused}, and rejects when the node does not answer.
-  async function readRegions(ask) {
+  async function readRegions(ask, legacy) {
     const lines = [];
     for (let page = 1, pages = 1; page <= pages; page++) {
-      const { reply, refused } = await ask(`get z.mc.regions ${page}`);
+      const { reply, refused } = await ask(wireCommand(`get z.mc.regions ${page}`, legacy));
       if (refused) return null;
       const [title, ...rows] = reply.split(/\r?\n/);
       const m = /^Regions (\d+)\/(\d+)$/.exec(title.trim());
@@ -164,7 +169,7 @@
   }
 
   // Reads the node. askPassword() is used when its firmware has no "get password".
-  async function collect(ask, askPassword) {
+  async function collect(ask, askPassword, legacy = false) {
     const required = async (command, options) => {
       const { reply, refused } = await ask(command, options);
       if (refused) throw new Error(`el nodo no admite "${command}": ${reply}`);
@@ -185,7 +190,7 @@
 
     const settings = {};
     for (const s of SETTINGS) {
-      const { reply, refused } = await ask(s.get, { secret: s.secret });
+      const { reply, refused } = await ask(wireCommand(s.get, legacy), { secret: s.secret });
       const v = refused ? null : s.parse(reply);
       if (v !== null) settings[s.key] = v;
       else if (ESSENTIAL.includes(s.key)) throw new Error(`no se pudo leer "${s.key}": ${reply}`);
@@ -194,7 +199,7 @@
       warnings.push("El canal Meshtastic usa una clave propia, que el nodo no muestra: apúntala aparte.");
     }
 
-    const regions = await readRegions(ask);
+    const regions = await readRegions(ask, legacy);
     if (!regions) warnings.push("El firmware no permite leer las regiones completas: no están en el respaldo.");
 
     return {
@@ -247,25 +252,28 @@
     ];
   }
 
-  function settingSteps(settings, selected) {
+  function settingSteps(settings, selected, legacy) {
     const present = (s) => {
       const v = settings[s.key];
       return v !== undefined && !(v === "" && UNSET_WHEN_EMPTY.includes(s.key));
     };
-    return selected.filter(present).flatMap((s) => s.set(settings[s.key]).map((cmd) => (s.secret
-      ? { cmd, wait: true, secret: true, shown: `set ${s.key} ••••` }
-      : { ...step(cmd), keptIfUnsupported: s.keptIfUnsupported })));
+    return selected.filter(present).flatMap((s) => s.set(settings[s.key]).map((command) => {
+      const cmd = wireCommand(command, legacy);
+      return s.secret
+        ? { cmd, wait: true, secret: true, shown: `${wireCommand(`set ${s.key}`, legacy)} ••••` }
+        : { ...step(cmd), keptIfUnsupported: s.keptIfUnsupported };
+    }));
   }
 
   // The commands that put a backup on a node, in order: the settings, the regions, the password and
   // the identity, and then what has to be last before the reboot.
-  function restoreSteps(backup) {
+  function restoreSteps(backup, legacy = false) {
     return [
-      ...settingSteps(backup.settings, SETTINGS.filter((s) => !s.last)),
+      ...settingSteps(backup.settings, SETTINGS.filter((s) => !s.last), legacy),
       ...(backup.regions ? regionSteps(backup.regions) : []),
       ...(backup.password ? [secretStep("password", backup.password)] : []),
       secretStep("set prv.key", backup.identity.prv),
-      ...settingSteps(backup.settings, SETTINGS.filter((s) => s.last)),
+      ...settingSteps(backup.settings, SETTINGS.filter((s) => s.last), legacy),
       step("reboot", false)
     ];
   }
@@ -274,9 +282,9 @@
 
   // send(step) resolves to {reply, refused}, at once for a step that has no reply, and rejects when
   // the node does not answer. A refused command does not stop the ones after it.
-  async function restore(backup, send) {
+  async function restore(backup, send, legacy = false) {
     const refused = [];
-    for (const s of restoreSteps(backup)) {
+    for (const s of restoreSteps(backup, legacy)) {
       const answer = await send(s);
       if (lost(s, answer)) refused.push({ command: s.shown, reply: s.secret ? "" : answer.reply });
     }

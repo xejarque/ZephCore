@@ -14,6 +14,7 @@
 #include <mesh/Utils.h>
 #include <psa/crypto.h>
 #include <zephyr/kernel.h>
+#include <zephyr/random/random.h>
 #include <string.h>
 
 #include <zephyr/logging/log.h>
@@ -68,6 +69,31 @@ void MtRelayPort::initSelf(mt::Bridge &bridge, const mesh::LocalIdentity &id, co
 	bridge.setSelf(mt::nodeFromPublicKey(id.pub_key), name, short_name, seed);
 }
 
+void MtRelayPort::sha256(const uint8_t *msg, size_t len, uint8_t out[32])
+{
+	mesh::Utils::sha256(out, 32, msg, (int)len);
+}
+
+static uint32_t random32()
+{
+	uint32_t r = 0;
+
+	sys_csrand_get(&r, sizeof(r));
+	return r;
+}
+
+static const mt::PkiCrypto kPki = {MtRelayPort::aesBlock256, MtRelayPort::sha256, random32};
+
+void MtRelayPort::initPki(mt::Bridge &bridge, const mesh::LocalIdentity &id)
+{
+	uint8_t identity[PRV_KEY_SIZE + PUB_KEY_SIZE];
+
+	if (id.writeTo(identity, PRV_KEY_SIZE) == PRV_KEY_SIZE) {
+		bridge.setPki(&kPki, identity);
+	}
+	memset(identity, 0, sizeof(identity));
+}
+
 void MtRelayPort::renameSelf(mt::Bridge &bridge, const char *name)
 {
 	char short_name[5];
@@ -83,6 +109,18 @@ MtRelayPort::Policy MtRelayPort::policyFor(const mt::RepeaterPrefs &p)
 {
 	return {p.enable != 0, p.relay == mt::RELAY_ALL, mt::relayTxWindow(p.role),
 		p.zerohop == mt::ZEROHOP_AUTO, p.zerohop_nodes};
+}
+
+bool MtRelayPort::advertPosition(const NodePrefs &p, uint32_t now_s, mt::Position &pos)
+{
+	if (p.advert_loc_policy == ADVERT_LOC_NONE || (p.node_lat == 0 && p.node_lon == 0)) {
+		return false;
+	}
+	pos.has_lat = pos.has_lon = true;
+	pos.lat_i = (int32_t)(p.node_lat * 1e7);
+	pos.lon_i = (int32_t)(p.node_lon * 1e7);
+	pos.time = now_s > kClockSetAfter ? now_s : 0;
+	return true;
 }
 
 void MtRelayPort::apply(const mt::RepeaterPrefs &p)
@@ -107,16 +145,29 @@ void MtRelayPort::arm(uint32_t now_ms, const mt::RepeaterPrefs &p)
 	}
 }
 
+bool MtRelayPort::sendNodeInfo(uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p)
+{
+	if (!nodeInfoClear(now_ms, p, true)) {
+		return false;
+	}
+
+	uint8_t frame[mt::kMaxTxFrame];
+	const size_t n = _bridge.buildNodeInfo(channel, frame, sizeof(frame));
+
+	return n > 0 && sendNodeInfoFrame(frame, n, now_ms, mt::OwnFrame::Message);
+}
+
 void MtRelayPort::tick(uint32_t now_ms, const mt::RepeaterPrefs &p, uint8_t channel, Source &src)
 {
 	uint8_t frame[mt::kMaxTxFrame];
 
 	if (_nodeinfo.due(now_ms)) {
 		_nodeinfo.rearm(now_ms, p.enable, p.nodeinfo_s);
-		size_t n = _bridge.buildNodeInfo(channel, frame, sizeof(frame));
+		size_t n;
 
-		if (n > 0) {
-			send(frame, n);
+		if (nodeInfoClear(now_ms, p, false) &&
+		    (n = _bridge.buildNodeInfo(channel, frame, sizeof(frame))) > 0) {
+			sendNodeInfoFrame(frame, n, now_ms, mt::OwnFrame::Message);
 		}
 		mt::Position pos = {};
 
@@ -133,6 +184,188 @@ void MtRelayPort::tick(uint32_t now_ms, const mt::RepeaterPrefs &p, uint8_t chan
 			send(frame, n);
 		}
 	}
+}
+
+static uint32_t uptimeS()
+{
+	return (uint32_t)(k_uptime_get() / 1000);
+}
+
+/* Channel utilisation above which no NodeInfo goes out (AirTime::max_channel_util_percent). */
+static constexpr uint32_t kNodeInfoMaxUtil = 40;
+
+void MtRelayPort::noteAirtime(uint32_t now_ms, uint32_t heard_ms)
+{
+	_util.note(now_ms, _mesh.getTotalAirTime() + _mesh.getReceiveAirTime() + heard_ms);
+	_mt_util.note(now_ms, _mesh.getForeignAirTime() + heard_ms);
+}
+
+bool MtRelayPort::nodeInfoClear(uint32_t now_ms, const mt::RepeaterPrefs &p, bool short_timeout)
+{
+	const mesh::Radio *radio = _mesh.getRadio();
+	const uint32_t timeout = mt::nodeInfoTimeoutMs(p.role, _online.count(uptimeS()),
+						       radio->getActiveSpreadingFactor(),
+						       radio->getActiveBandwidthKHzX10() / 10.0f);
+
+	return _util.below(now_ms, kNodeInfoMaxUtil) && _nodeinfo_gate.clear(now_ms, timeout, short_timeout);
+}
+
+bool MtRelayPort::sendNodeInfoFrame(const uint8_t *frame, size_t len, uint32_t now_ms, mt::OwnFrame kind)
+{
+	if (!send(frame, len, kind)) {
+		return false;
+	}
+	_nodeinfo_gate.sent(now_ms);
+	return true;
+}
+
+void MtRelayPort::answerNodeInfo(const mt::NodeInfoAsk &ask, uint32_t now_ms, const mt::RepeaterPrefs &p,
+				 uint8_t channel)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	const bool asked_before = _nodeinfo_gate.askedRecently(ask.from, uptimeS());
+
+	if (!ask.to_us || asked_before || !nodeInfoClear(now_ms, p, false)) {
+		return;
+	}
+	const uint8_t on = ask.channel_id != mt::kNoChannel && _bridge.hasChannel(ask.channel_id) ? ask.channel_id
+												      : channel;
+	const size_t n = _bridge.buildNodeInfoReply(on, ask, frame, sizeof(frame));
+
+	if (n > 0) {
+		sendNodeInfoFrame(frame, n, now_ms, mt::OwnFrame::Answer);
+	}
+}
+
+void MtRelayPort::sendNodeInfoSoon(uint32_t to, uint8_t channel, uint32_t now_ms, const mt::RepeaterPrefs &p)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	size_t n;
+
+	if (_bridge.hasPki() && nodeInfoClear(now_ms, p, true) &&
+	    (n = _bridge.buildNodeInfoTo(channel, to, false, frame, sizeof(frame))) > 0) {
+		sendNodeInfoFrame(frame, n, now_ms, mt::OwnFrame::Message);
+	}
+}
+
+void MtRelayPort::sendAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], uint8_t hop_limit)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	const size_t n = _bridge.buildAck(to, request_id, peer_pub, frame, sizeof(frame), hop_limit);
+
+	if (n > 0) {
+		send(frame, n, mt::OwnFrame::Ack);
+	}
+}
+
+void MtRelayPort::answerTrace(const mt::TraceAsk &ask)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	const size_t n = _bridge.buildTraceReply(ask, frame, sizeof(frame));
+
+	if (n > 0) {
+		send(frame, n, mt::OwnFrame::Answer);
+	}
+}
+
+void MtRelayPort::startTrace(uint32_t node, uint8_t channel, uint32_t now_ms, char *reply, size_t cap)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	uint32_t id = 0;
+	const uint32_t wait_ms = _trace.waitMs(now_ms);
+
+	if (node == mt::kBroadcast || node == _bridge.self()) {
+		snprintf(reply, cap, "Error: not a node to trace");
+		return;
+	}
+	if (wait_ms > 0) {
+		snprintf(reply, cap, "Error: wait %us", (unsigned)((wait_ms + 999u) / 1000u));
+		return;
+	}
+	const size_t n = _bridge.buildTraceStart(channel, node, frame, sizeof(frame), &id);
+
+	if (n == 0 || !send(frame, n)) {
+		snprintf(reply, cap, "Error: not sent");
+		return;
+	}
+	_trace.started(node, id, now_ms);
+	snprintf(reply, cap, "OK: trace sent to !%08x", (unsigned)node);
+}
+
+bool MtRelayPort::findNode(const char *target, uint32_t &node, char *reply, size_t cap) const
+{
+	uint32_t found[2];
+	uint16_t suffix;
+
+	if (mt::parseNode(target, node)) {
+		return true;
+	}
+	if (!mt::parseNodeSuffix(target, suffix)) {
+		snprintf(reply, cap, "Error: a node is 8 or the last 4 hex digits");
+		return false;
+	}
+	const int n = _online.withSuffix(suffix, uptimeS(), found, 2);
+
+	if (n == 1) {
+		node = found[0];
+		return true;
+	}
+	if (n == 0) {
+		snprintf(reply, cap, "Error: no node ending in %04x heard in 2 h", (unsigned)suffix);
+	} else {
+		snprintf(reply, cap, "Error: %04x is !%08x, !%08x%s", (unsigned)suffix, (unsigned)found[0],
+			 (unsigned)found[1], n > 2 ? "..." : "");
+	}
+	return false;
+}
+
+bool MtRelayPort::traceAnswered(const mt::TraceAnswer &answer, uint32_t now_ms)
+{
+	const bool ours = _trace.answered(answer.from, answer.request_id, answer.route, now_ms);
+
+	if (answer.ack) {
+		const mt::Nak ack = {answer.from, answer.id, mt::ROUTING_NONE, 0};
+
+		sendNak(ack, answer.channel_id);
+	}
+	return ours;
+}
+
+void MtRelayPort::answerPosition(const mt::PositionAsk &ask, uint32_t now_ms, Source &src)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	mt::Position pos = {};
+
+	if (!_position_gate.clear(now_ms)) {
+		return;
+	}
+	if (!src.position(pos)) {
+		const mt::Nak nak = {ask.from, ask.id, mt::ROUTING_NO_RESPONSE, ask.reply_hops};
+
+		sendNak(nak, ask.channel_id);
+		return;
+	}
+	const size_t n = _bridge.buildPositionReply(ask, pos, frame, sizeof(frame));
+
+	if (n > 0) {
+		_position_gate.sent(now_ms);
+		send(frame, n, mt::OwnFrame::Answer);
+	}
+}
+
+void MtRelayPort::sendNak(const mt::Nak &nak, uint8_t channel)
+{
+	uint8_t frame[mt::kMaxTxFrame];
+	const size_t n = _bridge.buildNak(channel, nak, frame, sizeof(frame));
+
+	if (n > 0) {
+		send(frame, n, mt::OwnFrame::Nak);
+	}
+}
+
+bool MtRelayPort::isOnline(uint32_t node) const
+{
+	return _online.has(node, uptimeS());
 }
 
 bool MtRelayPort::nextAt(uint32_t &at_ms) const
@@ -156,18 +389,10 @@ void MtRelayPort::formatStats(char *out, size_t cap) const
 		 (unsigned)_stats.kept);
 }
 
-bool MtRelayPort::send(const uint8_t *frame, size_t len)
+bool MtRelayPort::send(const uint8_t *frame, size_t len, mt::OwnFrame kind, int8_t snr_x4)
 {
-	return queueOwn(frame, len, mt::TxWindow::Origin, 0);
-}
+	const mt::TxWindow window = mt::ownTxWindow(kind);
 
-bool MtRelayPort::sendReply(const uint8_t *frame, size_t len, int8_t snr_x4)
-{
-	return queueOwn(frame, len, mt::TxWindow::Client, snr_x4);
-}
-
-bool MtRelayPort::queueOwn(const uint8_t *frame, size_t len, mt::TxWindow window, int8_t snr_x4)
-{
 	if (!_mesh.sendForeign(frame, (int)len, 1, drawDelay(window, snr_x4), (uint8_t)window, snr_x4)) {
 		LOG_WRN("mt: frame not queued (len=%u)", (unsigned)len);
 		return false;
@@ -182,14 +407,20 @@ uint32_t MtRelayPort::slotMs() const
 	return mt::slotTimeMs(radio->getActiveSpreadingFactor(), radio->getActiveBandwidthKHzX10() / 10.0f);
 }
 
-uint32_t MtRelayPort::drawDelay(mt::TxWindow window, int8_t snr_x4) const
+uint32_t MtRelayPort::drawDelay(mt::TxWindow window, int8_t snr_x4)
 {
-	const uint32_t r = (uint32_t)_mesh.getRNG()->nextInt(0, (int)mt::windowSlots(window, snr_x4));
+	/* Sized as the sender of a frame we answer sizes its wait for our answer: from Meshtastic's
+	 * channel utilisation, the frame that just ended included. */
+	const uint32_t now_ms = k_uptime_get_32();
+
+	noteAirtime(now_ms, _mesh.getHeardForeignAirTime());
+	const uint32_t slots = mt::windowSlots(window, snr_x4, _mt_util.percent(now_ms));
+	const uint32_t r = (uint32_t)_mesh.getRNG()->nextInt(0, (int)slots);
 
 	return mt::windowDelayMs(window, snr_x4, slotMs(), r);
 }
 
-uint32_t MtRelayPort::contentionDelay(const mesh::Packet &packet) const
+uint32_t MtRelayPort::contentionDelay(const mesh::Packet &packet)
 {
 	return drawDelay((mt::TxWindow)packet.tx_window, packet._snr);
 }
@@ -241,6 +472,16 @@ void MtRelayPort::noteDirect(const uint8_t raw[], int len, int8_t snr_x4)
 	}
 }
 
+/* A node whose frame opened is online (NodeDB::updateFrom). */
+void MtRelayPort::noteOnline(const uint8_t raw[], int len)
+{
+	mt::Header h;
+
+	if (mt::parseHeader(raw, (size_t)len, h)) {
+		_online.heard(h.from, uptimeS());
+	}
+}
+
 /* Zero hop: the repeat goes out with the hop_limit the frame came with. */
 void MtRelayPort::keepHop(const uint8_t raw[], int len, uint8_t *relay, const Policy &policy)
 {
@@ -264,6 +505,7 @@ mt::RxResult MtRelayPort::onFrame(const uint8_t raw[], int len, float snr, mt::S
 	size_t relay_len = 0;
 	mt::RelayClass cls;
 	const int8_t snr_x4 = (int8_t)(snr * 4.0f);
+	noteAirtime(k_uptime_get_32());
 	mt::RxResult r = _bridge.handleFrame(raw, (size_t)len, snr_x4, sink, relay, &relay_len, &cls);
 
 	if (r == mt::RX_NOT_MESHTASTIC) {
@@ -279,6 +521,9 @@ mt::RxResult MtRelayPort::onFrame(const uint8_t raw[], int len, float snr, mt::S
 	}
 	_stats.heard++;
 	noteDirect(raw, len, snr_x4);
+	if (r == mt::RX_HANDLED) {
+		noteOnline(raw, len);
+	}
 	if (r == mt::RX_OPAQUE) {
 		_stats.opaque++;
 	}

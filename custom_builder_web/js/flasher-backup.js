@@ -86,10 +86,12 @@ function initFlasherBackup() {
     link.click();
   }
 
+  const usesLegacyCommands = async () => (await ask("zc.info")).refused;
+
   async function save() {
     say(t("Leyendo el nodo, no lo desconectes...", "Reading the node. Keep the cable connected…"));
     try {
-      const { backup, warnings } = await window.ZephtacoreBackup.collect(ask, askPassword);
+      const { backup, warnings } = await window.ZephtacoreBackup.collect(ask, askPassword, await usesLegacyCommands());
       download(fileName(backup), JSON.stringify(backup, null, 2));
       say([t(`Respaldo guardado en "${fileName(backup)}".`, `Backup saved to "${fileName(backup)}".`), ...warnings].join(" "));
     } catch (err) {
@@ -136,7 +138,7 @@ function initFlasherBackup() {
       }
       if (!window.confirm(confirmation(loaded, nodeRole))) return;
       say(t("Restaurando, no desconectes el nodo...", "Restoring. Keep the node connected…"));
-      say(summary(await window.ZephtacoreBackup.restore(loaded, send)));
+      say(summary(await window.ZephtacoreBackup.restore(loaded, send, await usesLegacyCommands())));
     } catch (err) {
       say(t(`Restauración interrumpida: ${err.message}. El nodo puede haber quedado a medias: vuelve a restaurar.`, `Restore interrupted: ${err.message}. It may be incomplete. Run the restore again.`));
     }

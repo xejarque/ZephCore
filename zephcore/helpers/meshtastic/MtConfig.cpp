@@ -80,28 +80,6 @@ bool parseUint(const char *s, uint32_t max, uint32_t &out)
 	return true;
 }
 
-/* "!a1b2c3d4" or "a1b2c3d4": a node number, never 0. */
-bool parseNode(const char *s, uint32_t &out)
-{
-	char *end;
-
-	if (*s == '!') {
-		s++;
-	}
-	for (int i = 0; i < 8; i++) {
-		if (!isxdigit((unsigned char)s[i])) {
-			return false;
-		}
-	}
-	unsigned long v = strtoul(s, &end, 16);
-
-	if (end - s != 8 || *end != '\0' || v == 0) {
-		return false;
-	}
-	out = (uint32_t)v;
-	return true;
-}
-
 uint32_t *findZeroHopNode(RepeaterPrefs &p, uint32_t node)
 {
 	for (uint32_t &n : p.zerohop_nodes) {
@@ -117,7 +95,7 @@ void zeroHopAdd(RepeaterPrefs &p, const char *val, char *reply, size_t cap, bool
 	uint32_t node;
 
 	if (!parseNode(val, node)) {
-		snprintf(reply, cap, "Error: set z.mt.zerohop.add <node, 8 hex digits>");
+		snprintf(reply, cap, "Error: mt.zerohop.add <node, 8 hex digits>");
 		return;
 	}
 	if (!findZeroHopNode(p, node)) {
@@ -168,6 +146,48 @@ void zeroHopShow(const RepeaterPrefs &p, char *reply, size_t cap)
 }
 
 } /* namespace */
+
+namespace {
+
+/* digits hex digits, after an optional '!', and nothing more. */
+bool parseHex(const char *s, int digits, uint32_t &out)
+{
+	char *end;
+
+	if (*s == '!') {
+		s++;
+	}
+	for (int i = 0; i < digits; i++) {
+		if (!isxdigit((unsigned char)s[i])) {
+			return false;
+		}
+	}
+	const unsigned long v = strtoul(s, &end, 16);
+
+	if (end - s != digits || *end != '\0') {
+		return false;
+	}
+	out = (uint32_t)v;
+	return true;
+}
+
+} /* namespace */
+
+bool parseNode(const char *s, uint32_t &out)
+{
+	return parseHex(s, 8, out) && out != 0;
+}
+
+bool parseNodeSuffix(const char *s, uint16_t &out)
+{
+	uint32_t v;
+
+	if (!parseHex(s, 4, v)) {
+		return false;
+	}
+	out = (uint16_t)v;
+	return true;
+}
 
 const char *roleName(uint8_t role) { return nameOf(kRoles, role); }
 
@@ -363,7 +383,7 @@ static void channelAdd(RepeaterPrefs &p, const char *args, char *reply, size_t c
 	int len;
 	bool has_key;
 
-	if (!parseNameAndKey(args, "set z.mt.channel.add", name, psk, len, has_key, reply, cap)) {
+	if (!parseNameAndKey(args, "mt.channel.add", name, psk, len, has_key, reply, cap)) {
 		return;
 	}
 	switch (addChannel(p, name, psk, (size_t)len)) {
@@ -391,7 +411,7 @@ static void channelRemove(RepeaterPrefs &p, const char *args, char *reply, size_
 	char slot[kSlotNameMax];
 
 	if (sscanf(args, "%12s", name) != 1) {
-		snprintf(reply, cap, "Error: set z.mt.channel.remove <name>");
+		snprintf(reply, cap, "Error: mt.channel.remove <name>");
 		return;
 	}
 	slotName(name, slot);
@@ -433,7 +453,7 @@ static void setChannel(RepeaterPrefs &p, const char *args, char *reply, size_t c
 	int len;
 	bool has_key;
 
-	if (!parseNameAndKey(args, "set z.mt.channel", name, psk, len, has_key, reply, cap)) {
+	if (!parseNameAndKey(args, "mt.channel", name, psk, len, has_key, reply, cap)) {
 		return;
 	}
 	/* One name alone keeps the key. */
@@ -472,7 +492,7 @@ static void getSetting(const RepeaterPrefs &p, const char *name, char *reply, si
 	} else if (strcmp(name, "channels") == 0) {
 		channelList(p, reply, cap);
 	} else {
-		snprintf(reply, cap, "Error: unknown z.mt setting");
+		snprintf(reply, cap, "Error: unknown Meshtastic setting");
 	}
 }
 
@@ -532,7 +552,7 @@ static void setSetting(RepeaterPrefs &p, const char *name, const char *val, char
 		channelRemove(p, val, reply, cap, res);
 		changed = res.changed;
 	} else {
-		snprintf(reply, cap, "Error: unknown z.mt setting");
+		snprintf(reply, cap, "Error: unknown Meshtastic setting");
 	}
 	res.changed = changed;
 }
@@ -551,11 +571,11 @@ CmdResult handleCommand(RepeaterPrefs &p, const char *command, char *reply, size
 
 	res.handled = true;
 	if (!standalone && (strcmp(name, "channel") == 0 || strcmp(name, "telemetry") == 0)) {
-		snprintf(reply, cap, "Error: not available here, use z.mt.channel.add and z.mt.channel.remove");
+		snprintf(reply, cap, "Error: not available here, use mt.channel.add and mt.channel.remove");
 		return res;
 	}
 	if (standalone && (strncmp(name, "channel.", 8) == 0 || strcmp(name, "channels") == 0)) {
-		snprintf(reply, cap, "Error: not available here, the node has one channel: z.mt.channel");
+		snprintf(reply, cap, "Error: not available here, the node has one channel: mt.channel");
 		return res;
 	}
 	if (line.get) {

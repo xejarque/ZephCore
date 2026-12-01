@@ -48,3 +48,9 @@ First public beta. Based on ZephCore `1.18.2-zephcore`.
 - Choosing GPS on or off for a board with no GPS detected no longer stops the send before the reboot; the final dialog
   says the setting was not applied.
 - The pending settings banner goes away once they are sent.
+
+## MeshCore repeater
+
+- The `#bot` ping reply shows the names of repeaters along the path when their adverts have been heard, including
+  adverts received through another repeater, when the path uses hashes of 2 or more bytes. The bot keeps the 128 most
+  recently advertised names in RAM, up to 10 bytes each. Unknown, ambiguous and 1-byte hashes are still shown in hex.

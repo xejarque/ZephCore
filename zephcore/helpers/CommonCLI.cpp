@@ -365,6 +365,14 @@ bool CommonCLI::handleMtCmd(uint32_t sender_timestamp, const char* command, char
 		_callbacks->formatMtStatsReply(reply, cap);
 		return true;
 	}
+	if (strcmp(command, "get z.mt.trace") == 0) {
+		_callbacks->formatMtTrace(reply, cap);
+		return true;
+	}
+	if (strncmp(command, "set z.mt.trace ", 15) == 0) {
+		_callbacks->startMtTrace(command + 15, reply, cap);
+		return true;
+	}
 	mt::CmdResult r = mt::handleCommand(_prefs->mt, command, reply, cap, _callbacks->mtStandalone());
 
 	if (r.changed) {
@@ -494,6 +502,15 @@ bool CommonCLI::handleZCmd(uint32_t sender_timestamp, const char* command, char*
 		replyIfUnsaved(reply);
 		return true;
 	}
+	if (strcmp(command, "get z.tx.stalls") == 0) {
+		const int cap = (int)replyCap(sender_timestamp);
+		const int used = snprintf(reply, cap, "> ");
+
+		if (_callbacks->formatTxStallStatus(reply + used, cap - used) == 0) {
+			snprintf(reply, cap, "not available");
+		}
+		return true;
+	}
 	if (strcmp(command, "get z.info") == 0) {
 		replyZInfo(replyCap(sender_timestamp), reply);
 		return true;
@@ -573,6 +590,39 @@ bool CommonCLI::handleZCmd(uint32_t sender_timestamp, const char* command, char*
 	return false;
 }
 
+void CommonCLI::handleExtension(uint32_t sender_timestamp, const char *command, char *reply)
+{
+	char routed[CLI_REPLY_SIZE + sizeof("get z.")];
+	const size_t cap = replyCap(sender_timestamp);
+	const zcmd::Route result = zcmd::route(command, IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC),
+					      IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_ROOM),
+					      _callbacks->mtStandalone(), routed, sizeof(routed));
+
+	switch (result) {
+	case zcmd::Route::Ready:
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+		if (strcmp(routed, "mt.nodeinfo") == 0) {
+			snprintf(reply, cap, "%s", _callbacks->sendMtNodeInfo());
+			return;
+		}
+#endif
+		if (handleZCmd(sender_timestamp, routed, reply) || handleMtCmd(sender_timestamp, routed, reply)) {
+			return;
+		}
+		snprintf(reply, cap, "Error: not available in this role");
+		break;
+	case zcmd::Route::Arguments:
+		snprintf(reply, cap, "Error: see help %.*s", (int)strcspn(command, " "), command);
+		break;
+	case zcmd::Route::TooLong:
+		snprintf(reply, cap, "Error: command too long");
+		break;
+	case zcmd::Route::Unknown:
+		snprintf(reply, cap, "Error: unknown command. See help");
+		break;
+	}
+}
+
 void CommonCLI::handleCommand(uint32_t sender_timestamp, const char* command, char* reply) {
 	_save_failed = false;
 	if (zcmd::helpReply(command, IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC), reply,
@@ -588,10 +638,8 @@ void CommonCLI::handleCommand(uint32_t sender_timestamp, const char* command, ch
 	if (handleRadioCmd(sender_timestamp, command, reply)) {  // is a radio CLI command?
 		return;
 	}
-	if (handleZCmd(sender_timestamp, command, reply)) {
-		return;
-	}
-	if (handleMtCmd(sender_timestamp, command, reply)) {
+	if (zcmd::isExtension(command)) {
+		handleExtension(sender_timestamp, command, reply);
 		return;
 	}
 	// hook for variant-specific CLI processing
@@ -1509,12 +1557,6 @@ void CommonCLI::handleGetCmd(uint32_t sender_timestamp, const char* command, cha
 	} else if (memcmp(config, "loop.wakes", 10) == 0) {
 		loopWakeFormat(reply, replyCap(sender_timestamp));
 #endif
-	} else if (strcmp(config, "z.tx.stalls") == 0) {
-		size_t cap = replyCap(sender_timestamp);
-		int n = snprintf(reply, cap, "> ");
-		if (_callbacks->formatTxStallStatus(reply + n, (int)cap - n) == 0) {
-			strcpy(reply, "not available");
-		}
 	} else if (memcmp(config, "dc.restarts", 11) == 0) {
 		snprintf(reply, CLI_REPLY_SIZE, "> %u",
 			 (uint32_t)_callbacks->getDutyCycleTimeoutRestarts());

@@ -79,10 +79,14 @@ public:
 	virtual fw::Firewall* firewall(bool meshtastic) { (void)meshtastic; return nullptr; }  /* null: the role has no receive limits */
 	virtual bool mtStandalone() const { return false; }
 	virtual void onMtPrefsChanged() {}
+	virtual const char* sendMtNodeInfo() { return "Error: not available in this role"; }
 	/* False when the app has no room for the channel just added. */
 	virtual bool onMtChannelAdded(const char* slot) { (void)slot; return true; }
 	virtual void onMtChannelRemoved(const char* slot) { (void)slot; }
 	virtual void formatMtStatsReply(char* reply, size_t cap) { (void)cap; strcpy(reply, "not available"); }
+	/* "set z.mt.trace <node>" and "get z.mt.trace": our traceroute and its route. */
+	virtual void startMtTrace(const char* target, char* reply, size_t cap) { (void)target; (void)cap; strcpy(reply, "not available"); }
+	virtual void formatMtTrace(char* reply, size_t cap) { (void)cap; strcpy(reply, "not available"); }
 	/* "get z.info" and "get z.stats": the role fills what it has (storage and contacts; the counters). */
 	virtual void fillZInfo(zinfo::Info& info) { (void)info; }
 	virtual void fillZStats(zinfo::Stats& stats) { (void)stats; }
@@ -173,6 +177,7 @@ class CommonCLI {
 	void scheduleReboot(uint8_t type);
 	bool handleRadioCmd(uint32_t sender_timestamp, const char* command, char* reply);
 	bool handleMtCmd(uint32_t sender_timestamp, const char* command, char* reply);
+	void handleExtension(uint32_t sender_timestamp, const char *command, char *reply);
 	bool handleZCmd(uint32_t sender_timestamp, const char* command, char* reply);
 #ifndef ZEPHCORE_COMPANION
 	bool replyRegionPage(uint32_t sender_timestamp, const char* command, char* reply);

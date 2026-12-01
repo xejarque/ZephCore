@@ -22,7 +22,7 @@ const cfg = {
 test("repeater and companion commands follow docs/CLI_commands.md", () => {
   assert.deepEqual(L.buildConfigCommands({ ...cfg, role: "repeater" }, 1700000000), [
     "set name Node", "password pw", "set radio 869.618,62.5,7,6", "set tx 22",
-    "set z.mt.enable on", "set z.mt.relay essential", "set z.mt.relay.opaque on", "set z.mt.hops 7",
+    "mt.enable on", "mt.relay essential", "mt.relay.opaque on", "mt.hops 7",
     "time 1700000000", "reboot"
   ]);
   const defaultTimeCmds = L.buildConfigCommands({ ...cfg, role: "companion" });
@@ -34,8 +34,8 @@ test("repeater and companion commands follow docs/CLI_commands.md", () => {
 test("no password is sent when none is set; ping bot carries its command; position only when set", () => {
   const cmds = L.buildConfigCommands({ ...cfg, role: "repeater", adminPass: "", pingBot: true, lat: "41.4", lon: "2.1", mtOpaque: false });
   assert.ok(!cmds.some((c) => c.startsWith("password")));
-  assert.ok(cmds.includes("set z.mc.ping.enable on /ping") && cmds.includes("set z.mt.ping.enable on /ping"));
-  assert.ok(cmds.includes("set z.mt.relay.opaque off"));
+  assert.ok(cmds.includes("mc.ping.enable on /ping") && cmds.includes("mt.ping.enable on /ping"));
+  assert.ok(cmds.includes("mt.relay.opaque off"));
   assert.ok(cmds.includes("set lat 41.4") && cmds.includes("set lon 2.1"));
   assert.equal(cmds.at(-1), "reboot");
 });
@@ -52,11 +52,11 @@ test("guest password, GPS and auto-shutdown are sent only when chosen", () => {
   assert.deepEqual(all.slice(-2), ["gps off", "reboot"]);
   assert.ok(all.includes("set guest.password guest"));
   assert.ok(all.includes("gps off"));
-  assert.ok(all.includes("set z.autoshutdown 3000"));
+  assert.ok(all.includes("zc.autoshutdown 3000"));
   assert.equal(all.at(-1), "reboot");
 });
 
-test("observer gets its own commands: no password, tx or z.mt", () => {
+test("observer gets its own commands: no password, tx or mt", () => {
   assert.deepEqual(L.buildConfigCommands({ ...cfg, role: "observer" }), [
     "set name Node", "set freq 869.618", "set sf 7", "set bw 62.5", "set cr 6", "reboot"
   ]);
@@ -64,22 +64,22 @@ test("observer gets its own commands: no password, tx or z.mt", () => {
 
 test("repeater virtual room emits access, optional password, and room.on before reboot", () => {
   const openCmds = L.buildConfigCommands({ ...cfg, role: "repeater", vroomEnable: true, vroomAccess: "open", vroomPass: "" });
-  assert.ok(openCmds.includes("set z.room.access open"));
-  assert.ok(openCmds.includes("set z.room.on on"));
-  assert.ok(!openCmds.some((c) => c.startsWith("set z.room.password")));
-  assert.ok(openCmds.indexOf("set z.room.access open") < openCmds.indexOf("set z.room.on on"));
+  assert.ok(openCmds.includes("mc.room.access open"));
+  assert.ok(openCmds.includes("mc.room.enable on"));
+  assert.ok(!openCmds.some((c) => c.startsWith("mc.room.password")));
+  assert.ok(openCmds.indexOf("mc.room.access open") < openCmds.indexOf("mc.room.enable on"));
   assert.equal(openCmds.at(-1), "reboot");
 
   const privCmds = L.buildConfigCommands({ ...cfg, role: "repeater", vroomEnable: true, vroomAccess: "private", vroomPass: "sala123" });
-  assert.ok(privCmds.indexOf("set z.room.access private") < privCmds.indexOf("set z.room.password sala123"));
-  assert.ok(privCmds.indexOf("set z.room.password sala123") < privCmds.indexOf("set z.room.on on"));
+  assert.ok(privCmds.indexOf("mc.room.access private") < privCmds.indexOf("mc.room.password sala123"));
+  assert.ok(privCmds.indexOf("mc.room.password sala123") < privCmds.indexOf("mc.room.enable on"));
   assert.equal(privCmds.at(-1), "reboot");
 
   const offCmds = L.buildConfigCommands({ ...cfg, role: "repeater", vroomEnable: false, vroomAccess: "private", vroomPass: "sala123" });
-  assert.ok(!offCmds.some((c) => c.startsWith("set z.room.")));
+  assert.ok(!offCmds.some((c) => c.startsWith("mc.room.")));
 
   const compCmds = L.buildConfigCommands({ ...cfg, role: "companion", vroomEnable: true, vroomAccess: "open" });
-  assert.ok(!compCmds.some((c) => c.startsWith("set z.room.")));
+  assert.ok(!compCmds.some((c) => c.startsWith("mc.room.")));
 });
 
 test("catalogFiles takes only the newest version of each firmware", () => {
@@ -196,7 +196,7 @@ test("every command with a password has a stand-in without it", () => {
   }, 0);
   const shown = cmds.map((c) => L.maskedCommand(c) || c);
   assert.equal(shown.some((c) => /s3cret|gu3st|r00m/.test(c)), false);
-  assert.deepEqual(cmds.map(L.maskedCommand).filter(Boolean), ["password ••••", "set guest.password ••••", "set z.room.password ••••"]);
+  assert.deepEqual(cmds.map(L.maskedCommand).filter(Boolean), ["password ••••", "set guest.password ••••", "mc.room.password ••••"]);
   assert.equal(L.maskedCommand("set name password x"), "");
 });
 
@@ -232,9 +232,9 @@ test("the ping bot is turned on only in the roles that answer", () => {
 });
 
 test("a companion that is to relay Meshtastic is set to client; no other node changes role", () => {
-  const roles = (role, mtRelay) => L.buildConfigCommands({ ...cfg, role, mtRelay }).filter((c) => c.startsWith("set z.mt.role"));
-  assert.deepEqual(roles("companion", "essential"), ["set z.mt.role client"]);
-  assert.deepEqual(roles("companion", "all"), ["set z.mt.role client"]);
+  const roles = (role, mtRelay) => L.buildConfigCommands({ ...cfg, role, mtRelay }).filter((c) => c.startsWith("mt.role"));
+  assert.deepEqual(roles("companion", "essential"), ["mt.role client"]);
+  assert.deepEqual(roles("companion", "all"), ["mt.role client"]);
   assert.deepEqual(roles("companion", "off"), []);
   assert.deepEqual(roles("repeater", "all"), []);
 });
@@ -252,4 +252,17 @@ test("controls are disabled while a task runs and left as they were, even when i
     throw new Error("boom");
   }), /boom/);
   assert.deepEqual([controls[0].disabled, controls[2].disabled], [false, true]);
+});
+
+
+test("extension conversion preserves the meaning of channel lists, ping status and room adverts", () => {
+  for (const [old, current] of [
+    ["get z.mt.channels", "mt.channel"],
+    ["z.mt.channels", "mt.channel"],
+    ["get z.mc.ping.status", "mc.ping"],
+    ["get z.mt.ping.status", "mt.ping"],
+    ["set z.room.advert", "mc.room.advert.zerohop"],
+    ["set z.room.advert flood", "mc.room.advert"],
+    ["set z.mt.nodeinfo 3600", "mt.nodeinfo.interval 3600"]
+  ]) assert.equal(L.extensionCommand(old), current);
 });

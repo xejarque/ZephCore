@@ -25,6 +25,9 @@
 #if IS_ENABLED(CONFIG_ZEPHTACORE_RESCUE_COPY)
 #include "../adapters/datastore/RescueCopy.h"
 #endif
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+#include "../adapters/datastore/MtKeyFile.h"
+#endif
 
 class RepeaterDataStore {
 public:
@@ -60,6 +63,16 @@ public:
 	/* Factory reset - erase all repeater data */
 	bool formatFileSystem();
 
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+	/* Meshtastic node public keys, as the companion keeps them (MtKeyFile). */
+	bool getMtKey(uint32_t node, uint8_t key[32]) { return _mtkeys.get(MTKEYS_PATH, node, key); }
+	MtKeyResult putMtKey(uint32_t node, const uint8_t key[32], uint32_t max_keys, MtKeyKeep keep,
+			     void *ctx, MtKeyEpoch epoch)
+	{
+		return _mtkeys.put(MTKEYS_PATH, node, key, max_keys, keep, ctx, epoch);
+	}
+#endif
+
 	/* True if this LittleFS volume already holds THIS role's data.  False
 	 * means the volume belongs to something else - a fresh chip, a companion,
 	 * or a node that was running Arduino MeshCore, whose nRF52 filesystems
@@ -79,5 +92,9 @@ private:
 	ZephyrFS _fs{BASE_PATH};
 #if IS_ENABLED(CONFIG_ZEPHTACORE_RESCUE_COPY)
 	RescueCopy _rescue{BASE_PATH};
+#endif
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+	static constexpr const char* MTKEYS_PATH = "/lfs/repeater/mtkeys";
+	MtKeyFile<4> _mtkeys;
 #endif
 };

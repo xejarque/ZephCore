@@ -153,10 +153,13 @@ public:
 #if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
 	/* z.mt.*: the node has no channel of its own, so channel and telemetry do not apply. */
 	void onMtPrefsChanged() override { _mesh.mtPrefsChanged(); }
+	const char* sendMtNodeInfo() override { return _mesh.sendMtNodeInfo(); }
 	bool onMtChannelAdded(const char* slot) override { return _mesh.mtChannelAdded(slot); }
 	void onMtChannelRemoved(const char* slot) override { _mesh.mtChannelRemoved(slot); }
 	void formatMtStatsReply(char* reply, size_t cap) override { _mesh.mtFormatStats(reply, cap); }
 	void formatMtNeighbours(char* reply, size_t cap, size_t page, bool recent) override { _mesh.mtFormatNeighbours(reply, cap, page, recent); }
+	void startMtTrace(const char* target, char* reply, size_t cap) override { _mesh.mtStartTrace(target, reply, cap); }
+	void formatMtTrace(char* reply, size_t cap) override { _mesh.mtFormatTrace(reply, cap); }
 #endif
 	void formatMcNeighbours(char* reply, size_t cap, size_t page, bool recent) override { _mesh.formatMcNeighbours(reply, cap, page, recent); }
 

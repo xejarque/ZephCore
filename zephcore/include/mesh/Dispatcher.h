@@ -216,6 +216,8 @@ typedef uint32_t  DispatcherAction;
 class Dispatcher {
   Packet* outbound;  // current outbound packet
   uint32_t outbound_expiry, outbound_start, total_air_time, rx_air_time;
+  uint32_t foreign_air_time;  // ZEPHCORE: of the foreign frames heard and sent, counted in both totals too
+  uint32_t foreign_rx_air;    // ZEPHCORE: of the frame onRecvForeign() is handling, 0 outside it
   uint32_t next_tx_time;  // ZEPHCORE: only holdTxUntil() writes this after begin();
                           // a direct write skips tx_hold and the hold silently does nothing
   uint32_t cad_busy_start;
@@ -312,6 +314,10 @@ public:
   int getForeignQueued() const;
   // ZEPHCORE: bytes the packet puts on the air as a payload: the foreign frame in full, the payload otherwise.
   static int payloadOnAir(const Packet* pkt) { return pkt->payload_len + (pkt->isForeign() ? pkt->transport_codes[0] : 0); }
+  // ZEPHCORE: airtime of the foreign frames heard and sent.
+  uint32_t getForeignAirTime() const { return foreign_air_time; }
+  // ZEPHCORE: airtime of the frame onRecvForeign() is handling, added to the totals once it returns true.
+  uint32_t getHeardForeignAirTime() const { return foreign_rx_air; }
 
   uint32_t getTotalAirTime() const { return total_air_time; }
   uint32_t getReceiveAirTime() const {return rx_air_time; }

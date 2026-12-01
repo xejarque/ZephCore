@@ -1,15 +1,19 @@
 #include "test.h"
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
 #include <helpers/ContactChange.h>
 #include <helpers/meshtastic/MtBridge.h>
 #include <helpers/meshtastic/MtPolicy.h>
+#include <helpers/meshtastic/MtNodeInfo.h>
 #include <helpers/meshtastic/MtDiscriminate.h>
 #include <helpers/meshtastic/MtConfig.h>
 #include <helpers/meshtastic/MtFirewall.h>
 #include <helpers/meshtastic/MtZeroHop.h>
 #include <helpers/meshtastic/MtKeyCache.h>
+#include <helpers/meshtastic/MtTrace.h>
+#include <adapters/datastore/MtKeyFile.h>
 #include <mesh/ContentionTracker.h>
 #include <mesh/Packet.h>
 
@@ -137,27 +141,32 @@ struct Capture : Sink {
     }
     void onNodeInfo(uint32_t from, const User& u) override { users.push_back({from, u}); }
     void onPosition(uint32_t from, const Position& p) override { positions.push_back({from, p}); }
-    struct Direct { uint32_t from, id, reply; bool want_ack; std::string text; };
+    struct Direct { uint32_t from, id, reply; bool want_ack; std::string text; uint8_t ack_hops; };
     std::vector<Direct> directs;
     std::vector<std::pair<uint32_t, std::vector<uint8_t>>> keys;  // known peer keys
-    void onDirectText(uint32_t from, uint32_t id, uint32_t reply, bool want_ack, const char* t, size_t n, int8_t, uint8_t) override {
-        directs.push_back({from, id, reply, want_ack, std::string(t, n)});
+    void onDirectText(uint32_t from, uint32_t id, uint32_t reply, bool want_ack, const char* t, size_t n, int8_t, uint8_t,
+                      uint8_t ack_hops) override {
+        directs.push_back({from, id, reply, want_ack, std::string(t, n), ack_hops});
     }
     struct Ack { uint32_t from, id, reason; };
     std::vector<Ack> acks;
     std::vector<std::pair<uint32_t, uint32_t>> repeats;  // (from, packet id) of a frame it already took
     std::vector<std::pair<uint32_t, uint32_t>> acks_for_ack;  // (from, request id)
-    std::vector<std::pair<uint8_t, uint32_t>> info_requests;  // (channel, from)
-    std::vector<uint8_t> info_request_hops;
-    std::vector<uint32_t> unknown_keys;
+    std::vector<NodeInfoAsk> asks;
+    std::vector<Nak> naks;
     void onAck(uint32_t from, uint32_t id, uint32_t reason) override { acks.push_back({from, id, reason}); }
-    void onDirectRepeat(uint32_t from, uint32_t id, int8_t, uint8_t) override { repeats.push_back({from, id}); }
-    void onAckForAck(uint32_t from, uint32_t id, int8_t) override { acks_for_ack.push_back({from, id}); }
-    void onNodeInfoRequest(uint8_t ch, uint32_t from, int8_t, uint8_t hops) override {
-        info_requests.push_back({ch, from});
-        info_request_hops.push_back(hops);
+    void onDirectRepeat(uint32_t from, uint32_t id) override { repeats.push_back({from, id}); }
+    void onAckForAck(uint32_t from, uint32_t id) override { acks_for_ack.push_back({from, id}); }
+    void onNodeInfoRequest(const NodeInfoAsk& ask) override {
+        asks.push_back(ask);
     }
-    void onUnknownKey(uint32_t from) override { unknown_keys.push_back(from); }
+    void onNakDue(const Nak& nak) override { naks.push_back(nak); }
+    std::vector<TraceAsk> traces;
+    void onTraceRequest(const TraceAsk& ask) override { traces.push_back(ask); }
+    std::vector<TraceAnswer> trace_answers;
+    void onTraceAnswer(const TraceAnswer& a) override { trace_answers.push_back(a); }
+    std::vector<PositionAsk> position_asks;
+    void onPositionRequest(const PositionAsk& ask) override { position_asks.push_back(ask); }
     bool peerKey(uint32_t node, uint8_t key[32]) override {
         for (auto& k : keys) if (k.first == node) { std::memcpy(key, k.second.data(), 32); return true; }
         return false;
@@ -705,10 +714,10 @@ TEST(mt_pki_direct, "UNIT-MT-020", "A PKI direct text reaches only its addressee
     CHECK(cb.texts.empty());
     CHECK(b.handleFrame(frame, n, 8, cb, relay, &relay_len) == RX_DUPLICATE && cb.directs.size() == 1);
 
-    // Without the sender's key the frame is not opened.
+    // Without the sender's key the frame is not opened, and stays Meshtastic: it is for our node number.
     Capture nokey;
     Bridge d = makePkiNode(0xB2B2B2B2u, "beta", 2, 9);
-    CHECK(d.handleFrame(frame, n, 0, nokey, relay, &relay_len) == RX_NOT_MESHTASTIC && nokey.directs.empty());
+    CHECK(d.handleFrame(frame, n, 0, nokey, relay, &relay_len) == RX_OPAQUE && nokey.directs.empty());
 
     // The ACK is a PKI frame whose Data answers the packet id.
     size_t k = b.buildAck(0xA1A1A1A1u, h.id, qa, frame, sizeof(frame));
@@ -825,77 +834,478 @@ TEST(mt_want_ack, "UNIT-MT-024", "A PKI direct text can ask for an ACK, and the 
     CHECK(parseHeader(frame, n, h) && !h.wantAck());
 }
 
-TEST(mt_nodeinfo_request, "UNIT-MT-025", "A unicast NodeInfo asking for ours reaches the sink; a broadcast one does not") {
+TEST(mt_nodeinfo_request, "UNIT-MT-025", "A NodeInfo asking for one reaches the sink; only one to us or to everyone is for us to answer") {
     Bridge a = makePkiNode(0xA1A1A1A1u, "alpha", 1, 7), b = makeNode(0xB2B2B2B2u, "beta", 2);
     uint8_t frame[kMaxFrame], relay[kMaxFrame];
     size_t relay_len;
     Capture cap;
+    Header h;
     size_t n = a.buildNodeInfoTo(3, 0xB2B2B2B2u, true, frame, sizeof(frame));
+    CHECK(parseHeader(frame, n, h));
     CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED);
-    CHECK(cap.users.size() == 1 && cap.info_requests.size() == 1 && cap.info_requests[0].first == 3 &&
-          cap.info_requests[0].second == 0xA1A1A1A1u);
+    CHECK(cap.users.size() == 1 && cap.asks.size() == 1 && cap.asks[0].channel_id == 3 &&
+          cap.asks[0].from == 0xA1A1A1A1u && cap.asks[0].id == h.id && cap.asks[0].to_us && !cap.asks[0].want_ack);
     n = a.buildNodeInfoTo(3, 0xB2B2B2B2u, false, frame, sizeof(frame));
-    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.info_requests.size() == 1);
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.asks.size() == 1);
     n = a.buildNodeInfoTo(3, kBroadcast, true, frame, sizeof(frame));
-    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.info_requests.size() == 1);
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.asks.size() == 2 &&
+          cap.asks[1].to_us);
     n = a.buildNodeInfoTo(3, 0xC3C3C3C3u, true, frame, sizeof(frame));  // for another node
-    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.info_requests.size() == 1);
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.asks.size() == 3 &&
+          !cap.asks[2].to_us);
 }
 
-TEST(mt_unknown_key, "UNIT-MT-026", "A PKI frame for us from a node with no key calls the sink once; known keys do not") {
+TEST(mt_nodeinfo_reply, "UNIT-MT-079", "Our NodeInfo answering a request goes to the asker with its id as request_id, its want_ack and the answer's hop limit") {
+    Bridge a = makePkiNode(0xA1A1A1A1u, "alpha", 1, 7), b = makeNode(0xB2B2B2B2u, "beta", 2);
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame];
+    size_t relay_len;
+    const NodeInfoAsk ask = {0xA1A1A1A1u, 0x12345678u, 3, 2, true, true};
+    size_t n = b.buildNodeInfoReply(3, ask, frame, sizeof(frame));
+    Header h;
+    CHECK(n > 0 && parseHeader(frame, n, h) && h.to == 0xA1A1A1A1u && h.from == 0xB2B2B2B2u &&
+          h.wantAck() && h.hopLimit() == 2 && h.hopStart() == 2);
+    Capture cap;
+    CHECK(a.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_HANDLED && cap.users.size() == 1 &&
+          cap.asks.empty() && std::string(cap.users[0].second.long_name) == "beta");
+    memcpy(plain, frame + kHeaderLen, n - kHeaderLen);
+    CHECK(ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, n - kHeaderLen));
+    Data d;
+    CHECK(decodeData(plain, n - kHeaderLen, d) && d.portnum == PORT_NODEINFO && d.request_id == 0x12345678u &&
+          !d.want_response);
+    CHECK(b.buildNodeInfoReply(9, ask, frame, sizeof(frame)) == 0);  // no such channel
+}
+
+TEST(mt_unknown_key_nak, "UNIT-MT-026", "A PKI frame for us asking for an ACK from a node with no key gets one PKI_UNKNOWN_PUBKEY NAK; none without want_ack, for another node, or once the key is known") {
     PkiPair t;
     uint8_t frame[kMaxFrame], relay[kMaxFrame];
     size_t relay_len;
-    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame));
+    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame), 0, true);
+    Header h;
+    CHECK(n > 0 && parseHeader(frame, n, h));
     Capture strangers;  // knows nobody
-    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_NOT_MESHTASTIC);
-    CHECK(strangers.unknown_keys.size() == 1 && strangers.unknown_keys[0] == 0xA1A1A1A1u && strangers.directs.empty());
-    CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED && t.cb.unknown_keys.empty());
-    // Not for us: no call.
+    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_OPAQUE && relay_len == 0);
+    CHECK(strangers.naks.size() == 1 && strangers.naks[0].to == 0xA1A1A1A1u && strangers.naks[0].request_id == h.id &&
+          strangers.naks[0].reason == ROUTING_PKI_UNKNOWN_PUBKEY && strangers.naks[0].hops == 2 && strangers.directs.empty());
+    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_DUPLICATE && strangers.naks.size() == 1);
+    // Not for us: no NAK.
     Bridge c = makePkiNode(0xC3C3C3C3u, "gamma", 3, 11);
     Capture cc;
-    CHECK(c.handleFrame(frame, n, 0, cc, relay, &relay_len) == RX_NOT_MESHTASTIC && cc.unknown_keys.empty());
+    CHECK(c.handleFrame(frame, n, 0, cc, relay, &relay_len) == RX_NOT_MESHTASTIC && cc.naks.empty());
+    // No ACK asked: no NAK.
+    n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "sin", 3, frame, sizeof(frame));
+    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_OPAQUE && strangers.naks.size() == 1);
+    // The key known: it opens.
+    n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "otra", 4, frame, sizeof(frame), 0, true);
+    CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED && t.cb.naks.empty());
 }
 
-TEST(mt_node_rate_limit, "UNIT-MT-027", "A node is let through once per interval, wrap-safe, with a bounded table") {
-    NodeRateLimit l;
-    CHECK(l.allow(1, 1000, 500));
-    CHECK(!l.allow(1, 1400, 500));
-    CHECK(l.allow(2, 1400, 500));        // another node is independent
-    CHECK(l.allow(1, 1500, 500));        // interval elapsed
-    CHECK(!l.allow(1, 1999, 500));
-    // The clock wrapping around 2^32 does not open or close the window by mistake.
-    NodeRateLimit w;
-    CHECK(w.allow(7, 0xFFFFFF00u, 1000));
-    CHECK(!w.allow(7, 0x00000010u, 1000));
-    CHECK(w.allow(7, 0x00000500u, 1000));
-    // More nodes than slots: the oldest is forgotten, so it is let through again.
-    NodeRateLimit f;
-    for (uint32_t i = 0; i < (uint32_t)NodeRateLimit::kSlots; i++) CHECK(f.allow(100 + i, 10 + i, 100000));
-    CHECK(f.allow(999, 50, 100000));     // evicts node 100, the oldest
-    CHECK(f.allow(100, 60, 100000));     // forgotten
-    CHECK(!f.allow(999, 70, 100000));    // still held
+TEST(mt_nak_frame, "UNIT-MT-084", "A NAK goes on a channel to the sender with the frame's id as request_id and its reason, and reaches the sender as one") {
+    PkiPair t;
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame];
+    size_t relay_len;
+    const Nak nak = {0xA1A1A1A1u, 0x4321u, ROUTING_PKI_UNKNOWN_PUBKEY, 1};
+    size_t n = t.b.buildNak(3, nak, frame, sizeof(frame));
+    Header h;
+    CHECK(n > 0 && parseHeader(frame, n, h) && h.to == 0xA1A1A1A1u && h.from == 0xB2B2B2B2u && h.channel != 0 &&
+          !h.wantAck() && h.hopLimit() == 1 && h.hopStart() == 1);
+    memcpy(plain, frame + kHeaderLen, n - kHeaderLen);
+    CHECK(ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, n - kHeaderLen));
+    Data d;
+    uint32_t reason = 0;
+    CHECK(decodeData(plain, n - kHeaderLen, d) && d.portnum == PORT_ROUTING && d.request_id == 0x4321u &&
+          decodeRouting(d.payload, d.payload_len, reason) && reason == ROUTING_PKI_UNKNOWN_PUBKEY);
+    CHECK(t.a.handleFrame(frame, n, 0, t.ca, relay, &relay_len) == RX_HANDLED && t.ca.acks.size() == 1 &&
+          t.ca.acks[0].from == 0xB2B2B2B2u && t.ca.acks[0].id == 0x4321u && t.ca.acks[0].reason == ROUTING_PKI_UNKNOWN_PUBKEY);
+    CHECK(t.b.buildNak(9, nak, frame, sizeof(frame)) == 0);  // no such channel
 }
 
-TEST(mt_nodeinfo_limit, "UNIT-MT-072", "Our own NodeInfo goes out once per node per interval and one per gap overall, whatever the node ids") {
-    NodeInfoLimit l;
-    const uint32_t hour = 3600u * 1000u;
-    CHECK(l.allow(1, 1000, hour));
-    CHECK(!l.allow(2, 1000 + NodeInfoLimit::kGapMs - 1, hour));
-    CHECK(l.allow(2, 1000 + NodeInfoLimit::kGapMs, hour));
-    CHECK(!l.allow(1, 1000 + 2 * NodeInfoLimit::kGapMs, hour));
-    NodeInfoLimit f;
-    uint32_t now = 10;
-    int sent = 0;
-    for (uint32_t i = 0; i < 4 * (uint32_t)NodeRateLimit::kSlots; i++) {
-        sent += f.allow(5000 + i, now, hour) ? 1 : 0;
-        now += 100;
-    }
-    CHECK(sent == 1);
-    NodeInfoLimit w;
-    CHECK(w.allow(9, 0xFFFFFFF0u, hour));
-    CHECK(!w.allow(10, 0x00000010u, hour));
-    CHECK(w.allow(10, 0xFFFFFFF0u + NodeInfoLimit::kGapMs, hour));
+TEST(mt_no_channel_nak, "UNIT-MT-085", "A channel frame for us asking for an ACK on a channel we do not hold gets one NO_CHANNEL NAK; without want_ack none") {
+    Bridge a(refAes), b = makeNode(0xB2B2B2B2u, "beta", 2);
+    a.setSelf(0xA1A1A1A1u, "alpha", "AL", 7);
+    const uint8_t psk = 2;
+    CHECK(a.setChannel(4, "Privado", &psk, 1));
+    uint8_t frame[kMaxFrame], relay[kMaxFrame];
+    size_t relay_len;
+    size_t n = a.buildText(4, 0xB2B2B2B2u, "hola", 4, frame, sizeof(frame));
+    Header h;
+    CHECK(n > 0 && parseHeader(frame, n, h));
+    Capture cap;
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_OPAQUE && cap.naks.empty() && cap.texts.empty());
+    n = a.buildText(4, 0xB2B2B2B2u, "otra", 4, frame, sizeof(frame));
+    frame[12] |= 0x08;  // want_ack
+    CHECK(parseHeader(frame, n, h));
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_OPAQUE);
+    CHECK(cap.naks.size() == 1 && cap.naks[0].to == 0xA1A1A1A1u && cap.naks[0].request_id == h.id &&
+          cap.naks[0].reason == ROUTING_NO_CHANNEL && cap.naks[0].hops == 2);
+    CHECK(b.handleFrame(frame, n, 0, cap, relay, &relay_len) == RX_DUPLICATE && cap.naks.size() == 1);
+}
+
+TEST(mt_direct_ack_hops, "UNIT-MT-086", "The ACK of a PKI direct text takes the hop limit of an answer to it") {
+    PkiPair t;
+    uint8_t frame[kMaxFrame], relay[kMaxFrame];
+    size_t relay_len;
+    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame), 0, true);
+    CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED);
+    CHECK(t.cb.directs.size() == 1 && t.cb.directs[0].ack_hops == 2);  // heard directly, own limit 3: hops + 2
+    t.a.setHopLimit(7);
+    n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "lejos", 5, frame, sizeof(frame), 0, true);
+    frame[12] = (uint8_t)((frame[12] & ~0x07) | 2);  // 5 of 7 hops spent
+    CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED);
+    CHECK(t.cb.directs.size() == 2 && t.cb.directs[1].ack_hops == 5);  // more than our 3: the same 5
+}
+
+TEST(mt_route_discovery_codec, "UNIT-MT-087", "A RouteDiscovery is written packed as nanopb writes it, read packed or not, and refused past 8 entries or an SNR out of int8") {
+    RouteDiscovery r = {};
+    r.route_count = 1; r.route[0] = 0x11223344u;
+    r.snr_towards_count = 2; r.snr_towards[0] = -20; r.snr_towards[1] = 24;
+    uint8_t buf[300];
+    size_t n = encodeRouteDiscovery(r, buf, sizeof(buf));
+    const std::vector<uint8_t> expect = {0x0A, 0x04, 0x44, 0x33, 0x22, 0x11, 0x12, 0x0B, 0xEC, 0xFF, 0xFF, 0xFF,
+                                         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x18};
+    CHECK(std::vector<uint8_t>(buf, buf + n) == expect);
+    CHECK(encodeRouteDiscovery(r, buf, 10) == 0);
+    RouteDiscovery back;
+    CHECK(decodeRouteDiscovery(expect.data(), expect.size(), back) && back.route_count == 1 &&
+          back.route[0] == 0x11223344u && back.snr_towards_count == 2 && back.snr_towards[0] == -20 &&
+          back.snr_towards[1] == 24 && back.route_back_count == 0 && back.snr_back_count == 0);
+    // Unpacked entries, and an unknown field skipped.
+    const uint8_t loose[] = {0x1D, 0x01, 0x00, 0x00, 0x00, 0x20, 0x08, 0x28, 0x05};
+    CHECK(decodeRouteDiscovery(loose, sizeof(loose), back) && back.route_back_count == 1 && back.route_back[0] == 1 &&
+          back.snr_back_count == 1 && back.snr_back[0] == 8 && back.route_count == 0);
+    RouteDiscovery full = {};
+    full.route_count = kRouteSize;
+    n = encodeRouteDiscovery(full, buf, sizeof(buf));
+    buf[1] += 4;                                        // a ninth node
+    uint8_t nine[64];
+    std::memcpy(nine, buf, n);
+    std::memset(nine + n, 0, 4);
+    CHECK(!decodeRouteDiscovery(nine, n + 4, back));
+    const uint8_t loud[] = {0x10, 0xC8, 0x01};          // SNR 200
+    CHECK(!decodeRouteDiscovery(loud, sizeof(loud), back));
+    CHECK(!decodeRouteDiscovery(expect.data(), expect.size() - 1, back));
+}
+
+TEST(mt_trace_append, "UNIT-MT-088", "A node adds itself and its SNR to a traceroute, towards or back, filling hops nobody added, never past 8") {
+    RouteDiscovery r = {};
+    traceAppend(r, true, 0, 10, 0xB2u, false);
+    CHECK(r.route_count == 1 && r.route[0] == 0xB2u && r.snr_towards_count == 1 && r.snr_towards[0] == 10);
+    traceAppend(r, true, 3, -128, 0xC3u, false);        // two hops added nothing
+    CHECK(r.route_count == 4 && r.route[1] == kBroadcast && r.route[2] == kBroadcast && r.route[3] == 0xC3u);
+    CHECK(r.snr_towards_count == 4 && r.snr_towards[1] == kUnknownSnr && r.snr_towards[2] == kUnknownSnr &&
+          r.snr_towards[3] == -127);
+    traceAppend(r, false, -1, 5, 0xD4u, true);          // back, to us: the SNR alone; hops unknown
+    CHECK(r.route_back_count == 0 && r.snr_back_count == 1 && r.snr_back[0] == 5 && r.route_count == 4);
+    RouteDiscovery f = {};
+    for (int i = 0; i < 10; i++) traceAppend(f, true, -1, 1, 0x100u + (uint32_t)i, false);
+    CHECK(f.route_count == kRouteSize && f.snr_towards_count == kRouteSize && f.route[7] == 0x107u);
+}
+
+namespace {
+size_t traceFrame(uint32_t to, uint32_t from, uint32_t id, uint8_t flags, const RouteDiscovery& r,
+                  uint32_t request_id, bool want_response, uint8_t* frame) {
+    uint8_t route[255], pb[255];
+    Data d = {};
+    d.portnum = PORT_TRACEROUTE;
+    d.payload = route;
+    d.payload_len = encodeRouteDiscovery(r, route, sizeof(route));
+    d.request_id = request_id;
+    d.want_response = want_response;
+    d.has_bitfield = true;
+    size_t n = encodeData(d, pb, sizeof(pb));
+    Header h = {to, from, id, flags, 0x08, 0, 0};
+    writeHeader(h, frame);
+    std::memcpy(frame + kHeaderLen, pb, n);
+    ctrCrypt(refAes, kDefaultKey, from, id, frame + kHeaderLen, n);
+    return kHeaderLen + n;
+}
+
+bool openTrace(const uint8_t* frame, size_t n, Header& h, Data& d, RouteDiscovery& r, uint8_t* plain) {
+    if (!parseHeader(frame, n, h)) return false;
+    std::memcpy(plain, frame + kHeaderLen, n - kHeaderLen);
+    return ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, n - kHeaderLen) &&
+           decodeData(plain, n - kHeaderLen, d) && d.portnum == PORT_TRACEROUTE &&
+           decodeRouteDiscovery(d.payload, d.payload_len, r);
+}
+}  // namespace
+
+TEST(mt_traceroute, "UNIT-MT-089", "A traceroute's repeat carries our hop, one to us is answered with the route and our SNR, and a multi-hop one to everyone is not") {
+    Bridge rl = makeNode(0xB2B2B2B2u, "relay", 9), c = makeNode(0xC3C3C3C3u, "gamma", 3);
+    rl.setRelay(true);
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame], reply[kMaxFrame];
+    size_t relay_len;
+    Header h;
+    Data d;
+    RouteDiscovery r = {};
+    // A asks C; the relay repeats it with itself and its SNR added, request intact.
+    size_t n = traceFrame(0xC3C3C3C3u, 0xA1A1A1A1u, 0x501u, 0x63, r, 0, true, frame);
+    Capture cr;
+    CHECK(rl.handleFrame(frame, n, 10, cr, relay, &relay_len) == RX_HANDLED && relay_len > n && cr.traces.empty());
+    CHECK(openTrace(relay, relay_len, h, d, r, plain) && h.id == 0x501u && h.hopLimit() == 2 && d.want_response &&
+          d.has_bitfield && r.route_count == 1 && r.route[0] == 0xB2B2B2B2u && r.snr_towards_count == 1 &&
+          r.snr_towards[0] == 10);
+    // C answers: the route, its SNR after it, the request's id, back on the channel.
+    Capture cc;
+    CHECK(c.handleFrame(relay, relay_len, -6, cc, frame, &n) == RX_HANDLED && cc.traces.size() == 1);
+    const TraceAsk& ask = cc.traces[0];
+    CHECK(ask.from == 0xA1A1A1A1u && ask.id == 0x501u && ask.channel_id == 3 && ask.reply_hops == 3 &&
+          ask.route.route_count == 1 && ask.route.snr_towards_count == 2 && ask.route.snr_towards[1] == -6);
+    size_t k = c.buildTraceReply(ask, reply, sizeof(reply));
+    CHECK(k > 0 && openTrace(reply, k, h, d, r, plain) && h.to == 0xA1A1A1A1u && h.from == 0xC3C3C3C3u &&
+          h.hopLimit() == 3 && d.request_id == 0x501u && !d.want_response && r.route_count == 1 &&
+          r.snr_towards_count == 2);
+    // The answer through the relay: the relay goes on the way back.
+    CHECK(rl.handleFrame(reply, k, 7, cr, relay, &relay_len) == RX_HANDLED && relay_len > 0);
+    CHECK(openTrace(relay, relay_len, h, d, r, plain) && d.request_id == 0x501u && r.route_back_count == 1 &&
+          r.route_back[0] == 0xB2B2B2B2u && r.snr_back_count == 1 && r.snr_back[0] == 7 && r.route_count == 1);
+    // No answer asked, a multi-hop one to everyone: nothing. A zero-hop one to everyone: answered, with us in it.
+    RouteDiscovery empty = {};
+    Capture quiet;
+    n = traceFrame(0xC3C3C3C3u, 0xA1A1A1A1u, 0x502u, 0x63, empty, 0, false, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED);
+    n = traceFrame(kBroadcast, 0xA1A1A1A1u, 0x503u, 0x62, empty, 0, true, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.traces.empty());
+    n = traceFrame(kBroadcast, 0xA1A1A1A1u, 0x504u, 0x00, empty, 0, true, frame);
+    CHECK(c.handleFrame(frame, n, 4, quiet, relay, &relay_len) == RX_HANDLED && quiet.traces.size() == 1 &&
+          quiet.traces[0].route.route_count == 1 && quiet.traces[0].route.route[0] == 0xC3C3C3C3u &&
+          quiet.traces[0].reply_hops == 0);
+}
+
+namespace {
+size_t positionFrame(uint32_t to, uint32_t from, uint32_t id, uint8_t flags, const Position& p, bool want_response,
+                     uint8_t* frame) {
+    uint8_t pos[64], pb[255];
+    Data d = {};
+    d.portnum = PORT_POSITION;
+    d.payload = pos;
+    d.payload_len = encodePosition(p, pos, sizeof(pos));
+    d.want_response = want_response;
+    d.has_bitfield = true;
+    size_t n = encodeData(d, pb, sizeof(pb));
+    Header h = {to, from, id, flags, 0x08, 0, 0};
+    writeHeader(h, frame);
+    std::memcpy(frame + kHeaderLen, pb, n);
+    ctrCrypt(refAes, kDefaultKey, from, id, frame + kHeaderLen, n);
+    return kHeaderLen + n;
+}
+}  // namespace
+
+TEST(mt_position_request, "UNIT-MT-091", "A position to us or to everyone asking for ours is reported with its channel, and answered to its sender with its id") {
+    Bridge c = makeNode(0xC3C3C3C3u, "gamma", 3);
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame];
+    size_t relay_len;
+    Position theirs = {};
+    theirs.has_lat = theirs.has_lon = true;
+    theirs.lat_i = 413870000;
+    theirs.lon_i = 21700000;
+    // To us, with their position and an ACK asked: both reported.
+    Capture cc;
+    size_t n = positionFrame(0xC3C3C3C3u, 0xA1A1A1A1u, 0x601u, 0x6B, theirs, true, frame);
+    CHECK(c.handleFrame(frame, n, -8, cc, relay, &relay_len) == RX_HANDLED);
+    CHECK(cc.positions.size() == 1 && cc.positions[0].first == 0xA1A1A1A1u && cc.position_asks.size() == 1);
+    const PositionAsk ask = cc.position_asks[0];
+    CHECK(ask.from == 0xA1A1A1A1u && ask.id == 0x601u && ask.channel_id == 3 &&
+          ask.reply_hops == 2 && ask.want_ack);
+    // The answer: our position to the asker, on its channel, with its id.
+    Position ours = {};
+    ours.has_lat = ours.has_lon = true;
+    ours.lat_i = 415000000;
+    ours.lon_i = 20000000;
+    ours.time = 1800000000u;
+    size_t k = c.buildPositionReply(ask, ours, frame, sizeof(frame));
+    Header h;
+    Data d;
+    Position got;
+    CHECK(k > 0 && parseHeader(frame, k, h) && h.to == 0xA1A1A1A1u && h.from == 0xC3C3C3C3u && h.hopLimit() == 2 &&
+          h.wantAck());
+    std::memcpy(plain, frame + kHeaderLen, k - kHeaderLen);
+    CHECK(ctrCrypt(refAes, kDefaultKey, h.from, h.id, plain, k - kHeaderLen) && decodeData(plain, k - kHeaderLen, d) &&
+          d.portnum == PORT_POSITION && d.request_id == 0x601u && !d.want_response &&
+          decodePosition(d.payload, d.payload_len, got) && got.lat_i == 415000000 && got.lon_i == 20000000 &&
+          got.time == 1800000000u);
+    // An empty request to everyone is asked too; one to another node or without want_response is not.
+    Position none = {};
+    Capture quiet;
+    n = positionFrame(kBroadcast, 0xA1A1A1A1u, 0x602u, 0x63, none, true, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.position_asks.size() == 1 &&
+          quiet.positions.empty() && !quiet.position_asks[0].want_ack);
+    n = positionFrame(0xD4D4D4D4u, 0xA1A1A1A1u, 0x603u, 0x63, theirs, true, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.position_asks.size() == 1);
+    n = positionFrame(0xC3C3C3C3u, 0xA1A1A1A1u, 0x604u, 0x63, theirs, false, frame);
+    CHECK(c.handleFrame(frame, n, 0, quiet, relay, &relay_len) == RX_HANDLED && quiet.position_asks.size() == 1);
+}
+
+TEST(mt_trace_start, "UNIT-MT-093", "Our traceroute asks for an answer and an ACK; its answer to us gets our SNR on the way back, and an ACK only when heard from its sender") {
+    Bridge a = makeNode(0xA1A1A1A1u, "alpha", 7), rl = makeNode(0xB2B2B2B2u, "relay", 9), c = makeNode(0xC3C3C3C3u, "gamma", 3);
+    rl.setRelay(true);
+    uint8_t frame[kMaxFrame], relay[kMaxFrame], plain[kMaxFrame], reply[kMaxFrame];
+    size_t relay_len, n2;
+    uint32_t id = 0;
+    Header h;
+    Data d;
+    RouteDiscovery r;
+    size_t n = a.buildTraceStart(3, 0xC3C3C3C3u, frame, sizeof(frame), &id);
+    CHECK(n > 0 && id != 0 && a.buildTraceStart(9, 0xC3C3C3C3u, plain, sizeof(plain), &id) == 0);
+    CHECK(openTrace(frame, n, h, d, r, plain) && h.to == 0xC3C3C3C3u && h.wantAck() && d.want_response &&
+          d.request_id == 0 && r.route_count == 0 && r.snr_towards_count == 0);
+    const uint32_t sent_id = h.id;
+    // Through the relay to C, which answers; the answer comes back through the relay.
+    Capture cr, cc, ca;
+    CHECK(rl.handleFrame(frame, n, 10, cr, relay, &relay_len) == RX_HANDLED && relay_len > 0);
+    CHECK(c.handleFrame(relay, relay_len, -6, cc, frame, &n2) == RX_HANDLED && cc.traces.size() == 1);
+    size_t k = c.buildTraceReply(cc.traces[0], reply, sizeof(reply));
+    CHECK(k > 0 && rl.handleFrame(reply, k, 7, cr, relay, &relay_len) == RX_HANDLED && relay_len > 0);
+    CHECK(a.handleFrame(relay, relay_len, 5, ca, frame, &n2) == RX_HANDLED && ca.trace_answers.size() == 1 &&
+          ca.traces.empty());
+    const TraceAnswer& t = ca.trace_answers[0];
+    CHECK(t.from == 0xC3C3C3C3u && t.request_id == sent_id && t.channel_id == 3 && !t.ack);
+    CHECK(t.route.route_count == 1 && t.route.route[0] == 0xB2B2B2B2u && t.route.snr_towards_count == 2 &&
+          t.route.snr_towards[0] == 10 && t.route.snr_towards[1] == -6 && t.route.route_back_count == 1 &&
+          t.route.route_back[0] == 0xB2B2B2B2u && t.route.snr_back_count == 2 && t.route.snr_back[0] == 7 &&
+          t.route.snr_back[1] == 5);
+    // Heard straight from C, the answer that asks for an ACK is owed one.
+    Bridge a2 = makeNode(0xA1A1A1A1u, "alpha", 7);
+    Capture direct;
+    CHECK(a2.handleFrame(reply, k, 4, direct, frame, &n2) == RX_HANDLED && direct.trace_answers.size() == 1 &&
+          direct.trace_answers[0].ack && direct.trace_answers[0].id != 0);
+    // Relayed by a sender that leaves hop_start unset: not heard from its sender, so no ACK.
+    relay[12] = (uint8_t)(relay[12] & ~0xE0);
+    Bridge a3 = makeNode(0xA1A1A1A1u, "alpha", 7);
+    Capture old;
+    CHECK(a3.handleFrame(relay, relay_len, 5, old, frame, &n2) == RX_HANDLED && old.trace_answers.size() == 1 &&
+          !old.trace_answers[0].ack);
+}
+
+TEST(mt_trace_run, "UNIT-MT-094", "Our traceroute waits 30 s after the last, keeps the answer of the last one only, and shows the route out and back, or no answer") {
+    TraceRun t;
+    char out[200];
+    t.format(out, sizeof(out), 0);
+    CHECK(std::string(out) == "> none" && t.waitMs(5) == 0);
+    t.started(0xC3C3C3C3u, 0x77u, 1000);
+    CHECK(t.waitMs(1000) == TraceRun::kCooldownMs && t.waitMs(1000 + TraceRun::kCooldownMs) == 0);
+    t.format(out, sizeof(out), 5500);
+    CHECK(std::string(out) == "> !c3c3c3c3 waiting 4s");
+    RouteDiscovery r = {};
+    r.route_count = 2; r.route[0] = 0xB2B2B2B2u; r.route[1] = kBroadcast;
+    r.snr_towards_count = 3; r.snr_towards[0] = 25; r.snr_towards[1] = kUnknownSnr; r.snr_towards[2] = -14;
+    r.route_back_count = 1; r.route_back[0] = 0xB2B2B2B2u;
+    r.snr_back_count = 2; r.snr_back[0] = 1; r.snr_back[1] = 16;
+    CHECK(!t.answered(0xD4D4D4D4u, 0x77u, r, 4000) && !t.answered(0xC3C3C3C3u, 0x78u, r, 4000));
+    CHECK(t.answered(0xC3C3C3C3u, 0x77u, r, 4000) && !t.answered(0xC3C3C3C3u, 0x77u, r, 4100));
+    t.format(out, sizeof(out), 9000);
+    CHECK(std::string(out) == "> !c3c3c3c3 in 3s: me > !b2b2b2b2 6.2dB > ? ?dB > !c3c3c3c3 -3.5dB\n!c3c3c3c3 > !b2b2b2b2 0.2dB > me 4.0dB");
+    char small[12];
+    t.format(small, sizeof(small), 9000);
+    CHECK(std::string(small) == "> !c3c3c...");
+    TraceRun w;
+    w.started(1, 1, 0xFFFFF000u);
+    CHECK(w.waitMs(0x00001000u) == TraceRun::kCooldownMs - 0x2000u);
+    w.format(out, sizeof(out), 0x00001000u + TraceRun::kCooldownMs);
+    CHECK(std::string(out) == "> !00000001 no answer");
+}
+
+TEST(mt_trace_node, "UNIT-MT-095", "A node to trace is 8 hex digits, or the last 4 of exactly one node heard in the last two hours") {
+    uint32_t node = 0;
+    uint16_t suffix = 0;
+    CHECK(parseNode("!c99a6ef5", node) && node == 0xC99A6EF5u && !parseNode("6ef5", node) && !parseNode("00000000", node));
+    CHECK(parseNodeSuffix("6ef5", suffix) && suffix == 0x6EF5 && parseNodeSuffix("!6EF5", suffix) && suffix == 0x6EF5);
+    CHECK(!parseNodeSuffix("6ef", suffix) && !parseNodeSuffix("6ef5a", suffix) && !parseNodeSuffix("6efg", suffix));
+    OnlineNodes o;
+    uint32_t found[2];
+    o.heard(0xC99A6EF5u, 100);
+    o.heard(0x12346EF5u, 200);
+    o.heard(0xAAAA0001u, 300);
+    CHECK(o.withSuffix(0x0001, 300, found, 2) == 1 && found[0] == 0xAAAA0001u);
+    CHECK(o.withSuffix(0x6EF5, 300, found, 2) == 2);
+    CHECK(o.withSuffix(0x6EF5, 150 + OnlineNodes::kOnlineS, found, 2) == 1 && found[0] == 0x12346EF5u);
+    CHECK(o.withSuffix(0xBEEF, 300, found, 2) == 0);
+}
+
+TEST(mt_position_reply_gate, "UNIT-MT-092", "A position request is answered at most once every 3 minutes, wrap-safe") {
+    PositionReplyGate g;
+    CHECK(g.clear(0) && g.clear(0xFFFFFFFFu));
+    g.sent(1000);
+    CHECK(!g.clear(1000) && !g.clear(1000 + PositionReplyGate::kGapMs - 1) && g.clear(1000 + PositionReplyGate::kGapMs));
+    PositionReplyGate w;
+    w.sent(0xFFFFF000u);
+    CHECK(!w.clear(0x00001000u) && w.clear(0xFFFFF000u + PositionReplyGate::kGapMs));
+}
+
+TEST(mt_channel_util, "UNIT-MT-080", "Channel utilisation is the busy time of the last minute, in ten-second buckets, wrap-safe") {
+    ChannelUtil u;
+    u.note(0, 5000);                     // the first note only sets the running total
+    CHECK(u.below(0, 1));
+    u.note(1000, 5000 + 24000);          // 24 s busy in the first bucket: 40 % of a minute
+    CHECK(!u.below(1000, 40) && u.below(1000, 41));
+    CHECK(!u.below(59999, 40));          // still inside the minute
+    CHECK(u.below(60000, 1));            // the bucket of 0..10 s has gone
+    u.note(300000, 5000 + 24000 + 3000); // after minutes of silence, it counts now
+    CHECK(!u.below(300000, 5) && u.below(300000, 6));
+    CHECK(u.below(370000, 1));
+    ChannelUtil w;
+    w.note(0xFFFFF000u, 0);
+    w.note(0x00001000u, 30000);          // the clock wrapped: 8 s later, half a minute busy
+    CHECK(!w.below(0x00001000u, 50) && w.below(0x00001000u, 51));
+}
+
+TEST(mt_online_nodes, "UNIT-MT-081", "Nodes online are those heard in the last two hours; a full table forgets the one heard longest ago") {
+    OnlineNodes o;
+    o.heard(1, 100);
+    o.heard(2, 200);
+    o.heard(1, 300);                     // heard again: one node
+    CHECK(o.count(300) == 2);
+    CHECK(o.count(100 + OnlineNodes::kOnlineS) == 2);   // node 1 was heard again at 300
+    CHECK(o.count(200 + OnlineNodes::kOnlineS) == 1);
+    CHECK(o.count(300 + OnlineNodes::kOnlineS) == 0);
+    OnlineNodes f;
+    for (uint32_t i = 0; i < (uint32_t)OnlineNodes::kSlots; i++) f.heard(1000 + i, 10 + i);
+    CHECK(f.count(100) == (uint32_t)OnlineNodes::kSlots);
+    f.heard(9999, 200);                  // forgets node 1000, the oldest
+    f.heard(1001, 201);                  // still known: no other node is forgotten
+    CHECK(f.count(201) == (uint32_t)OnlineNodes::kSlots);
+    CHECK(f.count(73 + OnlineNodes::kOnlineS) == 2);  // only 9999 and 1001 heard since
+    OnlineNodes w;
+    w.heard(5, 0xFFFFFFF0u);
+    CHECK(w.count(0x00000100u) == 1);
+    CHECK(w.has(5, 0x00000100u) && !w.has(6, 0x00000100u) && !w.has(5, 0xFFFFFFF0u + OnlineNodes::kOnlineS));
+}
+
+TEST(mt_nodeinfo_timeout, "UNIT-MT-082", "Our NodeInfo waits 30 minutes, longer above 40 nodes online by 2^sf/(bw*100) per node, never for a router") {
+    const uint32_t base = 30u * 60u * 1000u;
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT, 0, 11, 250.0f) == base);
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT, 40, 11, 250.0f) == base);
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT, 45, 11, 250.0f) == 2537280u);  // LongFast: 1 + 5 * 0.08192
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT_BASE, 60, 9, 250.0f) == 2537280u);  // MediumFast: 1 + 20 * 0.02048
+    CHECK(nodeInfoTimeoutMs(ROLE_ROUTER, 64, 11, 250.0f) == base);
+    CHECK(nodeInfoTimeoutMs(ROLE_ROUTER_LATE, 64, 11, 250.0f) == base);
+    CHECK(nodeInfoTimeoutMs(ROLE_CLIENT, 2000, 12, 7.8f) == 2147483647u);  // saturates
+}
+
+TEST(mt_nodeinfo_gate, "UNIT-MT-083", "A node that asked within 12 hours is not answered, every request restarts that, and our NodeInfo keeps its timeout") {
+    NodeInfoGate g;
+    const uint32_t h12 = NodeInfoGate::kAskedS;
+    CHECK(!g.askedRecently(7, 1000));
+    CHECK(g.askedRecently(7, 1000 + h12 - 1));       // asked again: held back, and remembered
+    CHECK(g.askedRecently(7, 1000 + 2 * h12 - 2));   // the last request counts, not the first
+    CHECK(!g.askedRecently(7, 1000 + 3 * h12));
+    CHECK(!g.askedRecently(8, 1000));                // another node is independent
+    NodeInfoGate f;
+    for (uint32_t i = 0; i < (uint32_t)NodeInfoGate::kAskers; i++) CHECK(!f.askedRecently(100 + i, 10 + i));
+    CHECK(!f.askedRecently(999, 50));                // forgets node 100, which asked first
+    CHECK(!f.askedRecently(100, 60));
+    CHECK(f.askedRecently(999, 70));
+    NodeInfoGate w;
+    CHECK(!w.askedRecently(3, 0xFFFFFF00u));
+    CHECK(w.askedRecently(3, 0x00000100u));
+    // The timeout since our last NodeInfo, and the short one for a node that waits for it.
+    NodeInfoGate t;
+    const uint32_t timeout = 30u * 60u * 1000u;
+    CHECK(t.clear(5, timeout, false));               // nothing sent yet
+    t.sent(1000);
+    CHECK(!t.clear(1000 + timeout - 1, timeout, false) && t.clear(1000 + timeout, timeout, false));
+    CHECK(!t.clear(1000 + NodeInfoGate::kShortMs - 1, timeout, true));
+    CHECK(t.clear(1000 + NodeInfoGate::kShortMs, timeout, true));
+    t.sent(0xFFFFFFF0u);
+    CHECK(!t.clear(0x00000100u, timeout, false));
 }
 
 TEST(mt_favourite_asks, "UNIT-MT-028", "Marking a favourite asks only on the change, and only when a name or key is missing") {
@@ -1154,12 +1564,12 @@ TEST(mt_tx_windows, "UNIT-MT-073", "Each role draws from its window, and a late 
     CHECK(relayTxWindow(ROLE_CLIENT) == TxWindow::Client && relayTxWindow(ROLE_REPEATER) == TxWindow::Client);
     CHECK(relayTxWindow(ROLE_CLIENT_BASE) == TxWindow::Client);
     const uint32_t slot = 12;
-    CHECK(windowSlots(TxWindow::Origin, 40) == 8 && windowDelayMs(TxWindow::Origin, 40, slot, 7) == 7 * slot);
+    CHECK(windowSlots(TxWindow::Origin, 40, 0) == 8 && windowDelayMs(TxWindow::Origin, 40, slot, 7) == 7 * slot);
     for (int snr = -80; snr <= 40; snr += 4) {
         const int8_t s = (int8_t)snr;
         const uint32_t w = 1u << rebroadcastCw(s);
-        CHECK(windowSlots(TxWindow::Client, s) == w && windowSlots(TxWindow::Late, s) == w && windowSlots(TxWindow::LateHeard, s) == w);
-        CHECK(windowSlots(TxWindow::Router, s) == 2u * rebroadcastCw(s));
+        CHECK(windowSlots(TxWindow::Client, s, 0) == w && windowSlots(TxWindow::Late, s, 0) == w && windowSlots(TxWindow::LateHeard, s, 0) == w);
+        CHECK(windowSlots(TxWindow::Router, s, 0) == 2u * rebroadcastCw(s));
         CHECK(windowDelayMs(TxWindow::Late, s, slot, w - 1) == (16 + w - 1) * slot);
         CHECK(windowDelayMs(TxWindow::LateHeard, s, slot, 0) == (32 + w) * slot);      // after the worst case
         CHECK(windowDelayMs(TxWindow::LateHeard, s, slot, w - 1) < 2 * (16 + w) * slot);  // Meshtastic's clamp
@@ -1302,13 +1712,47 @@ TEST(mt_discriminate_shapes, "UNIT-MT-040", "Every MeshCore payload type, route 
     }
 }
 
-TEST(mt_origin_delay, "UNIT-MT-041", "A frame of our own waits 0 to 7 slots, never as long as a client repeat") {
+TEST(mt_own_window, "UNIT-MT-096", "A frame of our own waits in the origin window, ACKs, NAKs and answers included; only a bot's answer waits like a client's repeat") {
+    CHECK(ownTxWindow(OwnFrame::Message) == TxWindow::Origin);
+    CHECK(ownTxWindow(OwnFrame::Ack) == TxWindow::Origin);
+    CHECK(ownTxWindow(OwnFrame::Nak) == TxWindow::Origin);
+    CHECK(ownTxWindow(OwnFrame::Answer) == TxWindow::Origin);
+    CHECK(ownTxWindow(OwnFrame::BotReply) == TxWindow::Client);
+}
+
+TEST(mt_origin_delay, "UNIT-MT-041", "On a quiet channel a frame of our own waits 0 to 7 slots, never as long as a client repeat") {
     const uint32_t slot = slotTimeMs(11, 250.0f);     // LongFast
-    CHECK(slot == 28 && originWindow() == 8);
+    CHECK(slot == 28 && originWindow(0) == 8);
     CHECK(originDelayMs(slot, 0) == 0 && originDelayMs(slot, 7) == 7 * slot);
-    for (uint32_t r = 0; r < originWindow(); r++) {
+    for (uint32_t r = 0; r < originWindow(0); r++) {
         CHECK(originDelayMs(slot, r) < rebroadcastDelayMs(slot, 0));  // the first slot a client repeat can take
     }
+}
+
+TEST(mt_origin_util, "UNIT-MT-097", "The window of a frame of our own grows from 2^3 to 2^8 slots with the channel's utilisation, in steps of 20 points, as getTxDelayMsec's does") {
+    // map(util, 0, 100, 3, 8) on whole percents: 20 points a step.
+    CHECK(originWindow(0) == 8 && originWindow(19) == 8);
+    CHECK(originWindow(20) == 16 && originWindow(39) == 16);
+    CHECK(originWindow(40) == 32 && originWindow(60) == 64 && originWindow(80) == 128 && originWindow(99) == 128);
+    CHECK(originWindow(100) == 256 && originWindow(250) == 256);
+    // Only the origin window follows the utilisation; the repeat windows follow the SNR.
+    for (int snr = -80; snr <= 40; snr += 4) {
+        const int8_t s = (int8_t)snr;
+        CHECK(windowSlots(TxWindow::Origin, s, 60) == 64);
+        CHECK(windowSlots(TxWindow::Client, s, 100) == windowSlots(TxWindow::Client, s, 0));
+        CHECK(windowSlots(TxWindow::Router, s, 100) == windowSlots(TxWindow::Router, s, 0));
+        CHECK(windowSlots(TxWindow::LateHeard, s, 100) == windowSlots(TxWindow::LateHeard, s, 0));
+    }
+    // The utilisation is the busy share of the last minute, rounded down, as below() reads it.
+    ChannelUtil u;
+    CHECK(u.percent(0) == 0);
+    u.note(0, 0);
+    u.note(1000, 23999);                 // just under 40 %
+    CHECK(u.percent(1000) == 39 && u.below(1000, 40));
+    u.note(2000, 24000);
+    CHECK(u.percent(2000) == 40 && !u.below(2000, 40));
+    CHECK(originWindow(u.percent(2000)) == 32);
+    CHECK(u.percent(60000) == 0);        // the busy bucket has gone
 }
 
 static std::string toHexStr(const uint8_t* b, size_t n) {
@@ -1682,7 +2126,7 @@ TEST(mt_pki_retry_after_key, "UNIT-MT-056", "A PKI direct text from a node with 
     size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "reintento", 9, frame, sizeof(frame));
     Capture strangers;
     CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_OPAQUE && relay_len == 0);
-    CHECK(strangers.unknown_keys.size() == 1 && strangers.directs.empty());
+    CHECK(strangers.directs.empty());
     CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_HANDLED);
     CHECK(t.cb.directs.size() == 1 && t.cb.directs[0].text == "reintento");
     CHECK(t.b.handleFrame(frame, n, 0, t.cb, relay, &relay_len) == RX_DUPLICATE && t.cb.directs.size() == 1);
@@ -1834,24 +2278,18 @@ TEST(mt_discriminate_minimums, "UNIT-MT-062", "An advert, ACK or trace shorter t
     }
 }
 
-TEST(mt_pki_failed, "UNIT-MT-063", "A key we hold that no longer opens a PKI frame is reported, an unknown key is not") {
-    struct Failed : Capture {
-        std::vector<uint32_t> failed;
-        void onPkiFailed(uint32_t from) override { failed.push_back(from); }
-    };
+TEST(mt_pki_failed_nak, "UNIT-MT-063", "A PKI frame for us asking for an ACK that the key we hold does not open gets a NO_CHANNEL NAK") {
     PkiPair t;
     uint8_t frame[kMaxFrame], relay[kMaxFrame];
     size_t relay_len;
-    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame));
-    Failed stale;
+    size_t n = t.a.buildDirectText(0xB2B2B2B2u, t.qb, "hola", 4, frame, sizeof(frame), 0, true);
+    Capture stale;
     uint8_t other[32], other_pub[32];
     ownKey(21, other, other_pub);   // the peer's key changed: we hold an old one
     stale.keys.push_back({0xA1A1A1A1u, std::vector<uint8_t>(other_pub, other_pub + 32)});
-    CHECK(t.b.handleFrame(frame, n, 0, stale, relay, &relay_len) == RX_NOT_MESHTASTIC);
-    CHECK(stale.failed.size() == 1 && stale.failed[0] == 0xA1A1A1A1u && stale.directs.empty());
-    Failed strangers;
-    CHECK(t.b.handleFrame(frame, n, 0, strangers, relay, &relay_len) == RX_NOT_MESHTASTIC);
-    CHECK(strangers.failed.empty() && strangers.unknown_keys.size() == 1);
+    CHECK(t.b.handleFrame(frame, n, 0, stale, relay, &relay_len) == RX_OPAQUE);
+    CHECK(stale.naks.size() == 1 && stale.naks[0].to == 0xA1A1A1A1u && stale.naks[0].reason == ROUTING_NO_CHANNEL &&
+          stale.directs.empty());
 }
 
 TEST(mt_direct_retry_id, "UNIT-MT-064", "A direct text sent with the id of the first try carries that id; without one it takes a new id each time") {
@@ -2025,6 +2463,107 @@ TEST(mt_key_cache, "UNIT-MT-071", "The key cache answers the nodes it holds, a n
     CHECK(!c.get(20, out) && !c.get(30, out));
 }
 
+TEST(mt_key_set_eviction, "UNIT-MT-090", "The stored-node set forgets the oldest and the removed; a full key file keeps nodes online and drops only the first others") {
+    mt::NodeSet<2> s;
+    CHECK(!s.has(0) && !s.has(7));
+    s.add(7); s.add(8); s.add(7);                                   // already held: 7 is not added twice
+    CHECK(s.has(7) && s.has(8));
+    s.add(9);                                                       // full: 7, added longest ago, goes
+    CHECK(!s.has(7) && s.has(8) && s.has(9));
+    s.remove(8);
+    CHECK(!s.has(8) && s.has(9));
+    s.clear();
+    CHECK(!s.has(9));
+    auto online = [](uint32_t n, void*) { return n % 2 == 0; };     // even nodes are online
+    mt::KeyEviction e(online, nullptr, 2);
+    std::vector<uint32_t> kept;
+    for (uint32_t n = 1; n <= 7; n++) if (mt::KeyEviction::keep(n, &e)) kept.push_back(n);
+    CHECK(kept == std::vector<uint32_t>({2, 4, 5, 6, 7}));          // 1 and 3, the first offline, go
+    mt::KeyEviction none(online, nullptr, 0);
+    CHECK(mt::KeyEviction::keep(1, &none));
+}
+
+namespace {
+// The mtkeys file of the MtKeyFile tests: records in memory.
+std::vector<std::pair<uint32_t, std::vector<uint8_t>>> g_mtkeys;
+}
+
+bool mtkeys_scan(const char *, uint32_t node, uint8_t key[32], uint32_t *count)
+{
+    *count = (uint32_t)g_mtkeys.size();
+    for (const auto &r : g_mtkeys) {
+        if (r.first == node) { memcpy(key, r.second.data(), 32); return true; }
+    }
+    return false;
+}
+
+bool mtkeys_append(const char *, uint32_t node, const uint8_t key[32])
+{
+    g_mtkeys.push_back({node, std::vector<uint8_t>(key, key + 32)});
+    return true;
+}
+
+bool mtkeys_rewrite(const char *, MtKeyKeep keep, void *ctx, uint32_t *kept)
+{
+    decltype(g_mtkeys) out;
+    for (const auto &r : g_mtkeys) if (keep(r.first, ctx)) out.push_back(r);
+    g_mtkeys = out;
+    *kept = (uint32_t)out.size();
+    return true;
+}
+
+TEST(mt_key_file_epoch, "UNIT-MT-098", "The key file asks its epoch only when it is full, and a full file whose keys are all in use is not rewritten again until the epoch changes") {
+    struct Ctx { uint32_t epoch, asked; } ctx = {1, 0};
+    auto keep_all = [](uint32_t, void *) { return true; };
+    auto epoch = [](void *c) { static_cast<Ctx *>(c)->asked++; return static_cast<Ctx *>(c)->epoch; };
+    MtKeyFile<2> f;
+    uint8_t k[32];
+    memset(k, 7, 32);
+    g_mtkeys.clear();
+    CHECK(f.put("", 1, k, 2, keep_all, &ctx, epoch) == MTKEY_STORED);
+    CHECK(f.put("", 2, k, 2, keep_all, &ctx, epoch) == MTKEY_STORED);
+    CHECK(f.put("", 1, k, 2, keep_all, &ctx, epoch) == MTKEY_SAME);
+    CHECK(ctx.asked == 0);                                          // not full yet: never asked
+    CHECK(f.put("", 3, k, 2, keep_all, &ctx, epoch) == MTKEY_FAILED);
+    CHECK(ctx.asked == 1);
+    CHECK(f.put("", 4, k, 2, keep_all, &ctx, epoch) == MTKEY_FAILED);  // same epoch: refused unread
+    ctx.epoch = 2;
+    auto keep_one = [](uint32_t n, void *) { return n == 1; };
+    CHECK(f.put("", 4, k, 2, keep_one, &ctx, epoch) == MTKEY_STORED);  // new epoch: rewritten, room made
+    CHECK(g_mtkeys.size() == 2 && g_mtkeys[0].first == 1 && g_mtkeys[1].first == 4);
+}
+
+TEST(mt_key_file_find, "UNIT-MT-099", "A key file read a block at a time finds a node's first record, counts every whole record and stops at a torn last one") {
+    std::vector<uint8_t> file;
+    for (uint32_t n = 1; n <= 16; n++) {                            // two whole blocks and two records more
+        uint8_t rec[MTKEY_REC_SZ];
+        memcpy(rec, &n, 4);
+        memset(rec + 4, (int)n, 32);
+        file.insert(file.end(), rec, rec + sizeof(rec));
+    }
+    const uint32_t dup = 9;
+    file.insert(file.end(), (const uint8_t *)&dup, (const uint8_t *)&dup + 4);
+    file.insert(file.end(), 32, 0xEE);                              // a second record of node 9
+    file.insert(file.end(), 10, 0xAA);                              // torn by a power cut mid-append
+    auto finds = [&](uint32_t node, uint8_t key[32], uint32_t *count) {
+        size_t at = 0;
+        auto read = [&](uint8_t *buf, size_t cap) {
+            const size_t n = std::min(cap, file.size() - at);
+            memcpy(buf, file.data() + at, n);
+            at += n;
+            return (long)n;
+        };
+        return mtkeys_find(read, node, key, count);
+    };
+    uint8_t key[32];
+    uint32_t count = 0;
+    CHECK(finds(16, key, &count) && key[0] == 16 && count == 17);   // past the first block
+    CHECK(finds(9, key, &count) && key[0] == 9);                    // the first record wins
+    CHECK(!finds(99, key, &count) && count == 17);
+    file.clear();
+    CHECK(!finds(1, key, &count) && count == 0);
+}
+
 TEST(mt_direct_max_text, "UNIT-MT-074", "A direct text of the app's maximum length is built and arrives whole past MeshCore's payload size, and a text too long for the frame is refused") {
     PkiPair t;
     uint8_t frame[kMaxFrame], relay[kMaxFrame];
@@ -2109,12 +2648,12 @@ TEST(mt_ack_wants_ack, "UNIT-MT-076", "An ACK for us that asks for an ACK is ans
     frame[14] = relayByte(0xA1A1A1A1u);
     CHECK(t.a.handleFrame(frame, n, 0, t.ca, relay, &relay_len) == RX_HANDLED);
     CHECK(t.ca.acks_for_ack.size() == 3 && t.ca.acks_for_ack[2].second == h.id);
-    // A NodeInfo request carries the hops it used, for the answer's hop limit.
+    // A NodeInfo request carries the answer's hop limit: the hops it used plus two, within ours.
     n = t.b.buildNodeInfoTo(3, 0xA1A1A1A1u, true, frame, sizeof(frame));
     CHECK(parseHeader(frame, n, h));
     frame[12] = (uint8_t)((h.flags & ~0x07) | (uint8_t)(h.hopLimit() - 1));
     CHECK(t.a.handleFrame(frame, n, 0, t.ca, relay, &relay_len) == RX_HANDLED);
-    CHECK(t.ca.info_request_hops.size() == 1 && t.ca.info_request_hops[0] == 1);
+    CHECK(t.ca.asks.size() == 1 && t.ca.asks[0].reply_hops == responseHopLimit(1, t.a.hopLimit()));
 }
 
 TEST(mt_response_hop_limit, "UNIT-MT-077", "An answer to a request carries the hops it used plus two, never more than our own hop limit, and a frame we start keeps ours") {
@@ -2123,6 +2662,16 @@ TEST(mt_response_hop_limit, "UNIT-MT-077", "An answer to a request carries the h
     CHECK(responseHopLimit(5, 7) == 7);
     CHECK(responseHopLimit(6, 7) == 7);
     CHECK(responseHopLimit(0, 1) == 1);
+    CHECK(responseHopLimit(5, 3) == 5);  // farther than our limit: as far as it came
+    // A received frame: hop_start 0 without the 2.5+ bitfield is unknown, with it a zero-hop frame.
+    Header z = {};
+    z.flags = 0;
+    CHECK(responseHopLimitFor(z, false, 3) == 3);
+    CHECK(responseHopLimitFor(z, true, 3) == 0);
+    z.flags = (uint8_t)(1 | (3 << 5));  // two hops used
+    CHECK(responseHopLimitFor(z, true, 7) == 4 && responseHopLimitFor(z, false, 3) == 3);
+    z.flags = (uint8_t)(3 | (1 << 5));  // hop_start below hop_limit: unknown
+    CHECK(responseHopLimitFor(z, true, 3) == 3);
     PkiPair t;
     uint8_t frame[kMaxFrame];
     Header h;

@@ -147,6 +147,17 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
     RepeaterMesh& m;
     void onNodeInfo(uint32_t from, const mt::User& user) override;
     void onPosition(uint32_t, const mt::Position&) override {}
+    void onNodeInfoRequest(const mt::NodeInfoAsk& ask) override;
+    void onDirectText(uint32_t from, uint32_t id, uint32_t reply_id, bool want_ack, const char* text, size_t len,
+                      int8_t snr_x4, uint8_t hops, uint8_t ack_hops) override;
+    void onDirectRepeat(uint32_t from, uint32_t id) override;
+    void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason) override;
+    void onAckForAck(uint32_t from, uint32_t request_id) override;
+    void onNakDue(const mt::Nak& nak) override;
+    void onTraceRequest(const mt::TraceAsk& ask) override;
+    void onPositionRequest(const mt::PositionAsk& ask) override;
+    void onTraceAnswer(const mt::TraceAnswer& answer) override;
+    bool peerKey(uint32_t node, uint8_t key[32]) override;
   };
   mt::Bridge _mt{MtRelayPort::aesBlock};
   MtRelayPort _mtport{*this, _mt};
@@ -162,12 +173,17 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   bool _mt_ready = false;
   void mtApplyPrefs();
   void mtSetChannels();
+  void mtStoreKey(uint32_t node, const uint8_t key[32]);
+  void mtSendAck(uint32_t to, uint32_t request_id, uint8_t hop_limit);
   void mtPing(const char* text, size_t len, uint32_t id, int8_t snr_x4, uint8_t hops, uint8_t relay, bool relayed);
   void mtTick();
   void mtFormatStats(char* reply, size_t cap) const;
+  void mtStartTrace(const char* target, char* reply, size_t cap);
+  void mtFormatTrace(char* reply, size_t cap) const;
   void mtFormatNeighbours(char* reply, size_t cap, size_t page, bool recent) const;
 #endif
   mesh::GroupChannel _ping_channel;  // PING_MC_CHANNEL
+  ping::MeshCoreNames _mc_names;  // repeater adverts: ping hops and neighbours
   ping::Stats _ping_stats = {};
   RateLimiter _ping_limit_mc{ping::kAnswersPerWindow, ping::kAnswerWindowS};
   RateLimiter _ping_limit_mt{ping::kAnswersPerWindow, ping::kAnswerWindowS};
@@ -424,8 +440,11 @@ public:
 #if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
   bool mtStandalone() const override { return true; }
   void onMtPrefsChanged() override { mtApplyPrefs(); }
+	const char* sendMtNodeInfo() override;
   void formatMtStatsReply(char* reply, size_t cap) override { mtFormatStats(reply, cap); }
   void formatMtNeighbours(char* reply, size_t cap, size_t page, bool recent) override { mtFormatNeighbours(reply, cap, page, recent); }
+  void startMtTrace(const char* target, char* reply, size_t cap) override { mtStartTrace(target, reply, cap); }
+  void formatMtTrace(char* reply, size_t cap) override { mtFormatTrace(reply, cap); }
 #endif
   void formatMcNeighbours(char* reply, size_t cap, size_t page, bool recent) override;
   ping::Stats* pingStats() override { return &_ping_stats; }

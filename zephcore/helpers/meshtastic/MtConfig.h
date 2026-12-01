@@ -219,6 +219,16 @@ inline bool roleSendsEarly(uint8_t role) { return role == ROLE_ROUTER; }
  * late router's repeat once another node was heard sending it. Stored in the queued packet. */
 enum class TxWindow : uint8_t { Origin = 0, Client, Router, Late, LateHeard };
 
+/* What a frame of our own is. A bot's answer waits like a client's repeat, as several bots answer
+ * the same frame at once; any other, ACKs, NAKs and answers included, waits in the origin window,
+ * as Meshtastic sends what a node generates (RadioInterface::getTxDelayMsec). */
+enum class OwnFrame : uint8_t { Message, Ack, Nak, Answer, BotReply };
+
+inline TxWindow ownTxWindow(OwnFrame kind)
+{
+	return kind == OwnFrame::BotReply ? TxWindow::Client : TxWindow::Origin;
+}
+
 inline TxWindow relayTxWindow(uint8_t role)
 {
 	return roleSendsEarly(role) ? TxWindow::Router
@@ -240,6 +250,11 @@ struct CmdResult {
  * sends telemetry; a companion's channels are the app's. */
 CmdResult handleCommand(RepeaterPrefs &p, const char *command, char *reply, size_t cap,
 			bool standalone);
+
+/* "!a1b2c3d4" or "a1b2c3d4": a node number, never 0. */
+bool parseNode(const char *s, uint32_t &out);
+/* "!c3d4" or "c3d4": the last two bytes of a node number. */
+bool parseNodeSuffix(const char *s, uint16_t &out);
 
 /* Standard base64 into out; length, or -1 on bad input or overflow. */
 int base64Decode(const char *s, uint8_t *out, size_t cap);

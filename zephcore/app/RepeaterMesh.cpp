@@ -599,8 +599,8 @@ void RepeaterMesh::onGroupDataRecv(mesh::Packet* packet, uint8_t type, const mes
   const ping::Heard heard = {hops, packet->_snr, (int16_t)_radio->getLastRSSI(),
                              {packet->path, packet->getPathHashSize(), hops}};
 
-  /* No names: a repeater keeps only the keys of its neighbours, so the route is in hex. */
-  if (ping::reply(_prefs.ping, _ping_stats.mc, ping::PROTO_MC, (const char*)&data[5], heard, nullptr, nullptr,
+  if (ping::reply(_prefs.ping, _ping_stats.mc, ping::PROTO_MC, (const char*)&data[5], heard,
+                  ping::MeshCoreNames::lookup, &_mc_names,
                   out, sizeof(out), &_ping_limit_mc, getRTCClock()->getCurrentTime()) == 0) {
     return;
   }
@@ -724,6 +724,9 @@ void RepeaterMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len)
 // ZEPHCORE: ours. Packet logging through helpers/PacketLog.h.
 void RepeaterMesh::logRx(mesh::Packet* pkt, int len, float score) {
   packet_log_rx(getLogDateTime(), pkt, _radio->getLastRSSI(), score, _radio->getEstAirtimeFor(len));
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+  _mtport.noteAirtime((uint32_t)_ms->getMillis());
+#endif
   if (_logging) {
     LOG_INF("RX len=%d type=%d route=%s payload_len=%d SNR=%d RSSI=%d",
       len, pkt->getPayloadType(), pkt->isRouteDirect() ? "D" : "F",
@@ -738,6 +741,9 @@ void RepeaterMesh::logRx(mesh::Packet* pkt, int len, float score) {
 // ZEPHCORE: ours. Packet logging through helpers/PacketLog.h.
 void RepeaterMesh::logTx(mesh::Packet* pkt, int len) {
   packet_log_tx(getLogDateTime(), pkt);
+#if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
+  _mtport.noteAirtime((uint32_t)_ms->getMillis());
+#endif
   if (_logging) {
     LOG_INF("TX len=%d type=%d route=%s payload_len=%d",
       len, pkt->getPayloadType(), pkt->isRouteDirect() ? "D" : "F",
@@ -892,17 +898,21 @@ void RepeaterMesh::onAdvertRecv(mesh::Packet* packet, const mesh::Identity& id, 
   /* Signature already verified by mesh::Mesh before this hook fires.
    * Skip share rebroadcasts — they replay stale stored adverts and would
    * churn the original sender's tenure. */
-  if (!isShare(packet)) {
-    _timesync.onAdvertHeard(id.pub_key, timestamp, packet->getPathHashCount(),
-          (uint32_t)(k_uptime_get() / 1000));
-  }
+	if (isShare(packet)) {
+		return;
+	}
+	const uint8_t hops = packet->getPathHashCount();
 
-  if (packet->getPathHashCount() == 0 && !isShare(packet)) {
-    AdvertDataParser parser(app_data, app_data_len);
-    if (parser.isValid() && parser.getType() == ADV_TYPE_REPEATER) {
-      putNeighbour(id, timestamp, packet->getSNR());
-    }
-  }
+	_timesync.onAdvertHeard(id.pub_key, timestamp, hops, (uint32_t)(k_uptime_get() / 1000));
+	AdvertDataParser parser(app_data, app_data_len);
+	const bool repeater = parser.isValid() && parser.getType() == ADV_TYPE_REPEATER;
+
+	if (repeater && hops == 0) {
+		putNeighbour(id, timestamp, packet->getSNR());
+	}
+	if (ping::learnsName(repeater, parser.hasName() ? parser.getName() : nullptr)) {
+		_mc_names.note(id.pub_key, parser.getName(), timestamp);
+	}
 }
 
 void RepeaterMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx, const uint8_t *secret,
@@ -1420,19 +1430,28 @@ void RepeaterMesh::formatNeighborsReply(char* reply, size_t cap) {
 namespace {
 class McNeighbours : public neighbours::List {
 public:
-  McNeighbours(const NeighbourInfo* n, uint32_t now) : _n(n), _now(now) {}
+  McNeighbours(const NeighbourInfo* n, const ping::MeshCoreNames& names, uint32_t now) : _n(n), _names(names), _now(now) {}
   size_t size() const override { return MAX_NEIGHBOURS; }
   bool key(size_t i, int8_t& snr_x4, uint32_t& age_s) const override {
     snr_x4 = _n[i].snr;
     age_s = _now > _n[i].heard_timestamp ? _now - _n[i].heard_timestamp : 0;
     return _n[i].heard_timestamp != 0;
   }
+  /* The name of its last advert, else the first 4 bytes of its key in hex. */
   void row(size_t i, neighbours::Row& r) const override {
+    char name[neighbours::kNameMax + 1];
+
     key(i, r.snr_x4, r.age_s);
-    mesh::Utils::toHex(r.name, _n[i].id.pub_key, 4);
+    if (ping::MeshCoreNames::lookup(const_cast<ping::MeshCoreNames*>(&_names), ping::PROTO_MC,
+                                    _n[i].id.pub_key, 3, name, sizeof(name)) == 1) {
+      neighbours::setRowName(r, name);
+    } else {
+      mesh::Utils::toHex(r.name, _n[i].id.pub_key, 4);
+    }
   }
 private:
   const NeighbourInfo* _n;
+  const ping::MeshCoreNames& _names;
   uint32_t _now;
 };
 }
@@ -1440,7 +1459,7 @@ private:
 
 void RepeaterMesh::formatMcNeighbours(char* reply, size_t cap, size_t page, bool recent) {
 #if MAX_NEIGHBOURS > 0
-  neighbours::format(reply, cap, "MeshCore neighbors", McNeighbours(neighbours, getRTCClock()->getCurrentTime()), page, recent);
+  neighbours::format(reply, cap, "MeshCore neighbors", McNeighbours(neighbours, _mc_names, getRTCClock()->getCurrentTime()), page, recent);
 #else
   snprintf(reply, cap, "MeshCore neighbors: -none-");
 #endif

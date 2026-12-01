@@ -7,18 +7,20 @@ is the client. The project is preparing a **public beta**. See [Verification](#v
 
 | Feature | How |
 | --- | --- |
-| Meshtastic channels in the MeshCore app | A group channel named `#mt-<name>` (lower case) whose secret is derived from that name, like any `#` channel. The Meshtastic key and the exact name are kept by the node (`z.mt.channel.add`, ADR 0015). |
+| Meshtastic channels in the MeshCore app | A group channel named `#mt-<name>` (lower case) whose secret is derived from that name, like any `#` channel. The Meshtastic key and the exact name are kept by the node (`mt.channel.add`, ADR 0015). |
 | Receive text | Text heard on a Meshtastic channel reaches the app as a channel message, `<sender>: <text>`. |
 | Send text | A message the app sends on a `#mt-` channel leaves as a Meshtastic broadcast. |
 | Repeats heard | When a Meshtastic node repeats a text we sent, the app gets the same message as a MeshCore group packet, which it counts as a heard repeat. The packet carries the repeater's `relay_node` byte as a 1-byte path, so each repeater is one heard (up to 8 per text). Incoming texts carry their real hop count (`hop_start - hop_limit`). The last 3 sent texts are kept for this. |
 | Replies | A reply written in the app (`@[name] text`) leaves as a Meshtastic text with `reply_id` set to the newest text by that name, tag dropped. A Meshtastic reply or reaction reaches the app as `@[name] text`, `name` being the author of the answered text. Authors are known for the last 8 texts on `#mt-` channels (ours included); older targets lose the tag on the way in and leave the reply unlinked on the way out. |
 | Direct messages | A message to a Meshtastic contact leaves as a Meshtastic PKI message (X25519 with the node's key, AES-256-CCM, channel 0), as Meshtastic 2.5+ nodes expect. It needs the node's public key, learned from its NodeInfo; without it the app gets an error. A PKI message addressed to us reaches the app as a message of that contact, and is answered with an ACK when it asks for one. A direct message heard again is acknowledged again without being delivered twice, and an ACK that itself asks for confirmation is answered once at zero hops, as a Meshtastic node expects. Our messages ask for an ACK: when the node answers (by PKI or on a shared channel, from that node only), the app gets the confirmation, and times out after 20 s otherwise. |
-| Node keys | The public key of a node is kept in the `mtkeys` file (36 bytes per node, next to `contacts3`: `/ext` when there is external flash, `/lfs` otherwise), written once per node. A node that later sends another key keeps the first, as Meshtastic does; removing the contact in the app drops its key. Our own key is derived from the node identity and goes out in our NodeInfo. |
-| Exchanging keys | Marking a Meshtastic contact as favourite, when it still has no name or no key, sends it our NodeInfo with `want_response`, once. We also send our NodeInfo, at most once per node per hour and one every 5 s for all nodes together: when a node asks for ours (a unicast NodeInfo with `want_response`), when a node answers `PKI_UNKNOWN_PUBKEY`, and (asking for theirs too) when a PKI message for us arrives from a node whose key we do not hold. |
+| Node keys | The public key of a node is kept in the `mtkeys` file (36 bytes per node, next to `contacts3`: `/ext` when there is external flash, `/lfs` otherwise), written once per node. A node that later sends another key keeps the first, as Meshtastic does; removing the contact in the app drops its key. Our own key is derived from the node identity and goes out in our NodeInfo. A repeater has a key too, and keeps the keys of up to 120 nodes in `/lfs/repeater/mtkeys`; when full, the 15 learned longest ago of nodes not heard in 2 hours make room; it acknowledges a direct message to it, as an official router does (ADR 0023). |
+| Exchanging keys | Marking a Meshtastic contact as favourite, when it still has no name or no key, sends it our NodeInfo with `want_response`, once. A NodeInfo that asks for ours, to us or to everyone (an app's "request user info"), is answered as Meshtastic's own firmware answers it (ADR 0022): not when that node had already asked in the last 12 hours, every request restarting the 12 hours, not within 30 minutes of our last NodeInfo, and not with the channel busy 40 % of the last minute. A node that answers `PKI_UNKNOWN_PUBKEY` gets our NodeInfo, at most one a minute for all nodes together. A message for us that asks for an ACK and does not open is answered, once, with a NAK as Meshtastic's firmware answers it (ADR 0023): `PKI_UNKNOWN_PUBKEY` when we do not hold the sender's key, so it sends us its NodeInfo, and `NO_CHANNEL` otherwise. |
 | Nodes in the contact list | A NodeInfo with a name and a public key creates a contact `<long name> (MT)`, and so does a direct text we can open (`!<node number> (MT)`); a Position does not. |
 | Nodes on the map | Position packets set the coordinates of a node that is already a contact. |
-| Our name on Meshtastic | A NodeInfo is broadcast 30 s after boot, then every `z.mt.nodeinfo` seconds (12 h), on the first Meshtastic channel. |
-| Repeat Meshtastic floods | `z.mt.relay off\|essential\|all` (default `off` on the companion): repeats frames with `hop_limit` lowered, with the role's timing; same settings and code as the repeater. `essential` (default on the repeater): text, direct messages, ACKs, NodeInfo, traceroute and position, on every channel including those without a key. `all` adds telemetry and the other ports. |
+| Our name on Meshtastic | A NodeInfo is broadcast 30 s after boot, then at the `mt.nodeinfo.interval` setting (12 h), on the first Meshtastic channel, unless one of ours went out in the last 30 minutes or the channel is busy (ADR 0022). |
+| Traceroute | A Meshtastic traceroute to the node is answered, and one it repeats carries the node and the SNR it heard it at, as on an official node (ADR 0024). `mt.trace <node>` starts one, by node number, its last 4 hex digits or `@[contact]`; the route comes back to the console and the v-contact chat (ADR 0027). |
+| Our position on Meshtastic | While the app shares the location in adverts, that position goes out after each NodeInfo, and an app's "request position" is answered with it, at most once every 3 minutes; without it the request gets a `NO_RESPONSE` NAK at once, as on an official node (ADR 0025). |
+| Repeat Meshtastic floods | `mt.relay off\|essential\|all` (default `off` on the companion): repeats frames with `hop_limit` lowered, with the role's timing; same settings and code as the repeater. `essential` (default on the repeater): text, direct messages, ACKs, NodeInfo, traceroute and position, on every channel including those without a key. `all` adds telemetry and the other ports. |
 
 MeshCore behaves as before. A frame that does not decrypt on one of our Meshtastic channels is handled as MeshCore.
 
@@ -30,8 +32,8 @@ Companion role, SX126x, LR1110 and LR2021 boards. The feature is `CONFIG_ZEPHTAC
 west build -b wio_tracker_l1 zephcore --pristine -- -DEXTRA_CONF_FILE="boards/common/zephtacore.conf"
 ```
 
-Repeating is the `z.mt.relay` setting (see `docs/CLI_commands.md`), not a build option. `CONFIG_ZEPHTACORE_MT_HOP_LIMIT`
-is the default of `z.mt.hops`, the hop limit of the frames we originate: 3 as in Meshtastic, and 7 in
+Repeating is the `mt.relay` setting (see `docs/CLI_commands.md`), not a build option. `CONFIG_ZEPHTACORE_MT_HOP_LIMIT`
+is the default of `mt.hops`, the hop limit of the frames we originate: 3 as in Meshtastic, and 7 in
 `boards/common/zephtacore.conf`, with the network of its default channels. A reply we send (an ACK, our NodeInfo)
 uses the hops its request spent plus two instead, never above this limit, as Meshtastic does.
 
@@ -71,9 +73,9 @@ only when a firmware raises the revision. Existing channels and radio settings a
    Any SF works: Meshtastic frames carry 16 preamble symbols, so with the bridge on, the RX duty-cycle window is
    sized for 16 (at SF 8 and below that leaves no sleep budget, so the radio listens continuously).
 2. Add the Meshtastic channel from the node's USB text console (or any front end of the companion CLI), not from
-   the app: `set z.mt.channel.add SFNarrow` (default key), `set z.mt.channel.add Test Ag==` (the key as Meshtastic
+   the app: `mt.channel.add SFNarrow` (default key), `mt.channel.add Test Ag==` (the key as Meshtastic
    shows it: `AQ==` is the default key, `Ag==` its variant 2, 16 bytes in base64 a key of your own). The app then
-   lists a channel `#mt-sfnarrow`. `get z.mt.channels` lists them and `set z.mt.channel.remove <name>` deletes one.
+   lists a channel `#mt-sfnarrow`. `mt.channel` lists them and `mt.channel.remove <name>` deletes one.
    Channels that share a key no longer merge in the app, because each slot has its own secret. 32 byte (AES-256)
    keys are not supported.
 3. Send and receive on that channel. A Meshtastic node appears as a contact when its NodeInfo carries a name
@@ -82,7 +84,7 @@ only when a firmware raises the revision. Existing channels and radio settings a
 ## Limits
 
 - Channels use the AES-128 channel cipher only: no AEAD channels, no AES-256 channel keys. Direct messages use PKI.
-- A PKI message from a node whose key we do not hold is not opened (it is lost; our NodeInfo request gets the key for the next one). No `PKI_UNKNOWN_PUBKEY` reply, no ACK proof, no admin messages. An ACK is trusted by packet id and sender, without Meshtastic's ACK proof.
+- A PKI message from a node whose key we do not hold is not opened (it is lost; our `PKI_UNKNOWN_PUBKEY` NAK gets the key for the next one). No ACK proof, no admin messages. An ACK is trusted by packet id and sender, without Meshtastic's ACK proof.
 - A frame heard again is told from a new one by a table of the last 64 `(sender, packet id)` pairs, as Meshtastic does with its recent packets. A frame captured and replayed after 64 other frames have passed is delivered again; a direct message is acknowledged again.
 - PKI is used for text only (not NodeInfo, Position or routing, as in Meshtastic), except our ACKs, which are PKI too.
 - A frame we send on a channel is at most 184 bytes (MeshCore's payload limit), about 164 characters of text. A
@@ -91,14 +93,14 @@ repeat can be up to 255: the bytes past the 184th wait in one of `CONFIG_ZEPHTAC
 bytes (4 by default).
 - A text encrypted with a channel key but addressed to one node is not a channel message: it is dropped, in the
 companion and in the repeater, instead of being shown or answered in public.
-- Our position is not broadcast.
+- Our position goes out at full precision, as MeshCore adverts carry it: no per-channel precision.
 - Text sent from the device UI (joystick) still goes out as MeshCore; only app messages are bridged.
 - A repeated frame waits as a Meshtastic client does: 16 slots left to routers, then a random slot in a window of
   2^3 to 2^8 slots chosen by the SNR it was heard at (fainter: smaller window). After every frame heard or sent it draws
   that wait again, as Meshtastic does, and a duplicate never cancels it.
   Why: [CAD.md](CAD.md).
 - Frames we send to Meshtastic carry Meshtastic's 16-symbol preamble whatever the SF (SX126x, LR11xx, LR20xx).
-- The ping bot (`z.mc.ping.*`, `z.mt.ping.*`, off until a command is chosen) is in the companion and the repeater, on the fixed channels `#bot` (MeshCore) and `Bots` (Meshtastic). It reports hops, SNR and the route: all of it in MeshCore, only the last relay in Meshtastic, which carries just that. The frequency error meshtacore's `PPING` adds is not available per packet in ZephCore's radio drivers yet. See [CLI_commands.md](../CLI_commands.md).
+- The ping bot (`mc.ping.*`, `mt.ping.*`, off until a command is chosen) is in the companion and the repeater, on the fixed channels `#bot` (MeshCore) and `Bots` (Meshtastic). It reports hops, SNR and the route: all of it in MeshCore, only the last relay in Meshtastic, which carries just that. The frequency error meshtacore's `PPING` adds is not available per packet in ZephCore's radio drivers yet. See [CLI_commands.md](../CLI_commands.md).
 - The contact list holds Meshtastic nodes as ordinary contacts, so they count against `CONFIG_ZEPHCORE_MAX_CONTACTS`.
   Only a NodeInfo with a name and a key, or a direct text we can open, adds one: the table is not spent on nodes heard only through a position.
   A node whose firmware predates Meshtastic 2.5 sends no key, so it stays out of the contact list (and out of the
@@ -151,21 +153,21 @@ derived from it matches.
 
 The repeater role builds with the same `CONFIG_ZEPHTACORE_MESHTASTIC` (`boards/common/repeater.conf;boards/common/zephtacore.conf`).
 It holds one channel, the primary (default `SFNarrow`, the companion's own first channel, named once in `MT_DEFAULT_CHANNEL`), because Meshtastic sends NodeInfo, position and telemetry on it.
-Settings live under `z.mt.` in the CLI and in `prefs.json` `mt{}` (see `docs/CLI_commands.md`).
+Settings live under `mt.` in the CLI and in `prefs.json` `mt{}` (see `docs/CLI_commands.md`).
 
 | Piece | Where |
 | --- | --- |
-| Repeater glue (RX hook, NodeInfo, position, telemetry, `z.mt.` commands) | `zephcore/app/RepeaterMeshtastic.cpp` |
+| Repeater glue (RX hook, NodeInfo, position, telemetry, `mt.` commands) | `zephcore/app/RepeaterMeshtastic.cpp` |
 | What companion and repeater share: hearing a frame, repeating it with the role's timing, backing off on an echo, our own frames, AES, self identity | `zephcore/app/MtRelayPort.h/.cpp` |
 | Settings, command parser, defaults | `zephcore/helpers/meshtastic/MtConfig.h/.cpp` |
 | What `essential` repeats | `mt::relayClassOf` in `MtPolicy.h` |
-| Receive limits `z.mc.fw.*` and `z.mt.fw.*`: types dropped, one advert or NodeInfo per node per window, a ceiling of frames a minute per neighbouring repeater | `zephcore/helpers/McFirewall.h` (shared core and commands); MeshCore: `RepeaterMesh::filterRecvFloodPacket`; Meshtastic: `mt::Screen` in `MtBridge.h`, `mt::FwScreen` in `MtFirewall.h` |
-| Reception statistics `z.mc.hopstats`, `z.mt.hopstats`, `z.mc.relays`, `z.mt.relays` | `zephcore/helpers/RxStats.h`; fed by `RepeaterMesh::onRecvPacket` and `onRecvForeign` |
+| Receive limits `mc.fw.*` and `mt.fw.*`: types dropped, one advert or NodeInfo per node per window, a ceiling of frames a minute per neighbouring repeater | `zephcore/helpers/McFirewall.h` (shared core and commands); MeshCore: `RepeaterMesh::filterRecvFloodPacket`; Meshtastic: `mt::Screen` in `MtBridge.h`, `mt::FwScreen` in `MtFirewall.h` |
+| Reception statistics `mc.hopstats`, `mt.hopstats`, `mc.relays`, `mt.relays` | `zephcore/helpers/RxStats.h`; fed by `RepeaterMesh::onRecvPacket` and `onRecvForeign` |
 | Zero hop: when a repeat keeps its `hop_limit` (ADR 0016) | `mt::ZeroHop` in `MtZeroHop.h`, applied in `MtRelayPort::onFrame` |
-| MeshCore or Meshtastic when no key opens a frame | `mt::looksLikeMeshCore` in `MtDiscriminate.h`. While `z.mt.enable` is on, a frame that no channel of ours opens and that is not shaped like MeshCore never reaches the MeshCore parser (`MtRelayPort::unopened`); with it off every frame is MeshCore's |
+| MeshCore or Meshtastic when no key opens a frame | `mt::looksLikeMeshCore` in `MtDiscriminate.h`. While `mt.enable` is on, a frame that no channel of ours opens and that is not shaped like MeshCore never reaches the MeshCore parser (`MtRelayPort::unopened`); with it off every frame is MeshCore's |
 | Shared foreign-frame relay | `Mesh::relayForeign`, `moveForeignWindow`, `Dispatcher::recontend` |
 
-The receiver is hybrid while `z.mt.enable` is on (`LoRaRadio::setMtListen`); with it off, and on every role without Meshtastic, it listens with MeshCore's sync word alone, as upstream does. A hybrid receiver does not report the sync word a frame came in on. A frame that none of our channels opens is told
+The receiver is hybrid while `mt.enable` is on (`LoRaRadio::setMtListen`); with it off, and on every role without Meshtastic, it listens with MeshCore's sync word alone, as upstream does. A hybrid receiver does not report the sync word a frame came in on. A frame that none of our channels opens is told
 from MeshCore by its shape: it must parse as MeshCore, its payload must be whole 16-byte AES blocks after the fixed part,
 and its Meshtastic `to`/`from` must not be our node number (the check meshtacore uses). A real MeshCore frame always passes;
 about one Meshtastic frame in fifty does by chance and is handled as MeshCore, as it was before this feature.
@@ -182,9 +184,9 @@ floods on) and sets `relay_node`. A frame first heard while it named another nod
 fallback, and the originator sending a frame again (`hop_start == hop_limit`, nobody ACKed) is repeated again, once per retry.
 A repeat heard from another repeater is not dropped if that repeater named this node.
 
-Our NodeInfo, our position and our device metrics (when enabled) go out on the primary channel only. The position is the MeshCore one (`set lat` / `set lon`), sent after each NodeInfo while `advert.loc` is not `none`. Name, identity, radio parameters and `repeat` stay MeshCore's; `z.mt.relay` is Meshtastic's own switch, independent of `repeat`.
+Our NodeInfo, our position and our device metrics (when enabled) go out on the primary channel only. The position is the MeshCore one (`set lat` / `set lon`), sent after each NodeInfo while `advert.loc` is not `none`. Name, identity, radio parameters and `repeat` stay MeshCore's; `mt.relay` is Meshtastic's own switch, independent of `repeat`.
 
-Companion and repeater keep one copy of the settings (`mt::RepeaterPrefs`), of the `z.mt.` commands (`CommonCLI::handleMtCmd`),
+Companion and repeater keep one copy of the settings (`mt::RepeaterPrefs`), of the `mt.` commands (`CommonCLI::handleMtCmd`),
 of `prefs.json` `mt{}`, and of the timers and beacons (`MtRelayPort::apply/arm/tick`). The role supplies only what it has:
 the repeater its channel, position and metrics (`MtRelayPort::Source`), the companion its channels.
 

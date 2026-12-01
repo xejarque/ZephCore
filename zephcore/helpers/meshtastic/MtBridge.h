@@ -45,21 +45,85 @@ uint32_t rebroadcastDelayMs(uint32_t slot_ms, uint32_t r);
  * 2 x cw (RadioInterface::getTxDelayMsecWeighted, router branch), r < 2 * cw. */
 uint32_t earlyDelayMs(uint32_t slot_ms, uint32_t r);
 
-/* A frame of our own waits slot r of 2^3, the smallest contention window
- * (RadioInterface::getTxDelayMsec). */
-uint32_t originWindow();
+/* A frame of our own waits slot r of 2^cw, cw going from 3 to 8 as the channel's utilisation
+ * goes from 0 to 100 %, in steps of 20 points (RadioInterface::getTxDelayMsec). */
+uint32_t originWindow(uint32_t util_pct);
 uint32_t originDelayMs(uint32_t slot_ms, uint32_t r);
 
 /* Hop limit of the frame that answers one which crossed hops_away hops: two more than it
- * used, and never more than our own (RoutingModule::getHopLimitForResponse). */
+ * used, never more than our own, and as many as it used when that is more than our own
+ * (RoutingModule::getHopLimitForResponse). */
 uint8_t responseHopLimit(uint8_t hops_away, uint8_t own);
+/* The same for a received frame. hop_start 0 is a frame from before Meshtastic 2.3, whose
+ * hops are unknown (our own limit), unless the Data carries the bitfield of 2.5+ (getHopsAway):
+ * then it was sent with no hops and the answer gets none either. */
+uint8_t responseHopLimitFor(const Header &h, bool has_bitfield, uint8_t own);
+
+/* A NodeInfo that asks for ours (want_response). */
+struct NodeInfoAsk {
+	uint32_t from;
+	uint32_t id;          /* the answer's request_id */
+	uint8_t channel_id;   /* the channel it came on, kNoChannel when it came as PKI */
+	uint8_t reply_hops;   /* hop limit of the answer */
+	bool want_ack;        /* the answer asks for an ACK as the request did */
+	bool to_us;           /* to us or to everyone; a request to another node is only heard */
+};
+
+/* Hops a frame took (getHopsAway), -1 when not known. */
+int hopsTaken(const Header &h, bool has_bitfield);
+
+/* What a node adds to a traceroute it hears (TraceRouteModule::insertUnknownHops and
+ * appendMyIDandSNR): towards the destination for a request, back for its answer. Hops taken
+ * that no node added are filled with kBroadcast; snr_only adds the SNR and not the node, for a
+ * frame to it. */
+void traceAppend(RouteDiscovery &r, bool towards, int hops_taken, int8_t snr_x4, uint32_t self,
+		 bool snr_only);
+
+/* A traceroute to us, or a 0-hop one to everyone, asking for an answer. */
+struct TraceAsk {
+	uint32_t from;
+	uint32_t id;          /* the answer's request_id */
+	uint8_t channel_id;   /* the answer goes on the channel it came on */
+	uint8_t reply_hops;
+	bool want_ack;
+	RouteDiscovery route; /* with our part added */
+};
+
+/* A Position to us or to everyone asking for ours (want_response), on a channel. */
+struct PositionAsk {
+	uint32_t from;
+	uint32_t id;          /* the answer's request_id */
+	uint8_t channel_id;   /* the answer goes on the channel it came on */
+	uint8_t reply_hops;
+	bool want_ack;
+};
+
+/* The answer to a traceroute of ours, with our SNR added. */
+struct TraceAnswer {
+	uint32_t from;
+	uint32_t id;          /* its own packet id, which an ACK names */
+	uint32_t request_id;  /* the id of our traceroute */
+	uint8_t channel_id;
+	bool ack;             /* asks for an ACK we owe at hop limit 0: heard from its sender, or sent through us */
+	RouteDiscovery route;
+};
+
+/* A Routing frame on a channel answering one for us: the NAK a frame gets when it asks for an
+ * ACK and does not open (ReliableRouter), or an ACK (reason ROUTING_NONE). */
+struct Nak {
+	uint32_t to;
+	uint32_t request_id;
+	uint32_t reason;      /* ROUTING_PKI_UNKNOWN_PUBKEY: we hold no key for to; else ROUTING_NO_CHANNEL */
+	uint8_t hops;         /* hop limit of the NAK */
+};
 
 /* Slots to draw r from: 2 x cw for a router (early), 2^cw for a client. */
 uint32_t relayWindow(int8_t snr_x4, bool early);
 
-/* Slots window w draws from, and the delay of slot r of them. LateHeard goes after the
- * worst case of the client window, by another draw of it (clampToLateRebroadcastWindow). */
-uint32_t windowSlots(TxWindow w, int8_t snr_x4);
+/* Slots window w draws from, and the delay of slot r of them. Only Origin depends on
+ * util_pct. LateHeard goes after the worst case of the client window, by another draw of it
+ * (clampToLateRebroadcastWindow). */
+uint32_t windowSlots(TxWindow w, int8_t snr_x4, uint32_t util_pct);
 uint32_t windowDelayMs(TxWindow w, int8_t snr_x4, uint32_t slot_ms, uint32_t r);
 
 class Sink {
@@ -72,18 +136,20 @@ public:
 			    uint8_t hops, uint8_t relay) = 0;
 	virtual void onNodeInfo(uint32_t from, const User &user) = 0;
 	virtual void onPosition(uint32_t from, const Position &pos) = 0;
-	/* A PKI direct message for us. want_ack: the sender asks for an ACK. */
+	/* A PKI direct message for us. want_ack: the sender asks for an ACK, sent with hop limit
+	 * ack_hops. */
 	virtual void onDirectText(uint32_t from, uint32_t id, uint32_t reply_id, bool want_ack,
-				  const char *text, size_t len, int8_t snr_x4, uint8_t hops)
+				  const char *text, size_t len, int8_t snr_x4, uint8_t hops,
+				  uint8_t ack_hops)
 	{
 		(void)from; (void)id; (void)reply_id; (void)want_ack;
-		(void)text; (void)len; (void)snr_x4; (void)hops;
+		(void)text; (void)len; (void)snr_x4; (void)hops; (void)ack_hops;
 	}
 	/* A frame for us that we already took came again, heard straight from its sender and
-	 * asking for an ACK: answer its ACK again. Nothing is delivered twice. */
-	virtual void onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4, uint8_t hops)
+	 * asking for an ACK: answer its ACK again at hop limit 0. Nothing is delivered twice. */
+	virtual void onDirectRepeat(uint32_t from, uint32_t id)
 	{
-		(void)from; (void)id; (void)snr_x4; (void)hops;
+		(void)from; (void)id;
 	}
 	/* An ACK (error_reason 0) or NAK for a packet of ours, from a node. */
 	virtual void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason)
@@ -92,21 +158,20 @@ public:
 	}
 	/* An ACK for one of our packets that asks for an ACK of its own: the node repeats it
 	 * until it hears one, so a hop limit 0 ACK ends that (ReliableRouter). */
-	virtual void onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4)
+	virtual void onAckForAck(uint32_t from, uint32_t request_id)
 	{
-		(void)from; (void)request_id; (void)snr_x4;
+		(void)from; (void)request_id;
 	}
-	/* A node sent us its NodeInfo asking for ours. channel_id is the channel it
-	 * came on, kNoChannel when it came as PKI. snr_x4 and hops are the request's. */
-	virtual void onNodeInfoRequest(uint8_t channel_id, uint32_t from, int8_t snr_x4, uint8_t hops)
-	{
-		(void)channel_id; (void)from; (void)snr_x4; (void)hops;
-	}
-	/* A PKI message for us from a node whose key we do not hold. */
-	virtual void onUnknownKey(uint32_t from) { (void)from; }
-	/* A PKI message for us from a node whose key we hold did not open: it may
-	 * have a new key. */
-	virtual void onPkiFailed(uint32_t from) { (void)from; }
+	/* A node sent its NodeInfo asking for one back, to us, to everyone or to another node. */
+	virtual void onNodeInfoRequest(const NodeInfoAsk &ask) { (void)ask; }
+	/* A traceroute asks for our answer. */
+	virtual void onTraceRequest(const TraceAsk &ask) { (void)ask; }
+	/* A node answered our traceroute. */
+	virtual void onTraceAnswer(const TraceAnswer &answer) { (void)answer; }
+	/* A node asks for our position. */
+	virtual void onPositionRequest(const PositionAsk &ask) { (void)ask; }
+	/* A frame for us asking for an ACK did not open: send nak. */
+	virtual void onNakDue(const Nak &nak) { (void)nak; }
 	/* X25519 public key of a node, false when unknown. */
 	virtual bool peerKey(uint32_t node, uint8_t key[32])
 	{
@@ -184,6 +249,8 @@ public:
 	 * header's; kOwnHopLimit (the default) keeps the configured one. */
 	size_t buildNodeInfoTo(uint8_t channel_id, uint32_t to, bool want_response, uint8_t *out,
 			       size_t cap, uint8_t hop_limit = kOwnHopLimit);
+	/* Our NodeInfo answering ask (MeshModule::setReplyTo). */
+	size_t buildNodeInfoReply(uint8_t channel_id, const NodeInfoAsk &ask, uint8_t *out, size_t cap);
 	/* PKI frames to a node whose public key is peer_pub. 0 without PKI or on a weak key.
 	 * packet_id 0 takes a new id; a retry passes the id of the first try, which the node's
 	 * ACK answers and which a node that already has the frame drops as a duplicate. */
@@ -192,6 +259,15 @@ public:
 			       uint32_t packet_id = 0);
 	size_t buildAck(uint32_t to, uint32_t request_id, const uint8_t peer_pub[32], uint8_t *out,
 			size_t cap, uint8_t hop_limit = kOwnHopLimit);
+	/* The traceroute answering ask (TraceRouteModule::allocReply, setReplyTo). */
+	size_t buildTraceReply(const TraceAsk &ask, uint8_t *out, size_t cap);
+	/* Our traceroute to a node (TraceRouteModule::startTraceRoute): want_response and want_ack,
+	 * an empty route. *id is its packet id, which the answer names. */
+	size_t buildTraceStart(uint8_t channel_id, uint32_t to, uint8_t *out, size_t cap, uint32_t *id);
+	/* Our position answering ask (PositionModule::allocReply, setReplyTo). */
+	size_t buildPositionReply(const PositionAsk &ask, const Position &pos, uint8_t *out, size_t cap);
+	/* nak on a channel: the node may not hold our key, and no Routing goes as PKI. */
+	size_t buildNak(uint8_t channel_id, const Nak &nak, uint8_t *out, size_t cap);
 
 private:
 	struct Channel {
@@ -205,6 +281,7 @@ private:
 		uint32_t from;
 		uint32_t id;
 		bool relayed;
+		bool sealed;  /* for us and not opened: a copy that opens is still delivered */
 	};
 
 	AesBlockFn _aes;
@@ -254,13 +331,21 @@ private:
 		uint8_t hops = kOwnHopLimit;  /* hop_limit and hop_start of this frame */
 	};
 	size_t buildFrame(const TxSpec &t, uint8_t *out, size_t cap);
+	size_t buildUserFrame(TxSpec &t, uint8_t *out, size_t cap);
 	void deliverData(const Header &h, const Data &d, uint8_t channel_id, int8_t snr_x4, Sink &sink);
 	bool openPki(const Header &h, const uint8_t *raw, size_t plen, Sink &sink, uint8_t *buf,
 		     Data &d);
 	void deliverPki(const Header &h, const Data &d, int8_t snr_x4, Sink &sink);
+	/* A traceroute we hear is answered when it asks us, and its repeat carries our hop. */
+	void traceRequest(const Header &h, const Data &d, uint8_t channel_id, int8_t snr_x4, Sink &sink);
+	void traceAnswer(const Header &h, const Data &d, uint8_t channel_id, int8_t snr_x4, Sink &sink);
+	void traceRelay(const Header &h, const Data &d, const Channel &c, int8_t snr_x4, uint8_t *relay_out,
+			size_t *relay_len);
+	/* A frame for us that no key opens: a NAK when it asks for an ACK, the first time. */
+	RxResult refuse(const Header &h, Sink &sink);
 	/* A copy of a frame we already took, heard straight from its sender and asking for an
 	 * ACK: ask the sink to answer it again. Only a copy that opens counts. */
-	void repeatAck(const Header &h, const uint8_t *raw, size_t plen, int8_t snr_x4, Sink &sink,
+	void repeatAck(const Header &h, const uint8_t *raw, size_t plen, Sink &sink,
 		       uint8_t *buf, Data &d);
 };
 

@@ -132,6 +132,8 @@ public:
 	void setRadioReconfigureCallback(RadioReconfigureCallback cb) { _radio_reconfig_cb = cb; }
 	void setPinChangeCallback(PinChangeCallback cb) { _pin_change_cb = cb; }
 	void setCLICallback(CompanionCLICallback cb) { _cli_exec_cb = cb; }
+	/* Where a line nobody asked for goes on the text console (a traceroute's answer). */
+	void setConsoleNotice(void (*cb)(const char *line)) { _console_notice = cb; }
 
 	/* The companion CLI (upstream MyMesh::handleCommand). Front-ends: the app's
 	 * CMD_RUN_CLI_COMMAND, the USB text console and the v-contact chat (all
@@ -328,15 +330,23 @@ private:
 		void onNodeInfo(uint32_t from, const mt::User &user) override;
 		void onPosition(uint32_t from, const mt::Position &pos) override;
 		void onDirectText(uint32_t from, uint32_t id, uint32_t reply_id, bool want_ack,
-				  const char *text, size_t len, int8_t snr_x4, uint8_t hops) override;
-		void onDirectRepeat(uint32_t from, uint32_t id, int8_t snr_x4, uint8_t hops) override;
+				  const char *text, size_t len, int8_t snr_x4, uint8_t hops,
+				  uint8_t ack_hops) override;
+		void onDirectRepeat(uint32_t from, uint32_t id) override;
 		bool peerKey(uint32_t node, uint8_t key[32]) override;
 		void onAck(uint32_t from, uint32_t request_id, uint32_t error_reason) override;
-		void onAckForAck(uint32_t from, uint32_t request_id, int8_t snr_x4) override;
-		void onNodeInfoRequest(uint8_t channel_id, uint32_t from, int8_t snr_x4,
-				       uint8_t hops) override;
-		void onUnknownKey(uint32_t from) override;
-		void onPkiFailed(uint32_t from) override;
+		void onAckForAck(uint32_t from, uint32_t request_id) override;
+		void onNodeInfoRequest(const mt::NodeInfoAsk &ask) override;
+		void onNakDue(const mt::Nak &nak) override;
+		void onTraceRequest(const mt::TraceAsk &ask) override;
+		void onPositionRequest(const mt::PositionAsk &ask) override;
+		void onTraceAnswer(const mt::TraceAnswer &answer) override;
+	};
+	/* The position MeshCore adverts carry. */
+	struct MtSource : MtRelayPort::Source {
+		CompanionMesh &m;
+		explicit MtSource(CompanionMesh &mesh) : m(mesh) {}
+		bool position(mt::Position &pos) override;
 	};
 	struct MtKey {
 		uint32_t node;
@@ -346,16 +356,12 @@ private:
 	mt::Bridge _mt{MtRelayPort::aesBlock};
 	MtRelayPort _mtport{*this, _mt};
 	MtSink _mt_sink{*this};
+	MtSource _mt_source{*this};
 	MtKey _mt_keys[MT_KEY_CACHE] = {};
 	uint8_t _mt_key_next = 0;
 	/* Seeds the contact keys of Meshtastic nodes; derived from our private key (mtDeriveNodeSecret). */
 	uint8_t _mt_node_secret[32] = {};
-	uint32_t _mt_key_stored[MT_KEY_CACHE] = {};  /* nodes whose key is in the file: no scan for their NodeInfo */
-	uint8_t _mt_key_stored_next = 0;
 	bool _mt_ready = false;
-	/* NodeInfo we send to a node on our own account (answering its request,
-	 * asking for a key we lack): once per node per interval, and one at a time. */
-	mt::NodeInfoLimit _mt_info_limit;
 	/* Text sent on a Meshtastic channel ("#mt-<name>"), kept so that hearing a node repeat the frame
 	 * can be shown to the app as a MeshCore repeat of the same message. */
 	struct MtSent {
@@ -425,18 +431,11 @@ private:
 	void mtStoreKey(uint32_t node, const uint8_t key[32]);
 	bool mtKeyInUse(uint32_t node);
 	uint32_t mtKeyUsers();
-	/* An ACK is an answer: it goes out in the client window at the SNR of the frame it answers,
-	 * with the hop limit given. */
-	void mtSendAck(uint32_t to, uint32_t request_id, int8_t snr_x4, uint8_t hop_limit);
+	/* The ACK of request_id to to, with the hop limit given, in the origin window. */
+	void mtSendAck(uint32_t to, uint32_t request_id, uint8_t hop_limit);
 	/* Our NodeInfo to a node on a channel (kNoChannel: the first one), asking for
-	 * its own (name and public key) when want_response. hop_limit kOwnHopLimit keeps the
-	 * configured one; snr_x4 answers a heard frame instead of being sent unasked. */
-	void mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool want_response,
-			      uint8_t hop_limit = mt::kOwnHopLimit, const int8_t *snr_x4 = nullptr);
-	/* Same, once per node per hour, for NodeInfo we send unasked. */
-	void mtSendNodeInfoLimited(uint32_t node, uint8_t channel_id, bool want_response,
-				   uint8_t hop_limit = mt::kOwnHopLimit,
-				   const int8_t *snr_x4 = nullptr);
+	 * its own (name and public key) when want_response. */
+	void mtSendNodeInfoTo(uint32_t node, uint8_t channel_id, bool want_response);
 	bool mtFavouriteAsks(const ContactInfo &existing, uint8_t new_flags, uint32_t node);
 	int mtContactIndex(const ContactInfo &contact);
 	void mtForgetContact(const ContactInfo &contact);
@@ -449,6 +448,7 @@ public:
 	void mtAddDefaultChannels();
 	/* z.mt.* settings changed through the CLI, and its stats. */
 	void mtPrefsChanged();
+	const char* sendMtNodeInfo();
 	/* z.mt.channel.add: creates its slot; false when the app cannot hold it. */
 	bool mtChannelAdded(const char *slot);
 	/* The app is about to write slot idx. A #mt- name that carries its own secret is taken when the table
@@ -463,6 +463,9 @@ public:
 	void mtApplyListen();
 	void mtFormatStats(char *reply, size_t cap) const;
 	void mtFormatNeighbours(char *reply, size_t cap, size_t page, bool recent);
+	void mtStartTrace(const char *target, char *reply, size_t cap);
+	bool mtMentionedNode(const char *target, uint32_t &node, char *reply, size_t cap);
+	void mtFormatTrace(char *reply, size_t cap) const;
 	void mtFillDashboard(struct ui_dash &d);
 private:
 #endif
@@ -472,6 +475,7 @@ private:
 	mesh::MainBoard *_board = nullptr;
 	RadioReconfigureCallback _radio_reconfig_cb;
 	PinChangeCallback _pin_change_cb;
+	void (*_console_notice)(const char *line) = nullptr;
 
 	/* Contact dump. The bound and the v-contact's inclusion are snapshotted at
 	 * PACKET_CONTACT_START, so the dump never streams more than the total it

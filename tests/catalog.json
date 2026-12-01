@@ -809,17 +809,12 @@
     },
     {
       "id": "UNIT-MT-025",
-      "name": "A unicast NodeInfo asking for ours reaches the sink; a broadcast one does not",
+      "name": "A NodeInfo asking for one reaches the sink; only one to us or to everyone is for us to answer",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
       "id": "UNIT-MT-026",
-      "name": "A PKI frame for us from a node with no key calls the sink once; known keys do not",
-      "source": "tests/unit/meshtastic_tests.cpp"
-    },
-    {
-      "id": "UNIT-MT-027",
-      "name": "A node is let through once per interval, wrap-safe, with a bounded table",
+      "name": "A PKI frame for us asking for an ACK from a node with no key gets one PKI_UNKNOWN_PUBKEY NAK; none without want_ack, for another node, or once the key is known",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
@@ -904,7 +899,7 @@
     },
     {
       "id": "UNIT-MT-041",
-      "name": "A frame of our own waits 0 to 7 slots, never as long as a client repeat",
+      "name": "On a quiet channel a frame of our own waits 0 to 7 slots, never as long as a client repeat",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
@@ -1294,7 +1289,7 @@
     },
     {
       "id": "UNIT-ZCMD-002",
-      "name": "help at the end of get or set gives the usage of that key",
+      "name": "help <key> gives the usage of that key",
       "source": "tests/unit/zcommand_tests.cpp"
     },
     {
@@ -1304,12 +1299,12 @@
     },
     {
       "id": "UNIT-ZCMD-004",
-      "name": "what is not a help request, or names no key, goes on to its own handler",
+      "name": "unrecognized help and ordinary commands leave the help reply untouched",
       "source": "tests/unit/zcommand_tests.cpp"
     },
     {
       "id": "UNIT-ZCMD-005",
-      "name": "a build without Meshtastic has no z.mt help",
+      "name": "a build without Meshtastic has no mt help",
       "source": "tests/unit/zcommand_tests.cpp"
     },
     {
@@ -1479,7 +1474,7 @@
     },
     {
       "id": "UNIT-MT-063",
-      "name": "A key we hold that no longer opens a PKI frame is reported, an unknown key is not",
+      "name": "A PKI frame for us asking for an ACK that the key we hold does not open gets a NO_CHANNEL NAK",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
@@ -1509,7 +1504,7 @@
     },
     {
       "id": "UNIT-ZCMD-006",
-      "name": "set <key> help on a key that takes any text is that value; get help still gives the usage; a refusal leaves the reply alone",
+      "name": "help is an ordinary argument unless it precedes the command name",
       "source": "tests/unit/zcommand_tests.cpp"
     },
     {
@@ -1598,6 +1593,31 @@
       "source": "tests/unit/ping_tests.cpp"
     },
     {
+      "id": "UNIT-PING-017",
+      "name": "The repeater labels known path hashes and keeps unknown, ambiguous or 1-byte hashes in hex",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
+      "id": "UNIT-PING-018",
+      "name": "The repeater keeps the 128 most recently advertised names",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
+      "id": "UNIT-PING-019",
+      "name": "An advert older than the kept one does not bring back an old name",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
+      "id": "UNIT-PING-020",
+      "name": "A learned name cannot break the answer's lines or start a mention",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
+      "id": "UNIT-PING-021",
+      "name": "The repeater learns names only from named repeater adverts, with the MeshCore bot on or off",
+      "source": "tests/unit/ping_tests.cpp"
+    },
+    {
       "id": "UNIT-UIDASH-008",
       "name": "the frequency is in MHz rounded to the kHz, a round up that reaches the next MHz carries",
       "source": "tests/unit/uidash_tests.cpp"
@@ -1609,7 +1629,7 @@
     },
     {
       "id": "UNIT-ZCMD-008",
-      "name": "help lists the groups of z., with / after one that has more under it; a build without Meshtastic has no mt/",
+      "name": "help lists the namespaces and how to browse them",
       "source": "tests/unit/zcommand_tests.cpp"
     },
     {
@@ -1625,6 +1645,11 @@
     {
       "id": "UNIT-ZCMD-011",
       "name": "the usage of z.mt.hops names the default the firmware boots with, not the Zephtacore variant's",
+      "source": "tests/unit/zcommand_tests.cpp"
+    },
+    {
+      "id": "UNIT-ZCMD-012",
+      "name": "Public extension syntax routes queries, settings and actions without confusing them",
       "source": "tests/unit/zcommand_tests.cpp"
     },
     {
@@ -1650,11 +1675,6 @@
     {
       "id": "UNIT-MT-070",
       "name": "The fingerprint of the contacts' node numbers ignores their order and changes when one node replaces another",
-      "source": "tests/unit/meshtastic_tests.cpp"
-    },
-    {
-      "id": "UNIT-MT-072",
-      "name": "Our own NodeInfo goes out once per node per interval and one per gap overall, whatever the node ids",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
@@ -1698,6 +1718,16 @@
       "source": "tests/unit/dispatcher_tests.cpp"
     },
     {
+      "id": "UNIT-DISPATCH-037",
+      "name": "Foreign airtime counts the foreign frames heard and sent, and no MeshCore one",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
+      "id": "UNIT-DISPATCH-038",
+      "name": "The airtime of a frame offered as foreign is readable while it is handled, and only a consumed one stays counted",
+      "source": "tests/unit/dispatcher_tests.cpp"
+    },
+    {
       "id": "UNIT-RADIO-001",
       "name": "Only a busy channel relaxes the CAD, a driver error is re-queued without touching it",
       "source": "tests/unit/radio_tests.cpp"
@@ -1725,6 +1755,111 @@
     {
       "id": "UNIT-MT-078",
       "name": "NodeInfo grants MQTT uplink on the air and a relay preserves the sender's permission",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-079",
+      "name": "Our NodeInfo answering a request goes to the asker with its id as request_id, its want_ack and the answer's hop limit",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-080",
+      "name": "Channel utilisation is the busy time of the last minute, in ten-second buckets, wrap-safe",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-081",
+      "name": "Nodes online are those heard in the last two hours; a full table forgets the one heard longest ago",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-082",
+      "name": "Our NodeInfo waits 30 minutes, longer above 40 nodes online by 2^sf/(bw*100) per node, never for a router",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-083",
+      "name": "A node that asked within 12 hours is not answered, every request restarts that, and our NodeInfo keeps its timeout",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-084",
+      "name": "A NAK goes on a channel to the sender with the frame's id as request_id and its reason, and reaches the sender as one",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-085",
+      "name": "A channel frame for us asking for an ACK on a channel we do not hold gets one NO_CHANNEL NAK; without want_ack none",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-086",
+      "name": "The ACK of a PKI direct text takes the hop limit of an answer to it",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-098",
+      "name": "The key file asks its epoch only when it is full, and a full file whose keys are all in use is not rewritten again until the epoch changes",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-099",
+      "name": "A key file read a block at a time finds a node's first record, counts every whole record and stops at a torn last one",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-090",
+      "name": "The stored-node set forgets the oldest and the removed; a full key file keeps nodes online and drops only the first others",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-087",
+      "name": "A RouteDiscovery is written packed as nanopb writes it, read packed or not, and refused past 8 entries or an SNR out of int8",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-088",
+      "name": "A node adds itself and its SNR to a traceroute, towards or back, filling hops nobody added, never past 8",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-089",
+      "name": "A traceroute's repeat carries our hop, one to us is answered with the route and our SNR, and a multi-hop one to everyone is not",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-091",
+      "name": "A position to us or to everyone asking for ours is reported with its channel, and answered to its sender with its id",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-092",
+      "name": "A position request is answered at most once every 3 minutes, wrap-safe",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-093",
+      "name": "Our traceroute asks for an answer and an ACK; its answer to us gets our SNR on the way back, and an ACK only when heard from its sender",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-094",
+      "name": "Our traceroute waits 30 s after the last, keeps the answer of the last one only, and shows the route out and back, or no answer",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-095",
+      "name": "A node to trace is 8 hex digits, or the last 4 of exactly one node heard in the last two hours",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-096",
+      "name": "A frame of our own waits in the origin window, ACKs, NAKs and answers included; only a bot's answer waits like a client's repeat",
+      "source": "tests/unit/meshtastic_tests.cpp"
+    },
+    {
+      "id": "UNIT-MT-097",
+      "name": "The window of a frame of our own grows from 2^3 to 2^8 slots with the channel's utilisation, in steps of 20 points, as getTxDelayMsec's does",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {
@@ -1789,7 +1924,7 @@
     },
     {
       "id": "UNIT-VROOM-004",
-      "name": "z.room.* keys appear in the z. help tree only when vroom=true and fit remote replies",
+      "name": "mc.room.* keys appear in the help tree only when vroom=true and fit remote replies",
       "source": "tests/unit/vroom_tests.cpp"
     },
     {

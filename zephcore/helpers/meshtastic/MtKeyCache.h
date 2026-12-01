@@ -67,4 +67,67 @@ private:
 	uint8_t _next = 0;
 };
 
+/* The last N nodes added, the one added longest ago forgotten first. Node 0 is never one. */
+template <int N> class NodeSet {
+public:
+	bool has(uint32_t node) const
+	{
+		for (uint32_t n : _nodes) {
+			if (node != 0 && n == node) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void add(uint32_t node)
+	{
+		if (has(node)) {
+			return;
+		}
+		_nodes[_next] = node;
+		_next = (uint8_t)((_next + 1) % N);
+	}
+
+	void remove(uint32_t node)
+	{
+		for (uint32_t &n : _nodes) {
+			if (n == node) {
+				n = 0;
+			}
+		}
+	}
+
+	void clear() { memset(_nodes, 0, sizeof(_nodes)); }
+
+private:
+	uint32_t _nodes[N] = {};
+	uint8_t _next = 0;
+};
+
+/* Which keys a full file keeps: every node online, and of the others all but the first `drop`
+ * in file order, the keys learned longest ago. keep() is asked once per record, in order. */
+class KeyEviction {
+public:
+	typedef bool (*OnlineFn)(uint32_t node, void *ctx);
+
+	KeyEviction(OnlineFn online, void *ctx, uint32_t drop) : _online(online), _ctx(ctx), _drop(drop) {}
+
+	static bool keep(uint32_t node, void *self)
+	{
+		KeyEviction &e = *static_cast<KeyEviction *>(self);
+
+		if (e._drop == 0 || e._online(node, e._ctx)) {
+			return true;
+		}
+		e._drop--;
+		return false;
+	}
+
+private:
+	OnlineFn _online;
+	void *_ctx;
+	uint32_t _drop;
+};
+
 }  // namespace mt

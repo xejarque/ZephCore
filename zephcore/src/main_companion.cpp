@@ -698,9 +698,9 @@ static bool handle_vcontact_cli(const char *line, char *reply)
 		strcpy(reply,
 		/* Short: the whole reply must fit one companion frame (the
 		 * padded table this replaced lost its last line). */
-		       "Companion extras (get|set):\r\n"
+		       "get/set:\r\n"
 #if ZEPHCORE_HAS_AUTO_SHUTDOWN
-		       " autoshutdown <mV>, 0 = off\r\n"
+		       " autoshutdown <mV>|0\r\n"
 #endif
 		       " v.contact on|off\r\n"
 		       " v.batteryalert <mV>|0|default");
@@ -821,6 +821,17 @@ static void companion_cli_run(const char *line)
 		zephcore_usb_companion_write_text("\r\n  -> ", 7);
 		zephcore_usb_companion_write_text(reply, strlen(reply));
 	}
+	zephcore_usb_companion_write_text("\r\n", 2);
+}
+
+/* A line nobody asked for, on a text console session only: never inside an app's frames. */
+static void companion_console_notice(const char *line)
+{
+	if (!zephcore_usb_companion_is_text_session()) {
+		return;
+	}
+	zephcore_usb_companion_write_text("\r\n  -> ", 7);
+	zephcore_usb_companion_write_text(line, strlen(line));
 	zephcore_usb_companion_write_text("\r\n", 2);
 }
 
@@ -1224,6 +1235,7 @@ int main(void)
 	zephcore_usb_companion_init(&link_cbs);
 	/* The text CLI starts when the first byte is not '<'. */
 	zephcore_usb_companion_set_cli_line_cb(companion_cli_dispatch);
+	companion_mesh.setConsoleNotice(companion_console_notice);
 	interface_manager.addInterface(InterfaceType::USB, &usb_interface);
 #endif
 #if IS_ENABLED(CONFIG_ZEPHCORE_TRANSPORT_TCP)

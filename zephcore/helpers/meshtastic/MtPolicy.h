@@ -1,8 +1,7 @@
 /*
  * SPDX-License-Identifier: MIT
  * Zephtacore decisions that need no hardware, kept apart so they can be tested
- * on the host: the per-node limiter of the NodeInfo traffic we start or answer,
- * and when marking a favourite asks a node for its NodeInfo.
+ * on the host: when marking a favourite asks a node for its NodeInfo.
  */
 
 #pragma once
@@ -11,69 +10,6 @@
 #include "MtWire.h"
 
 namespace mt {
-
-/* Lets a node through once per interval. Fixed table, the least recently
- * allowed node is forgotten first. now_ms may wrap. */
-class NodeRateLimit {
-public:
-	static constexpr int kSlots = 8;
-
-	bool allow(uint32_t node, uint32_t now_ms, uint32_t interval_ms)
-	{
-		Slot *free_slot = &_slot[0];
-
-		for (auto &s : _slot) {
-			if (s.used && s.node == node) {
-				if ((uint32_t)(now_ms - s.at_ms) < interval_ms) {
-					return false;
-				}
-				s.at_ms = now_ms;
-				return true;
-			}
-			if (!s.used) {
-				free_slot = &s;
-			} else if (free_slot->used &&
-				   (int32_t)(s.at_ms - free_slot->at_ms) < 0) {
-				free_slot = &s;
-			}
-		}
-		*free_slot = {node, now_ms, true};
-		return true;
-	}
-
-private:
-	struct Slot {
-		uint32_t node;
-		uint32_t at_ms;
-		bool used;
-	};
-	Slot _slot[kSlots] = {};
-};
-
-/* The NodeInfo we send on our own account: once per node per interval and, for all nodes together,
- * at most one per kGapMs, so frames from invented node ids cannot make us transmit. */
-class NodeInfoLimit {
-public:
-	static constexpr uint32_t kGapMs = 5000;
-
-	bool allow(uint32_t node, uint32_t now_ms, uint32_t interval_ms)
-	{
-		if (_sent && (uint32_t)(now_ms - _last_ms) < kGapMs) {
-			return false;
-		}
-		if (!_node.allow(node, now_ms, interval_ms)) {
-			return false;
-		}
-		_sent = true;
-		_last_ms = now_ms;
-		return true;
-	}
-
-private:
-	NodeRateLimit _node;
-	uint32_t _last_ms = 0;
-	bool _sent = false;
-};
 
 /* Marking a contact as favourite asks the node once, and only when something
  * is missing: its name or its public key. */
@@ -117,6 +53,24 @@ public:
 private:
 	uint32_t _at = 0;
 	bool _on = false;
+};
+
+/* Least time between two answers to a position request (PositionModule::allocReply): a
+ * request within it gets nothing. now_ms may wrap. */
+class PositionReplyGate {
+public:
+	static constexpr uint32_t kGapMs = 3u * 60u * 1000u;
+
+	bool clear(uint32_t now_ms) const { return !_sent || now_ms - _sent_ms >= kGapMs; }
+	void sent(uint32_t now_ms)
+	{
+		_sent_ms = now_ms;
+		_sent = true;
+	}
+
+private:
+	uint32_t _sent_ms = 0;
+	bool _sent = false;
 };
 
 /* Which relay modes repeat a frame: Essential in essential and all, Other in all only. */

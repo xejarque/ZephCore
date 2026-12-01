@@ -4,7 +4,7 @@
 function initFlasherCore() {
   const t = window.ZephtaSite?.t ?? ((es) => es);
   const {
-    buildConfigCommands, catalogFiles, dfuProgress, findCatalogFile, formatterUrl, maskedCommand, nodeRole, refusalReason, sha256Matches,
+    buildConfigCommands, catalogFiles, isErrorReply, dfuProgress, findCatalogFile, formatterUrl, maskedCommand, nodeRole, refusalReason, sha256Matches,
     skippedSetting, withDisabled
   } = window.ZephtacoreLogic;
   const boardSelect = document.getElementById("flasherBoardSelect");
@@ -182,9 +182,17 @@ function initFlasherCore() {
     const serial = window.ZephtacoreSerial;
     if (!(await nodeAcceptsRole(serial, cfg.role))) return false;
 
+    let legacy = false;
+    if (cfg.role !== "observer") {
+      const probe = await serial.sendCommandAndWait("zc.info", { timeoutMs: NODE_READY_TIMEOUT_MS });
+      if (!probe.sent) return fail("zc.info", "no se pudo enviar");
+      if (probe.timedOut) return fail("zc.info", "el nodo no respondió");
+      legacy = isErrorReply(probe.text);
+    }
+
     if (flashStatusText) flashStatusText.textContent = "Enviando configuración por puerto serie...";
     const skipped = [];
-    for (const cmd of buildConfigCommands(cfg)) {
+    for (const cmd of buildConfigCommands(cfg, undefined, legacy)) {
       // reboot drops the port as it answers, so it is sent without waiting.
       if (cmd === "reboot") {
         if (!(await serial.sendCommand(cmd))) return fail(cmd, "no se pudo enviar");

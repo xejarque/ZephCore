@@ -12,6 +12,7 @@
 
 #include <helpers/meshtastic/MtConfig.h>
 #include <helpers/battery_curve.h>
+#include <Serial.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -20,24 +21,11 @@ LOG_MODULE_DECLARE(zephcore_repeater, CONFIG_ZEPHCORE_MAIN_LOG_LEVEL);
 
 static constexpr uint8_t kPrimaryChannel = 0;
 static constexpr uint8_t kBotChannel = 1;
-/* Unix time of 2023-11-14: an earlier clock was never set. */
-static constexpr uint32_t kClockSetAfter = 1700000000u;
 
 /* The position MeshCore adverts carry, the battery and the radio's utilisation. */
 bool RepeaterMesh::MtSource::position(mt::Position &pos)
 {
-	const NodePrefs &p = m._prefs;
-
-	if (p.advert_loc_policy == ADVERT_LOC_NONE || (p.node_lat == 0 && p.node_lon == 0)) {
-		return false;
-	}
-	const uint32_t now_s = m.getRTCClock()->getCurrentTime();
-
-	pos.has_lat = pos.has_lon = true;
-	pos.lat_i = (int32_t)(p.node_lat * 1e7);
-	pos.lon_i = (int32_t)(p.node_lon * 1e7);
-	pos.time = now_s > kClockSetAfter ? now_s : 0;
-	return true;
+	return MtRelayPort::advertPosition(m._prefs, m.getRTCClock()->getCurrentTime(), pos);
 }
 
 /* Channel utilisation is the share of the time since the last report that the
@@ -67,7 +55,7 @@ bool RepeaterMesh::MtSource::metrics(mt::DeviceMetrics &d)
 	d.uptime_s = (uint32_t)(k_uptime_get() / 1000);
 	const uint32_t now_s = m.getRTCClock()->getCurrentTime();
 
-	d.time = now_s > kClockSetAfter ? now_s : 0;
+	d.time = now_s > MtRelayPort::kClockSetAfter ? now_s : 0;
 	return true;
 }
 
@@ -80,6 +68,7 @@ void RepeaterMesh::mtApplyPrefs()
 	_mt.setScreen(&_mt_screen);
 	if (!_mt_ready) {
 		MtRelayPort::initSelf(_mt, self_id, _prefs.node_name, *getRNG());
+		MtRelayPort::initPki(_mt, self_id);
 		_mt_ready = true;
 	} else {
 		MtRelayPort::renameSelf(_mt, _prefs.node_name);
@@ -103,10 +92,117 @@ void RepeaterMesh::mtSetChannels()
 	}
 }
 
+/* Keys kept, as many as Meshtastic's NodeDB holds on nRF52 (MAX_NUM_NODES). */
+static constexpr uint32_t kMtMaxKeys = 120;
+/* Keys a full file drops at once, so it is not rewritten for every new node. */
+static constexpr uint32_t kMtKeysDropped = kMtMaxKeys / 8;
+
+/* At kMtMaxKeys, the keys learned longest ago of nodes not heard in two hours make room. */
+void RepeaterMesh::mtStoreKey(uint32_t node, const uint8_t key[32])
+{
+	auto online = [](uint32_t n, void *self) { return static_cast<RepeaterMesh *>(self)->_mtport.isOnline(n); };
+	mt::KeyEviction evict(online, this, kMtKeysDropped);
+	auto hour = [](void *) { return (uint32_t)(k_uptime_get() / (3600 * 1000)); };
+
+	switch (_store->putMtKey(node, key, kMtMaxKeys, mt::KeyEviction::keep, &evict, hour)) {
+	case MTKEY_STORED:
+		LOG_INF("mt: key of %08x stored", (unsigned)node);
+		break;
+	case MTKEY_CONFLICT:
+		LOG_WRN("mt: node %08x sent another key, keeping the first", (unsigned)node);
+		break;
+	case MTKEY_FAILED:
+		LOG_WRN("mt: key of %08x not stored", (unsigned)node);
+		break;
+	default:
+		break;
+	}
+}
+
+void RepeaterMesh::mtSendAck(uint32_t to, uint32_t request_id, uint8_t hop_limit)
+{
+	uint8_t key[32];
+
+	if (_store->getMtKey(to, key)) {
+		_mtport.sendAck(to, request_id, key, hop_limit);
+	}
+}
+
 void RepeaterMesh::MtSink::onNodeInfo(uint32_t from, const mt::User &user)
 {
 	m._mtport.neighbours().setName(from, user.short_name);
 	m._mtport.noteRole(from, user.role);
+	if (user.has_public_key) {
+		m.mtStoreKey(from, user.public_key);
+	}
+}
+
+void RepeaterMesh::MtSink::onNodeInfoRequest(const mt::NodeInfoAsk &ask)
+{
+	m._mtport.answerNodeInfo(ask, (uint32_t)m._ms->getMillis(), m._prefs.mt, kPrimaryChannel);
+}
+
+void RepeaterMesh::MtSink::onPositionRequest(const mt::PositionAsk &ask)
+{
+	m._mtport.answerPosition(ask, (uint32_t)m._ms->getMillis(), m._mt_source);
+}
+
+/* The route goes to the console as it arrives; a remote admin reads it with mt.trace. */
+void RepeaterMesh::MtSink::onTraceAnswer(const mt::TraceAnswer &answer)
+{
+	const uint32_t now_ms = (uint32_t)m._ms->getMillis();
+	char line[mt::TraceRun::kMaxText];
+
+	if (m._mtport.traceAnswered(answer, now_ms)) {
+		m._mtport.formatTrace(line, sizeof(line), now_ms);
+		Serial.print("\r\n  -> ");
+		Serial.print(line);
+		Serial.print("\r\n");
+	}
+}
+
+bool RepeaterMesh::MtSink::peerKey(uint32_t node, uint8_t key[32])
+{
+	return m._store->getMtKey(node, key);
+}
+
+/* A repeater shows no message, but acknowledges it as a router does. */
+void RepeaterMesh::MtSink::onDirectText(uint32_t from, uint32_t id, uint32_t reply_id, bool want_ack,
+					const char *text, size_t len, int8_t snr_x4, uint8_t hops,
+					uint8_t ack_hops)
+{
+	(void)reply_id; (void)text; (void)len; (void)snr_x4; (void)hops;
+	if (want_ack) {
+		m.mtSendAck(from, id, ack_hops);
+	}
+}
+
+void RepeaterMesh::MtSink::onDirectRepeat(uint32_t from, uint32_t id)
+{
+	m.mtSendAck(from, id, 0);
+}
+
+void RepeaterMesh::MtSink::onAckForAck(uint32_t from, uint32_t request_id)
+{
+	m.mtSendAck(from, request_id, 0);
+}
+
+void RepeaterMesh::MtSink::onAck(uint32_t from, uint32_t request_id, uint32_t error_reason)
+{
+	(void)request_id;
+	if (error_reason == mt::ROUTING_PKI_UNKNOWN_PUBKEY) {
+		m._mtport.sendNodeInfoSoon(from, kPrimaryChannel, (uint32_t)m._ms->getMillis(), m._prefs.mt);
+	}
+}
+
+void RepeaterMesh::MtSink::onTraceRequest(const mt::TraceAsk &ask)
+{
+	m._mtport.answerTrace(ask);
+}
+
+void RepeaterMesh::MtSink::onNakDue(const mt::Nak &nak)
+{
+	m._mtport.sendNak(nak, kPrimaryChannel);
 }
 
 void RepeaterMesh::MtSink::onText(uint8_t channel_id, uint32_t from, uint32_t to, uint32_t id,
@@ -145,7 +241,7 @@ void RepeaterMesh::mtPing(const char *text, size_t len, uint32_t id, int8_t snr_
 		return;
 	}
 	n = _mt.buildText(kBotChannel, mt::kBroadcast, out, n, frame, sizeof(frame), id);
-	if (n == 0 || !_mtport.sendReply(frame, n, snr_x4)) {
+	if (n == 0 || !_mtport.send(frame, n, mt::OwnFrame::BotReply, snr_x4)) {
 		ping::unsent(_ping_stats.mt);
 	}
 }
@@ -170,6 +266,14 @@ void RepeaterMesh::mtTick()
 	_mtport.tick((uint32_t)_ms->getMillis(), _prefs.mt, kPrimaryChannel, _mt_source);
 }
 
+const char* RepeaterMesh::sendMtNodeInfo()
+{
+	if (!_prefs.mt.enable) {
+		return "Error: Meshtastic is off";
+	}
+	return _mtport.sendNodeInfo(kPrimaryChannel, (uint32_t)_ms->getMillis(), _prefs.mt) ? "OK - NodeInfo queued" : "Error: NodeInfo busy, rate limited or TX queue full";
+}
+
 namespace {
 class MtNeighbours : public neighbours::TableList {
 public:
@@ -187,6 +291,24 @@ void RepeaterMesh::mtFormatNeighbours(char *reply, size_t cap, size_t page, bool
 {
 	neighbours::format(reply, cap, "Meshtastic neighbors",
 			   MtNeighbours(_mtport.neighbours(), (uint32_t)(k_uptime_get() / 1000)), page, recent);
+}
+
+void RepeaterMesh::mtStartTrace(const char *target, char *reply, size_t cap)
+{
+	if (!_prefs.mt.enable) {
+		snprintf(reply, cap, "Error: Meshtastic is off");
+		return;
+	}
+	uint32_t node;
+
+	if (_mtport.findNode(target, node, reply, cap)) {
+		_mtport.startTrace(node, kPrimaryChannel, (uint32_t)_ms->getMillis(), reply, cap);
+	}
+}
+
+void RepeaterMesh::mtFormatTrace(char *reply, size_t cap) const
+{
+	_mtport.formatTrace(reply, cap, (uint32_t)_ms->getMillis());
 }
 
 void RepeaterMesh::mtFormatStats(char *reply, size_t cap) const

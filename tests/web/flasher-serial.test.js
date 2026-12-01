@@ -51,7 +51,7 @@ test("the reply is what follows the node's reply mark, not the echo", () => {
 });
 
 test("the reply ends at its CR LF: its own lines stay, what the node prints next does not", () => {
-  assert.equal(L.nodeReply("get z.mc.regions\r\n  -> Regions 1/1\n* F\n es F\r\n"), "Regions 1/1\n* F\n es F");
+  assert.equal(L.nodeReply("mc.regions\r\n  -> Regions 1/1\n* F\n es F\r\n"), "Regions 1/1\n* F\n es F");
   assert.equal(L.nodeReply(answer("get tx", "> 22") + "RX, len=40\r\n"), "> 22");
 });
 

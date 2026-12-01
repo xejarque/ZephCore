@@ -46,35 +46,35 @@ const REPEATER = {
   "get path.hash.mode": "> 1",
   "get allow.read.only": "unknown config: allow.read.only",
   "get meshtimesync": "on - 2 peers\r\n a1b2 h1",
-  "get z.mt.enable": "> on",
-  "get z.mt.role": "> router",
-  "get z.mt.relay": "> essential",
-  "get z.mt.relay.opaque": "> on",
-  "get z.mt.hops": "> 7",
-  "get z.mt.nodeinfo": "> 3",
-  "get z.mt.telemetry": "> 1",
-  "get z.mt.channel": "> LongFast (default key)",
-  "get z.mt.zerohop": "> auto !a1b2c3d4 !0000beef",
-  "get z.mc.fw.drop": "> none",
-  "get z.mc.fw.gap": "> 0",
-  "get z.mc.fw.rate": "> 0",
-  "get z.mt.fw.drop": "> text 3 position 0",
-  "get z.mt.fw.gap": "> 0",
-  "get z.mt.fw.rate": "> 0",
-  "get z.mc.ping.trigger": ">",
-  "get z.mc.ping.enable": "> off",
-  "get z.mt.ping.trigger": "> !ping",
-  "get z.mt.ping.enable": "> on",
-  "get z.ping.snr": "> on",
-  "get z.ping.rssi": "> on",
-  "get z.ping.ignore.direct": "> off",
-  "get z.ping.ignore.remote": "> off",
-  "get z.room.access": "> private",
-  "get z.room.password": "> room",
-  "get z.room.on": "> on",
-  "get z.autoshutdown": "> 3200 mV",
-  "get z.mc.regions 1": "Regions 1/2\n* F\n es F\n  cat^ F",
-  "get z.mc.regions 2": "Regions 2/2\n  mad\n $privada",
+  "mt.enable": "> on",
+  "mt.role": "> router",
+  "mt.relay": "> essential",
+  "mt.relay.opaque": "> on",
+  "mt.hops": "> 7",
+  "mt.nodeinfo.interval": "> 3",
+  "mt.telemetry": "> 1",
+  "mt.channel": "> LongFast (default key)",
+  "mt.zerohop": "> auto !a1b2c3d4 !0000beef",
+  "mc.fw.drop": "> none",
+  "mc.fw.gap": "> 0",
+  "mc.fw.rate": "> 0",
+  "mt.fw.drop": "> text 3 position 0",
+  "mt.fw.gap": "> 0",
+  "mt.fw.rate": "> 0",
+  "mc.ping.trigger": ">",
+  "mc.ping.enable": "> off",
+  "mt.ping.trigger": "> !ping",
+  "mt.ping.enable": "> on",
+  "zc.ping.snr": "> on",
+  "zc.ping.rssi": "> on",
+  "zc.ping.ignore.direct": "> off",
+  "zc.ping.ignore.remote": "> off",
+  "mc.room.access": "> private",
+  "mc.room.password": "> room",
+  "mc.room.enable": "> on",
+  "zc.autoshutdown": "> 3200 mV",
+  "mc.regions 1": "Regions 1/2\n* F\n es F\n  cat^ F",
+  "mc.regions 2": "Regions 2/2\n  mad\n $privada",
   "region default": "default scope is cat"
 };
 
@@ -120,11 +120,11 @@ test("secrets are asked for as secrets", async () => {
   const node = fakeNode();
   await B.collect(node.ask, noQuestion);
   const secrets = node.asked.filter((a) => a.secret).map((a) => a.command);
-  assert.deepEqual(secrets, ["get prv.key", "get password", "get guest.password", "get z.room.password"]);
+  assert.deepEqual(secrets, ["get prv.key", "get password", "get guest.password", "mc.room.password"]);
 });
 
 test("an older firmware: the password is asked for and the regions are left out", async () => {
-  const node = fakeNode({ "get password": "??: password", "get z.mc.regions 1": "Error: unknown command" });
+  const node = fakeNode({ "get password": "??: password", "mc.regions 1": "Error: unknown command" });
   const { backup, warnings } = await B.collect(node.ask, async () => "typed");
   assert.equal(backup.password, "typed");
   assert.equal(backup.regions, null);
@@ -138,7 +138,7 @@ test("an older firmware: the password is asked for and the regions are left out"
 test("settings the board does not have are left out", async () => {
   const { backup } = await collect({
     "gps": "Can't find GPS",
-    "get z.autoshutdown": "Error: not available on this board",
+    "zc.autoshutdown": "Error: not available on this board",
     "get meshtimesync": "not available"
   });
   for (const key of ["gps", "z.autoshutdown", "meshtimesync"]) assert.equal(key in backup.settings, false, key);
@@ -167,9 +167,9 @@ test("a gain the radio does not have is stored by the node and not reported", as
 });
 
 test("a custom Meshtastic channel is warned about and not set again", async () => {
-  const { backup, warnings } = await collect({ "get z.mt.channel": "> Privado (custom key)" });
+  const { backup, warnings } = await collect({ "mt.channel": "> Privado (custom key)" });
   assert.match(warnings.join(" "), /canal Meshtastic/);
-  assert.equal(B.restoreSteps(backup).some((s) => s.cmd.startsWith("set z.mt.channel")), false);
+  assert.equal(B.restoreSteps(backup).some((s) => s.cmd.startsWith("mt.channel")), false);
 });
 
 test("nothing is saved from a companion, a silent node or one that withholds what a restore needs", async () => {
@@ -177,7 +177,7 @@ test("nothing is saved from a companion, a silent node or one that withholds wha
   await assert.rejects(collect({ "get radio": "Error: nope" }), /radio/);
   await assert.rejects(collect({ "get prv.key": "??: prv.key" }), /prv\.key/);
   await assert.rejects(collect({ "get flood.max": null }), /no respondió/);
-  await assert.rejects(collect({ "get z.mc.regions 2": "Regions: page 2 of 1" }), /regiones/);
+  await assert.rejects(collect({ "mc.regions 2": "Regions: page 2 of 1" }), /regiones/);
 });
 
 const commands = async (replies) => B.restoreSteps((await collect(replies)).backup).map((s) => s.cmd);
@@ -188,29 +188,29 @@ test("restore sets the values again, the identity last and then a reboot", async
   assert.equal(cmds[1], "set owner.info ");
   for (const cmd of [
     "set radio 869.618,62.5,7,6", "set tx 22", "gps off", "gps advert prefs", "set meshtimesync on",
-    "set z.mt.channel LongFast default", "set z.mt.ping.trigger !ping", "set z.room.password room",
-    "set z.autoshutdown 3200"
+    "mt.channel LongFast default", "mt.ping.trigger !ping", "mc.room.password room",
+    "zc.autoshutdown 3200"
   ]) assert.ok(cmds.includes(cmd), cmd);
   assert.deepEqual(cmds.slice(-4), ["password admin pass", `set prv.key ${PRV}`, "powersaving off", "reboot"]);
-  assert.equal(cmds.some((c) => c.startsWith("set z.mc.ping.trigger")), false);
+  assert.equal(cmds.some((c) => c.startsWith("mc.ping.trigger")), false);
 });
 
 test("restore rebuilds lists: firewall rules and fixed neighbours", async () => {
   const cmds = await commands();
   const from = (start) => cmds.filter((c) => c.startsWith(start));
-  assert.deepEqual(from("set z.mt.fw.drop"), ["set z.mt.fw.drop none", "set z.mt.fw.drop text on", "set z.mt.fw.drop position on"]);
-  assert.deepEqual(from("set z.mc.fw.drop"), ["set z.mc.fw.drop none"]);
-  assert.deepEqual(from("set z.mt.zerohop"), [
-    "set z.mt.zerohop auto", "set z.mt.zerohop.clear",
-    "set z.mt.zerohop.add !a1b2c3d4", "set z.mt.zerohop.add !0000beef"
+  assert.deepEqual(from("mt.fw.drop"), ["mt.fw.drop none", "mt.fw.drop text on", "mt.fw.drop position on"]);
+  assert.deepEqual(from("mc.fw.drop"), ["mc.fw.drop none"]);
+  assert.deepEqual(from("mt.zerohop"), [
+    "mt.zerohop auto", "mt.zerohop.clear",
+    "mt.zerohop.add !a1b2c3d4", "mt.zerohop.add !0000beef"
   ]);
 });
 
 test("the room is switched on after its access and password; no room password clears it", async () => {
-  const cmds = await commands({ "get z.room.password": "> (none)" });
+  const cmds = await commands({ "mc.room.password": "> (none)" });
   const at = (c) => cmds.indexOf(c);
-  assert.ok(at("set z.room.access private") < at("set z.room.password clear"));
-  assert.ok(at("set z.room.password clear") < at("set z.room.on on"));
+  assert.ok(at("mc.room.access private") < at("mc.room.password clear"));
+  assert.ok(at("mc.room.password clear") < at("mc.room.enable on"));
 });
 
 test("the region map is loaded without the home mark, then flags, default and home are set", async () => {
@@ -230,11 +230,11 @@ test("the region map is loaded without the home mark, then flags, default and ho
 test("no secret is shown", async () => {
   const steps = B.restoreSteps((await collect()).backup);
   const shown = steps.map((s) => s.shown).join("\n");
-  for (const secret of [PRV, "admin pass", "set guest.password guest", "set z.room.password room"]) {
+  for (const secret of [PRV, "admin pass", "set guest.password guest", "mc.room.password room"]) {
     assert.equal(shown.includes(secret), false, secret);
   }
   assert.deepEqual(steps.filter((s) => s.secret).map((s) => s.shown), [
-    "set guest.password ••••", "set z.room.password ••••", "password ••••", "set prv.key ••••"
+    "set guest.password ••••", "mc.room.password ••••", "password ••••", "set prv.key ••••"
   ]);
 });
 
@@ -270,4 +270,15 @@ test("a saved backup is read back; a damaged or crafted file is not", async () =
   assert.throws(broken((b) => delete b.settings.name), /dañado/);
   assert.throws(broken((b) => (b.regions.lines = [" a\nerase"])), /dañado/);
   assert.throws(() => B.parseBackup("not json"), SyntaxError);
+});
+
+
+test("the same version 1 backup restores to the connected firmware syntax", async () => {
+  const { backup } = await collect();
+  const modern = B.restoreSteps(backup);
+  const legacy = B.restoreSteps(backup, true);
+  assert.ok(modern.some((s) => s.cmd === "mt.nodeinfo.interval 3"));
+  assert.ok(legacy.some((s) => s.cmd === "set z.mt.nodeinfo 3"));
+  assert.ok(modern.some((s) => s.cmd === "mc.room.password room" && s.shown === "mc.room.password ••••"));
+  assert.ok(legacy.some((s) => s.cmd === "set z.room.password room" && s.shown === "set z.room.password ••••"));
 });
