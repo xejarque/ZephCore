@@ -1931,6 +1931,31 @@
       "id": "UNIT-VROOM-005",
       "name": "A blank-password re-login lifts a guest to read-write only in an open room",
       "source": "tests/unit/vroom_tests.cpp"
+    },
+    {
+      "id": "UNIT-OFFQ-001",
+      "name": "Frames come out oldest first, each with its own length, and stay until popped",
+      "source": "tests/unit/offline_queue_tests.cpp"
+    },
+    {
+      "id": "UNIT-OFFQ-002",
+      "name": "A frame takes its length plus one byte, and one longer than the maximum is cut",
+      "source": "tests/unit/offline_queue_tests.cpp"
+    },
+    {
+      "id": "UNIT-OFFQ-003",
+      "name": "When full the oldest channel frames make room, as many as needed; direct frames stay",
+      "source": "tests/unit/offline_queue_tests.cpp"
+    },
+    {
+      "id": "UNIT-OFFQ-004",
+      "name": "Full with no channel frame that would make room, the new frame is dropped and nothing queued is lost",
+      "source": "tests/unit/offline_queue_tests.cpp"
+    },
+    {
+      "id": "UNIT-OFFQ-005",
+      "name": "Dropping the frame peek returned is reported, so the app's pending confirm is cancelled",
+      "source": "tests/unit/offline_queue_tests.cpp"
     }
   ]
 }

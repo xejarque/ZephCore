@@ -630,7 +630,7 @@ mesh::Mesh
 ### 6.2 CompanionMesh
 
 Handles the binary BLE protocol with ~50 command opcodes. Key features:
-- **Offline queue**: circular buffer with peek/confirm pattern (survives BLE drops); `CONFIG_ZEPHCORE_OFFLINE_QUEUE_SIZE`, default 256 frames (lowered on RAM-bound boards) When the queue is full the oldest channel message is dropped, as upstream does; with no channel message to drop the new frame is discarded and never one that has not been sent, so a full queue can cost the newcomer but not the head of a running sync.
+- **Offline queue** (`helpers/OfflineQueue.h`, pure code, host tested): frames packed in a byte budget, each one length byte plus its bytes (at most 172), with a peek/confirm pattern (survives BLE drops); `CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES`, default 22144 B: at least 128 frames and about 300 of a typical message (lowered on RAM-bound boards, ADR 0030). A frame leaving moves the ones after it down. When the queue is full the oldest channel message is dropped, as upstream does; with no channel message to drop the new frame is discarded and never one that has not been sent, so a full queue can cost the newcomer but not the head of a running sync.
 - **ACK tracking**: 8-slot table, computes expected ACK = SHA256(secret + hash)[0:4]
 - **Contact iteration**: Streaming protocol with `lastmod` filtering for incremental sync. The dump advances only
   while a client is connected and every connected transport has room; it is cancelled when the last client leaves
@@ -733,7 +733,7 @@ repeater's `StatsFormatHelper` JSON, so `stats-core`/`stats-radio`/
 **Notices ride the offline queue** — emitted while nothing is connected, they
 are delivered on the first app connect/sync. RAM-backed: lost on reboot (the
 restart-reason message partially compensates) and bounded by
-`CONFIG_ZEPHCORE_OFFLINE_QUEUE_SIZE`.
+`CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES`.
 
 **Settings** (companion `v.*` CLI namespace, prefs offsets 152–154 plus
 `v_contact_flags` at 166):

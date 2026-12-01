@@ -25,6 +25,7 @@ add_executable(zephcore_unit
   unit/chat_contacts_tests.cpp
   unit/meshtastic_tests.cpp
   unit/neighbour_tests.cpp
+  unit/offline_queue_tests.cpp
   unit/ping_tests.cpp
   unit/fw_tests.cpp
   unit/rxstats_tests.cpp

@@ -11,6 +11,7 @@
 #include <helpers/BaseSerialInterface.h>
 #include <helpers/MeshTimeSync.h>
 #include <helpers/NeighbourList.h>
+#include <helpers/OfflineQueue.h>
 #include <helpers/ui/ui_dash.h>
 #include <helpers/TransportKeyStore.h>
 #include <ZephyrDataStore.h>
@@ -55,10 +56,10 @@
 /* 1 header + 32 pubkey + 1 type + 1 flags + 1 path_len + 64 path + 32 name + 4*4 fields */
 #define CONTACT_FRAME_SIZE 148
 
-#ifdef CONFIG_ZEPHCORE_OFFLINE_QUEUE_SIZE
-#define OFFLINE_QUEUE_SIZE CONFIG_ZEPHCORE_OFFLINE_QUEUE_SIZE
+#ifdef CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES
+#define OFFLINE_QUEUE_BYTES CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES
 #else
-#define OFFLINE_QUEUE_SIZE 16
+#define OFFLINE_QUEUE_BYTES (16 * 173)
 #endif
 
 #ifdef CONFIG_ZEPHCORE_ACK_TABLE_SIZE
@@ -110,7 +111,7 @@ public:
 	void begin();
 	void loop();
 
-	int getOfflineQueueCount() const { return _offline_queue_count; }
+	int getOfflineQueueCount() const { return _offline_queue.count(); }
 
 	/* The one self-advert path (app command and UI buttons alike), so every
 	 * advert honours the location policy, path-hash mode and default scope.
@@ -488,15 +489,7 @@ private:
 	uint32_t _contact_iter_lastmod;
 	uint32_t _contact_iter_since;  /* only contacts with lastmod > this */
 
-	/* Offline message queue */
-	struct QueuedFrame {
-		uint8_t len;
-		uint8_t buf[172];
-	};
-	QueuedFrame _offline_queue[OFFLINE_QUEUE_SIZE];
-	int _offline_queue_head;
-	int _offline_queue_tail;
-	int _offline_queue_count;
+	OfflineQueue<OFFLINE_QUEUE_BYTES, 172> _offline_queue;
 	bool _sync_pending;  /* the last peeked message is not yet ACKed by the app */
 
 	struct AckEntry {
