@@ -190,6 +190,13 @@ bool CompanionMesh::mtMentionedNode(const char *target, uint32_t &node, char *re
 /* The traceroute goes on the first Meshtastic channel, where our NodeInfo goes. */
 void CompanionMesh::mtStartTrace(const char *target, char *reply, size_t cap)
 {
+	if (!prefs.mt.enable) {
+		snprintf(reply, cap, "Error: Meshtastic is off");
+		return;
+	}
+	if (!_mt_ready) {
+		mtSetup();
+	}
 	const int ch = mtFirstChannel();
 	uint32_t node;
 
@@ -711,7 +718,7 @@ void CompanionMesh::MtSink::onPositionRequest(const mt::PositionAsk &ask)
 void CompanionMesh::MtSink::onTraceAnswer(const mt::TraceAnswer &answer)
 {
 	const uint32_t now_ms = (uint32_t)m._ms->getMillis();
-	char line[MAX_TEXT_LEN + 1];
+	char line[mt::TraceRun::kMaxText];
 
 	if (!m._mtport.traceAnswered(answer, now_ms)) {
 		return;

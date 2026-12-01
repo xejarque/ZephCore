@@ -1824,7 +1824,7 @@
     },
     {
       "id": "UNIT-MT-094",
-      "name": "Our traceroute waits 30 s after the last, keeps the answer of the last one only, and shows the route out and back",
+      "name": "Our traceroute waits 30 s after the last, keeps the answer of the last one only, and shows the route out and back, or no answer",
       "source": "tests/unit/meshtastic_tests.cpp"
     },
     {

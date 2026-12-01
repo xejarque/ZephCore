@@ -151,7 +151,7 @@ void RepeaterMesh::MtSink::onPositionRequest(const mt::PositionAsk &ask)
 void RepeaterMesh::MtSink::onTraceAnswer(const mt::TraceAnswer &answer)
 {
 	const uint32_t now_ms = (uint32_t)m._ms->getMillis();
-	char line[160];
+	char line[mt::TraceRun::kMaxText];
 
 	if (m._mtport.traceAnswered(answer, now_ms)) {
 		m._mtport.formatTrace(line, sizeof(line), now_ms);
@@ -295,6 +295,10 @@ void RepeaterMesh::mtFormatNeighbours(char *reply, size_t cap, size_t page, bool
 
 void RepeaterMesh::mtStartTrace(const char *target, char *reply, size_t cap)
 {
+	if (!_prefs.mt.enable) {
+		snprintf(reply, cap, "Error: Meshtastic is off");
+		return;
+	}
 	uint32_t node;
 
 	if (_mtport.findNode(target, node, reply, cap)) {

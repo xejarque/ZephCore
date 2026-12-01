@@ -1165,9 +1165,15 @@ TEST(mt_trace_start, "UNIT-MT-093", "Our traceroute asks for an answer and an AC
     Capture direct;
     CHECK(a2.handleFrame(reply, k, 4, direct, frame, &n2) == RX_HANDLED && direct.trace_answers.size() == 1 &&
           direct.trace_answers[0].ack && direct.trace_answers[0].id != 0);
+    // Relayed by a sender that leaves hop_start unset: not heard from its sender, so no ACK.
+    relay[12] = (uint8_t)(relay[12] & ~0xE0);
+    Bridge a3 = makeNode(0xA1A1A1A1u, "alpha", 7);
+    Capture old;
+    CHECK(a3.handleFrame(relay, relay_len, 5, old, frame, &n2) == RX_HANDLED && old.trace_answers.size() == 1 &&
+          !old.trace_answers[0].ack);
 }
 
-TEST(mt_trace_run, "UNIT-MT-094", "Our traceroute waits 30 s after the last, keeps the answer of the last one only, and shows the route out and back") {
+TEST(mt_trace_run, "UNIT-MT-094", "Our traceroute waits 30 s after the last, keeps the answer of the last one only, and shows the route out and back, or no answer") {
     TraceRun t;
     char out[200];
     t.format(out, sizeof(out), 0);
@@ -1184,13 +1190,15 @@ TEST(mt_trace_run, "UNIT-MT-094", "Our traceroute waits 30 s after the last, kee
     CHECK(!t.answered(0xD4D4D4D4u, 0x77u, r, 4000) && !t.answered(0xC3C3C3C3u, 0x78u, r, 4000));
     CHECK(t.answered(0xC3C3C3C3u, 0x77u, r, 4000) && !t.answered(0xC3C3C3C3u, 0x77u, r, 4100));
     t.format(out, sizeof(out), 9000);
-    CHECK(std::string(out) == "> !c3c3c3c3 in 3s: me > !b2b2b2b2 6.2dB > ? ?dB > !c3c3c3c3 -3.5dB | !c3c3c3c3 > !b2b2b2b2 0.2dB > me 4.0dB");
+    CHECK(std::string(out) == "> !c3c3c3c3 in 3s: me > !b2b2b2b2 6.2dB > ? ?dB > !c3c3c3c3 -3.5dB\n!c3c3c3c3 > !b2b2b2b2 0.2dB > me 4.0dB");
     char small[12];
     t.format(small, sizeof(small), 9000);
-    CHECK(std::string(small) == "> !c3c3c3c3");
+    CHECK(std::string(small) == "> !c3c3c...");
     TraceRun w;
     w.started(1, 1, 0xFFFFF000u);
     CHECK(w.waitMs(0x00001000u) == TraceRun::kCooldownMs - 0x2000u);
+    w.format(out, sizeof(out), 0x00001000u + TraceRun::kCooldownMs);
+    CHECK(std::string(out) == "> !00000001 no answer");
 }
 
 TEST(mt_trace_node, "UNIT-MT-095", "A node to trace is 8 hex digits, or the last 4 of exactly one node heard in the last two hours") {

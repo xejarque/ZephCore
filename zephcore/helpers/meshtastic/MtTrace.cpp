@@ -6,6 +6,7 @@
 #include "MtTrace.h"
 
 #include <stdio.h>
+#include <string.h>
 
 namespace mt {
 
@@ -15,6 +16,14 @@ namespace {
 class Line {
 public:
 	Line(char *out, size_t cap) : _out(out), _cap(cap) { _out[0] = '\0'; }
+
+	/* A cut line ends in "...". */
+	~Line()
+	{
+		if (_n >= _cap && _cap > 3) {
+			memcpy(_out + _cap - 4, "...", 4);
+		}
+	}
 
 	template <typename... Args> void put(const char *fmt, Args... args)
 	{
@@ -93,7 +102,11 @@ void TraceRun::format(char *out, size_t cap, uint32_t now_ms) const
 	l.put("> ");
 	l.node(_node);
 	if (!_done) {
-		l.put(" waiting %us", (unsigned)((now_ms - _at_ms) / 1000u));
+		if (waitMs(now_ms) == 0) {
+			l.put(" no answer");
+		} else {
+			l.put(" waiting %us", (unsigned)((now_ms - _at_ms) / 1000u));
+		}
 		return;
 	}
 	const RouteDiscovery &r = _route;
@@ -107,7 +120,7 @@ void TraceRun::format(char *out, size_t cap, uint32_t now_ms) const
 	l.put(" > ");
 	l.node(_node);
 	l.snr(r.snr_towards, r.snr_towards_count, r.route_count);
-	l.put(" | ");
+	l.put("\n");
 	l.node(_node);
 	for (uint8_t i = 0; i < r.route_back_count; i++) {
 		l.put(" > ");

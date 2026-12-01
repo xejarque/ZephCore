@@ -578,7 +578,7 @@ void Bridge::traceAnswer(const Header &h, const Data &d, uint8_t channel_id, int
 	a.request_id = d.request_id;
 	a.channel_id = channel_id;
 	a.snr_x4 = snr_x4;
-	a.ack = h.wantAck() && (h.hopsAway() == 0 || h.next_hop != 0);
+	a.ack = h.wantAck() && (h.fromOrigin() || h.next_hop != 0);
 	sink.onTraceAnswer(a);
 }
 

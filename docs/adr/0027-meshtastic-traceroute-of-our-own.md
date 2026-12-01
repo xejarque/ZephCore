@@ -25,15 +25,18 @@ adds our SNR to `snr_back`.
   replaces it, answered or not. Only the answer from the traced node to the last traceroute's id is kept.
 - A traceroute answer to us reaches `Sink::onTraceAnswer` as an `mt::TraceAnswer`, with our SNR added on the way back.
   `MtRelayPort::traceAnswered` sends the ACK it is owed on the channel the answer came on, and keeps it.
-- The route, out and back with the SNR of each hop, goes to the console as it arrives (the repeater's; the
+- Meshtastic off refuses it, as `mt.nodeinfo` does. An ACK is owed only to an answer heard from its sender
+  (`hop_start` set and unspent) or sent through us.
+- The route, out and back on lines of their own with the SNR of each hop, goes to the console as it arrives (the repeater's; the
   companion's USB text session, never inside an app's frames) and to the companion's v-contact chat. `mt.trace` alone
-  shows it.
+  shows it, or "no answer" once 30 s have passed without one. A route too long for one chat message is split
+  over several; one too long for a reply ends in "...".
 
 ## Consequences
 
 - A Zephtacore node can trace a route to a Meshtastic node, through Meshtastic and Zephtacore repeaters.
 - Only the last traceroute is kept, in RAM. A remote admin of a repeater reads the route with `mt.trace`.
 - Nodes are named by number: the repeater keeps no names.
-- Cost on rak4631: +2232 B flash and +128 B RAM on the repeater, +2568 B flash and +128 B RAM on the companion.
+- Cost on rak4631: +2368 B flash and +128 B RAM on the repeater, +2720 B flash and +128 B RAM on the companion.
 - Left out: an ACK for other replies to us that ask for one, the screen and the official app, and the routing table
   updates (`updateNextHops`).
