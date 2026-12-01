@@ -35,6 +35,12 @@ Based on ZephCore `1.18.2-zephcore`.
 
 - Run `mt.nodeinfo` to queue a NodeInfo broadcast on demand. The command is available over MeshCore remote admin on repeaters and from the console on repeaters and companions.
 
+## Companion
+
+- The messages a companion keeps while the app is away take only their own length. The queue uses about half the
+  RAM (22 KB) and holds about 300 typical messages instead of 256; never fewer than 128. On the T-Beam it is 16 KB,
+  about 230 messages. The longest messages no longer lose their last 4 characters in the queue. Build option `CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES` replaces `CONFIG_ZEPHCORE_OFFLINE_QUEUE_SIZE`.
+
 ## CLI
 
 - Extensions now use `mt.*`, `mc.*` or `zc.*`. Run a setting alone to read it, or add a value to change it. For example, `mt.relay essential` sets the relay mode. Use `help` and `help <key>` to browse the tree.

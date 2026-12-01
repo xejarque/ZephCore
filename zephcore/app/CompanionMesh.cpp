@@ -55,9 +55,6 @@ CompanionMesh::CompanionMesh(mesh::Radio &radio, mesh::MillisecondClock &ms, mes
 	_contact_iter_vc = false;
 	_contact_iter_lastmod = 0;
 	_contact_iter_since = 0;
-	_offline_queue_head = 0;
-	_offline_queue_tail = 0;
-	_offline_queue_count = 0;
 	_sync_pending = false;
 	memset(_ack_table, 0, sizeof(_ack_table));
 	memset(_advert_paths, 0, sizeof(_advert_paths));
@@ -454,59 +451,35 @@ void CompanionMesh::drainPendingChannelInfos()
 
 void CompanionMesh::addToOfflineQueue(const uint8_t *data, size_t len)
 {
-	LOG_DBG("addToOfflineQueue: len=%u type=0x%02x count_before=%d", (unsigned)len, data[0], _offline_queue_count);
-	if (_offline_queue_count >= OFFLINE_QUEUE_SIZE) {
-		/* Queue full: the oldest channel message makes room, as upstream. With
-		 * no channel message queued the new frame is dropped, never one the app
-		 * has not been sent yet. */
-		int victim = -1;
-		for (int i = 0; i < _offline_queue_count; i++) {
-			int idx = (_offline_queue_head + i) % OFFLINE_QUEUE_SIZE;
-			if (isChannelMessage(_offline_queue[idx].buf)) {
-				victim = i;
-				break;
-			}
-		}
-		if (victim < 0) {
-			LOG_WRN("offline queue full, dropped new frame type=0x%02x", data[0]);
-			return;
-		}
-		if (victim == 0) {
-			/* The victim is the head, which is the frame the app is already
-			 * receiving: it leaves the queue now, so the confirm the next sync
-			 * request would send has nothing left to advance. */
-			_sync_pending = false;
-		}
-		for (int j = victim; j < _offline_queue_count - 1; j++) {
-			int from = (_offline_queue_head + j + 1) % OFFLINE_QUEUE_SIZE;
-			int to = (_offline_queue_head + j) % OFFLINE_QUEUE_SIZE;
-			_offline_queue[to] = _offline_queue[from];
-		}
-		_offline_queue_tail = (_offline_queue_tail - 1 + OFFLINE_QUEUE_SIZE) % OFFLINE_QUEUE_SIZE;
-		_offline_queue_count--;
+	bool head_dropped;
+
+	LOG_DBG("addToOfflineQueue: len=%u type=0x%02x count_before=%d", (unsigned)len, data[0],
+		_offline_queue.count());
+	/* Full: the oldest channel messages make room, as upstream. When they cannot,
+	 * the new frame is dropped, never one the app has not been sent yet. */
+	switch (_offline_queue.push(data, len, isChannelMessage, &head_dropped)) {
+	case OfflineQueue<OFFLINE_QUEUE_BYTES, MAX_FRAME_SIZE>::Push::DROPPED_NEW:
+		LOG_WRN("offline queue full, dropped new frame type=0x%02x", data[0]);
+		return;
+	default:
+		break;
 	}
-	QueuedFrame *f = &_offline_queue[_offline_queue_tail];
-	f->len = (len > sizeof(f->buf)) ? sizeof(f->buf) : len;
-	memcpy(f->buf, data, f->len);
-	_offline_queue_tail = (_offline_queue_tail + 1) % OFFLINE_QUEUE_SIZE;
-	_offline_queue_count++;
-	LOG_DBG("addToOfflineQueue: count_after=%d", _offline_queue_count);
+	if (head_dropped) {
+		/* The frame the app is receiving left: the confirm the next sync request
+		 * would send has nothing left to advance. */
+		_sync_pending = false;
+	}
+	LOG_DBG("addToOfflineQueue: count_after=%d", _offline_queue.count());
 }
 
 bool CompanionMesh::peekOfflineMessage(uint8_t *dest, size_t &len)
 {
-	if (_offline_queue_count == 0) return false;
-	QueuedFrame *f = &_offline_queue[_offline_queue_head];
-	len = f->len;
-	memcpy(dest, f->buf, len);
-	return true;  /* head NOT advanced — message stays in queue */
+	return _offline_queue.peek(dest, len);  /* the frame stays queued until confirmed */
 }
 
 void CompanionMesh::confirmOfflineMessage()
 {
-	if (_offline_queue_count == 0) return;
-	_offline_queue_head = (_offline_queue_head + 1) % OFFLINE_QUEUE_SIZE;
-	_offline_queue_count--;
+	_offline_queue.pop();
 }
 
 /* How long CMD_APP_START may suppress v-contact notice prompts: just the
@@ -541,7 +514,7 @@ bool CompanionMesh::vcontactMsgWaitHeld()
 void CompanionMesh::pushMsgWaiting()
 {
 	_last_msgwait_ms = _ms->getMillis();
-	LOG_INF("msgwait: prompting app, %d queued", _offline_queue_count);
+	LOG_INF("msgwait: prompting app, %d queued", _offline_queue.count());
 	sendPush(PUSH_CODE_MSG_WAITING);
 }
 
@@ -551,7 +524,7 @@ void CompanionMesh::pushMsgWaiting()
 
 void CompanionMesh::msgWaitingWatchdog()
 {
-	if (_offline_queue_count == 0) {
+	if (_offline_queue.count() == 0) {
 		return;
 	}
 	/* Inside the initial-sync window or a live contact dump — the sync itself
@@ -569,7 +542,7 @@ void CompanionMesh::msgWaitingWatchdog()
 		return;
 	}
 	LOG_WRN("msgwait watchdog: %d queued, app quiet for %ds, re-prompting",
-		_offline_queue_count, (int)((now - last) / 1000));
+		_offline_queue.count(), (int)((now - last) / 1000));
 	pushMsgWaiting();
 }
 
@@ -879,7 +852,7 @@ void CompanionMesh::onMessageRecv(const ContactInfo &contact, mesh::Packet *pkt,
 	queueMessage(contact, TXT_TYPE_PLAIN, pkt, sender_timestamp, nullptr, 0, text);
 	pushMsgWaiting();
 #if ZEPHCORE_HAS_UI_TASK
-	notify_contact_msg_ui(contact, pkt, text, _offline_queue_count);
+	notify_contact_msg_ui(contact, pkt, text, _offline_queue.count());
 #endif
 }
 
@@ -1130,7 +1103,7 @@ void CompanionMesh::onSignedMessageRecv(const ContactInfo &contact, mesh::Packet
 	queueMessage(contact, TXT_TYPE_SIGNED_PLAIN, pkt, sender_timestamp, sender_prefix, 4, text);
 	pushMsgWaiting();
 #if ZEPHCORE_HAS_UI_TASK
-	notify_contact_msg_ui(contact, pkt, text, _offline_queue_count);
+	notify_contact_msg_ui(contact, pkt, text, _offline_queue.count());
 #endif
 }
 
@@ -1209,7 +1182,7 @@ void CompanionMesh::deliverChannelMessage(uint8_t channel_idx, mesh::Packet *pkt
 		const char *ch_name = "";
 		if (getChannel(channel_idx, ch)) ch_name = ch.name;
 		ui_notify_channel_msg(
-			ch_name, text, timestamp, path_len, (uint16_t)_offline_queue_count
+			ch_name, text, timestamp, path_len, (uint16_t)_offline_queue.count()
 		);
 	}
 #endif
@@ -1973,7 +1946,7 @@ bool CompanionMesh::handleCmdAppStart(const uint8_t *data, size_t len)
 		writeErrFrame(ERR_ILLEGAL_ARG);
 		return true;
 	}
-	LOG_INF("CMD_APP_START: session reset, %d queued", _offline_queue_count);
+	LOG_INF("CMD_APP_START: session reset, %d queued", _offline_queue.count());
 	// Reset per-session state: APP_START is the session reset for a transport
 	// with no disconnect event. Drops a stale contact iteration, a half-finished
 	// message sync and an abandoned sign buffer. Idempotent.
@@ -2608,19 +2581,19 @@ bool CompanionMesh::handleCmdImportContact(const uint8_t *data, size_t len)
 bool CompanionMesh::handleCmdSyncNextMessage(const uint8_t *data, size_t len)
 {
 	LOG_DBG("CMD_SYNC_NEXT_MESSAGE: queue_count=%d pending=%d",
-		_offline_queue_count, _sync_pending);
+		_offline_queue.count(), _sync_pending);
 
 	/* The app is draining — hold the watchdog off for another window. */
 	_last_sync_req_ms = _ms->getMillis();
 	LOG_INF("msgwait: app asked for next msg, %d queued",
-		_offline_queue_count);
+		_offline_queue.count());
 
 	/* Phone asking for next = implicit ACK for the previously-peeked message */
 	if (_sync_pending) {
 		confirmOfflineMessage();
 		_sync_pending = false;
 #if ZEPHCORE_HAS_UI_TASK
-		ui_set_msg_count((uint16_t)_offline_queue_count);
+		ui_set_msg_count((uint16_t)_offline_queue.count());
 #endif
 	}
 
@@ -2651,7 +2624,7 @@ bool CompanionMesh::handleCmdSyncNextMessage(const uint8_t *data, size_t len)
 		 * after the last peek, prompt for it now. */
 		_vcontact_hold_msgwait = false;
 		_vcontact_hold_expiry = 0;
-		if (_offline_queue_count > 0) {
+		if (_offline_queue.count() > 0) {
 			pushMsgWaiting();
 		}
 	}

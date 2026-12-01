@@ -370,12 +370,14 @@ config ZEPHCORE_MAX_CHANNELS
 	help
 	  Maximum number of group channels that can be stored.
 
-config ZEPHCORE_OFFLINE_QUEUE_SIZE
-	int "Offline message queue size"
-	default 256
+config ZEPHCORE_OFFLINE_QUEUE_BYTES
+	int "Offline message queue size in bytes"
+	default 22656
+	range 177 1048576
 	help
-	  Size of the offline message queue for incoming messages.
-	  Arduino MeshCore uses 256 for both T1000-E and Wio Tracker.
+	  RAM the companion keeps for frames the app has not fetched yet. A
+	  frame takes its own length plus one byte, at most 177 B, so the
+	  default holds at least 128 frames.
 
 config ZEPHCORE_ACK_TABLE_SIZE
 	int "ACK tracking table size"
