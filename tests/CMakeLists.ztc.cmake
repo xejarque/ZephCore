@@ -36,6 +36,7 @@ target_sources(zephcore_unit PRIVATE
   ${PRODUCTION}/helpers/bbs/BbsCheckers.cpp
   ${PRODUCTION}/helpers/bbs/BbsDoors.cpp
   ${PRODUCTION}/helpers/bbs/BbsFeeds.cpp
+  ${PRODUCTION}/helpers/bbs/BbsMedia.cpp
 )
 
 target_compile_definitions(zephcore_unit PRIVATE

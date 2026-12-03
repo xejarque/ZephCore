@@ -197,6 +197,25 @@ private:
 
 ZephyrBbsBackend s_bbs_backend;
 
+void formatMediaList(const bbs::BbsStore &store, char *reply, size_t cap)
+{
+	bbs::MediaRecord items[4];
+	int tot = 0, tot_pg = 1;
+	const int got = store.listMediaPage(1, 4, items, tot, tot_pg);
+	if (got == 0) {
+		snprintf(reply, cap, "> (none)");
+		return;
+	}
+	size_t used = 0;
+	for (int i = 0; i < got; i++) {
+		int n = snprintf(reply + used, cap - used, "%s#%u[%s:%uB]", i ? " " : "> ",
+				 (unsigned)items[i].id, bbs::mediaKindName(items[i].kind),
+				 (unsigned)items[i].size_bytes);
+		if (n < 0 || used + (size_t)n >= cap) break;
+		used += (size_t)n;
+	}
+}
+
 struct BotJob {
 	bbs::PendingBotTask task;
 	bbs::ChessMatch chess;
@@ -911,6 +930,8 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 				 (unsigned)_bbs_engine.activeSessionCount(),
 				 (unsigned)(st.fs_used_bytes / 1024),
 				 (unsigned)(st.fs_total_bytes / 1024));
+		} else if (strcmp(name, "media") == 0 && *val == '\0') {
+			formatMediaList(_bbs_store, reply, cap);
 		} else {
 			snprintf(reply, cap, "Error: unknown command %s", command);
 		}
@@ -1099,6 +1120,18 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 			snprintf(reply, cap, "OK - bbs flood advert sent");
 		} else {
 			snprintf(reply, cap, "Error: expected flood or empty");
+		}
+		return true;
+	}
+
+	if (strcmp(name, "media.del") == 0) {
+		uint32_t id = 0;
+		if (!_bbs_running) {
+			snprintf(reply, cap, "Error: bbs is off");
+		} else if (!bbs::parseU32(val, id)) {
+			snprintf(reply, cap, "Error: expected <id>");
+		} else {
+			snprintf(reply, cap, _bbs_store.deleteMedia(id) ? "OK - media deleted" : "Error: media not found");
 		}
 		return true;
 	}

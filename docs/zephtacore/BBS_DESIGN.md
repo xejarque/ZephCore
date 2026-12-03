@@ -300,9 +300,9 @@ Built as a static single-page PWA with **zero backend**:
 - **Verification**: host tests `ZTC-BBS-038`..`052`; firmware build of the Heltec V4.3 repeater with
   `bbs_feeds.conf`. No WiFi fetch has run on hardware.
 
-### Phase 4 — Rich Media & Dedicated Mobile App
-- Add `/bbs/media/` chunked transfer hooks (`ANSI`/ASCII art, ultra-compressed thumbnails, Codec2 voice clips) over `@B1:` / MeshCore multipart packets.
-- Package the Retro BBS client into a dedicated mobile app using the verified `@B1:` protocol and dual-BLE Companion modem channel.
+### Phase 4 — Rich Media & Chunked Block Transfer *(Firmware Hooks Implemented; Native Mobile App Future)*
+- Implement `BbsMedia` (`BbsStore` + `BbsEngine` + `mc.bbs.media*` CLI + Web CRT Tab 10): `/bbs/media/` persistent storage (`MAX_MEDIA_ITEMS = 16`, up to 4096 B each, streamed in 64 B Base64 chunks with CRC-16/CCITT verification and ring eviction), supporting `ansi`, `img`, and `aud` assets via `@B1:MEDIA_{LIST,INFO,GET,PUT_START,PUT_CHUNK,PUT_END,DEL}` plus `TEXT` `/media` and `/art <id>`.
+- **Verification**: host tests `ZTC-BBS-053`..`056` + firmware builds; packaging a standalone Flutter/mobile client over the same `@B1:` + BLE #2 Modem channel remains future work.
 
 ### Alignment with `AGENTS.md` Invariants
 - Upstream-ported files stay untouched; new BBS code lives in dedicated `zephcore/app/bbs/` and `zephcore/helpers/bbs/` modules.

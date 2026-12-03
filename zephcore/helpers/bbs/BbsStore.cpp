@@ -114,13 +114,16 @@ BbsStore::BbsStore()
 	  _users_touched(false),
 	  _next_mail_id(1),
 	  _next_wall_id(1),
-	  _next_poll_id(1)
+	  _next_poll_id(1),
+	  _next_media_id(1)
 {
 	for (int i = 0; i < MAX_USERS; i++) _users[i].clear();
 	for (int i = 0; i < MAX_BOARDS; i++) _boards[i].clear();
 	for (int i = 0; i < MAX_WALL; i++) _wall[i].clear();
 	for (int i = 0; i < MAX_POLLS; i++) _polls[i].clear();
 	for (int i = 0; i < MAX_BULLETINS; i++) _bulletins[i].clear();
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) _media[i].clear();
+	for (int i = 0; i < MAX_MEDIA_UPLOADS; i++) _uploads[i].clear();
 }
 
 void BbsStore::safeCopy(char* dst, size_t cap, const char* src)
@@ -198,7 +201,7 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	if (!_backend) {
 		return false;
 	}
-	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games")) {
+	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games") || !_backend->ensureDir("media")) {
 		return false;
 	}
 #ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
@@ -212,9 +215,11 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	    !loadOrCreate("boards.dat", _boards, MAX_BOARDS, unused, false) ||
 	    !loadOrCreate("wall.dat", _wall, MAX_WALL, _next_wall_id, true) ||
 	    !loadOrCreate("polls.dat", _polls, MAX_POLLS, _next_poll_id, true) ||
-	    !loadOrCreate("bulletins.dat", _bulletins, MAX_BULLETINS, unused, false)) {
+	    !loadOrCreate("bulletins.dat", _bulletins, MAX_BULLETINS, unused, false) ||
+	    !loadOrCreate(MEDIA_INDEX_PATH, _media, MAX_MEDIA_ITEMS, _next_media_id, true)) {
 		return false;
 	}
+	for (int i = 0; i < MAX_MEDIA_UPLOADS; i++) _uploads[i].clear();
 	FileHeader hdr{};
 	for (int i = 0; i < MAX_BOARDS; i++) {
 		if (_boards[i].valid && !readBoardHeader(_boards[i].id, hdr)) {
@@ -279,6 +284,33 @@ void BbsStore::seedDefaults(uint8_t default_lang)
 				    "Respeto en tablones, mensajes breves y sin spam en la red.", 0);
 			setBulletin("emerg", "Emergencias",
 				    "Usa #emerg o el Tablon 2 para trafico off-grid prioritario.", 0);
+		}
+	}
+
+	if (countMedia() == 0 && _backend) {
+		static const char kBanner[] =
+			"+------------------+\n"
+			"|   ZEPHCORE BBS   |\n"
+			"| LoRa  868/915MHz |\n"
+			"|  73 de SysOp!    |\n"
+			"+------------------+\n";
+		const size_t blen = sizeof(kBanner) - 1;
+		uint16_t crc = crc16Ccitt((const uint8_t*)kBanner, blen);
+		uint8_t sys_pub[PUBKEY_LEN] = {};
+		int slot = beginMediaUpload(sys_pub, "SysOp", MEDIA_ANSI, (uint16_t)blen, crc,
+					    "ZephBBS Banner", 0);
+		if (slot >= 0) {
+			size_t ofs = 0;
+			uint16_t ch = 0;
+			while (ofs < blen) {
+				size_t chunk_len = (blen - ofs > MEDIA_CHUNK_BYTES)
+					? MEDIA_CHUNK_BYTES : (blen - ofs);
+				putMediaChunk(slot, sys_pub, ch++,
+					      (const uint8_t*)kBanner + ofs, chunk_len);
+				ofs += chunk_len;
+			}
+			int ec = 0;
+			commitMediaUpload(slot, sys_pub, 0, ec);
 		}
 	}
 }
@@ -1725,5 +1757,253 @@ bool BbsStore::updateFeeds(const WeatherFeed* w, const SolarFeed* s, const RssFe
 	return saveFeeds();
 }
 #endif
+
+/* ── Rich media ─────────────────────────────────────────────────────── */
+
+bool BbsStore::saveMedia()
+{
+	return saveArrayFile(_backend, MEDIA_INDEX_PATH, _media, MAX_MEDIA_ITEMS, _next_media_id);
+}
+
+int BbsStore::countMedia() const
+{
+	int c = 0;
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		if (_media[i].valid) c++;
+	}
+	return c;
+}
+
+int BbsStore::listMediaPage(int page, int per_page, MediaRecord* out,
+			    int& total, int& total_pages) const
+{
+	int idxs[MAX_MEDIA_ITEMS];
+	total = 0;
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		if (_media[i].valid) idxs[total++] = i;
+	}
+	/* Newest ID first */
+	for (int i = 1; i < total; i++) {
+		int k = idxs[i];
+		int j = i - 1;
+		while (j >= 0 && _media[idxs[j]].id < _media[k].id) {
+			idxs[j + 1] = idxs[j];
+			j--;
+		}
+		idxs[j + 1] = k;
+	}
+	total_pages = (total == 0) ? 1 : ((total + per_page - 1) / per_page);
+	if (page < 1) page = 1;
+	if (page > total_pages) page = total_pages;
+	int start = (page - 1) * per_page;
+	int got = 0;
+	for (int i = start; i < total && got < per_page; i++) {
+		out[got++] = _media[idxs[i]];
+	}
+	return got;
+}
+
+bool BbsStore::getMedia(uint32_t id, MediaRecord& out) const
+{
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		if (_media[i].valid && _media[i].id == id) {
+			out = _media[i];
+			return true;
+		}
+	}
+	return false;
+}
+
+bool BbsStore::readMediaChunk(uint32_t id, uint16_t chunk_idx_0based, uint8_t* out, size_t& out_len)
+{
+	out_len = 0;
+	if (!out || !_backend) return false;
+	MediaRecord rec{};
+	if (!getMedia(id, rec) || chunk_idx_0based >= rec.chunk_count) return false;
+
+	uint32_t ofs = (uint32_t)chunk_idx_0based * (uint32_t)MEDIA_CHUNK_BYTES;
+	if (ofs >= rec.size_bytes) return false;
+	size_t want = rec.size_bytes - ofs;
+	if (want > MEDIA_CHUNK_BYTES) want = MEDIA_CHUNK_BYTES;
+
+	char path[32];
+	snprintf(path, sizeof(path), "media/m_%u.bin", (unsigned)id);
+	size_t got = 0;
+	if (!_backend->readFile(path, ofs, out, want, &got) || got != want) {
+		return false;
+	}
+	out_len = got;
+	return true;
+}
+
+bool BbsStore::deleteMedia(uint32_t id)
+{
+	if (!_backend) return false;
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		if (_media[i].valid && _media[i].id == id) {
+			_media[i].clear();
+			char path[32];
+			snprintf(path, sizeof(path), "media/m_%u.bin", (unsigned)id);
+			_backend->removeFile(path);
+			saveMedia();
+			return true;
+		}
+	}
+	return false;
+}
+
+int BbsStore::beginMediaUpload(const uint8_t* author_pub, const char* author_name, uint8_t kind,
+			       uint16_t size_bytes, uint16_t expected_crc16, const char* title,
+			       uint32_t now)
+{
+	if (!_backend || !author_pub || size_bytes == 0 || size_bytes > MEDIA_MAX_BYTES) return -1;
+	if (kind != MEDIA_ANSI && kind != MEDIA_IMAGE && kind != MEDIA_AUDIO) return -1;
+
+	int slot = -1;
+	uint32_t oldest_ts = 0xFFFFFFFFU;
+	int oldest = 0;
+	for (int i = 0; i < MAX_MEDIA_UPLOADS; i++) {
+		if (!_uploads[i].active) {
+			slot = i;
+			break;
+		}
+		if (_uploads[i].started_at <= oldest_ts) {
+			oldest_ts = _uploads[i].started_at;
+			oldest = i;
+		}
+	}
+	if (slot < 0) slot = oldest;
+
+	char tmp[32];
+	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
+	if (!_backend->replaceFile(tmp, nullptr, 0, nullptr, 0)) return -1;
+
+	MediaUploadSlot& u = _uploads[slot];
+	u.clear();
+	u.active = 1;
+	u.kind = kind;
+	u.expected_size = size_bytes;
+	u.chunk_count = (uint16_t)((size_bytes + MEDIA_CHUNK_BYTES - 1) / MEDIA_CHUNK_BYTES);
+	u.expected_crc16 = expected_crc16;
+	u.started_at = now;
+	memcpy(u.author_pub, author_pub, PUBKEY_LEN);
+	sanitizeHandle(author_name, u.author_name, sizeof(u.author_name));
+	safeCopy(u.title, sizeof(u.title), (title && title[0]) ? title : "media");
+	return slot;
+}
+
+bool BbsStore::putMediaChunk(int slot, const uint8_t* author_pub, uint16_t chunk_idx_0based,
+			     const uint8_t* data, size_t len)
+{
+	if (!_backend || !author_pub || !data || slot < 0 || slot >= MAX_MEDIA_UPLOADS) return false;
+	MediaUploadSlot& u = _uploads[slot];
+	if (!u.active || memcmp(u.author_pub, author_pub, PUBKEY_LEN) != 0) return false;
+	if (chunk_idx_0based >= u.chunk_count) return false;
+
+	uint32_t ofs = (uint32_t)chunk_idx_0based * (uint32_t)MEDIA_CHUNK_BYTES;
+	size_t remain = u.expected_size - ofs;
+	size_t expected_len = (remain > MEDIA_CHUNK_BYTES) ? MEDIA_CHUNK_BYTES : remain;
+	if (len != expected_len) return false;
+
+	char tmp[32];
+	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
+	if (!_backend->writeFileAt(tmp, ofs, data, len)) return false;
+
+	u.received_mask |= (1ULL << chunk_idx_0based);
+	return true;
+}
+
+uint32_t BbsStore::commitMediaUpload(int slot, const uint8_t* author_pub, uint32_t now, int& err_code)
+{
+	err_code = -1;
+	if (!_backend || !author_pub || slot < 0 || slot >= MAX_MEDIA_UPLOADS) return 0;
+	MediaUploadSlot& u = _uploads[slot];
+	if (!u.active || memcmp(u.author_pub, author_pub, PUBKEY_LEN) != 0) return 0;
+
+	uint64_t need_mask = (u.chunk_count >= 64) ? ~0ULL : ((1ULL << u.chunk_count) - 1ULL);
+	if ((u.received_mask & need_mask) != need_mask) {
+		err_code = -2;
+		return 0;
+	}
+
+	char tmp[32];
+	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
+	uint8_t chunk[MEDIA_CHUNK_BYTES];
+	uint16_t crc = 0xFFFFU;
+	for (uint16_t c = 0; c < u.chunk_count; c++) {
+		uint32_t ofs = (uint32_t)c * (uint32_t)MEDIA_CHUNK_BYTES;
+		size_t remain = u.expected_size - ofs;
+		size_t want = (remain > MEDIA_CHUNK_BYTES) ? MEDIA_CHUNK_BYTES : remain;
+		size_t got = 0;
+		if (!_backend->readFile(tmp, ofs, chunk, want, &got) || got != want) {
+			err_code = -1;
+			return 0;
+		}
+		crc = crc16Ccitt(chunk, want, crc);
+	}
+	if (crc != u.expected_crc16) {
+		err_code = -3;
+		return 0;
+	}
+
+	int dst_slot = -1;
+	uint32_t oldest_id = 0xFFFFFFFFU;
+	int oldest = 0;
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		if (!_media[i].valid) {
+			dst_slot = i;
+			break;
+		}
+		if (_media[i].id <= oldest_id) {
+			oldest_id = _media[i].id;
+			oldest = i;
+		}
+	}
+	if (dst_slot < 0) {
+		dst_slot = oldest;
+		char old_path[32];
+		snprintf(old_path, sizeof(old_path), "media/m_%u.bin", (unsigned)_media[dst_slot].id);
+		_backend->removeFile(old_path);
+	}
+
+	uint32_t new_id = _next_media_id++;
+	char final_path[32];
+	snprintf(final_path, sizeof(final_path), "media/m_%u.bin", (unsigned)new_id);
+	if (!_backend->replaceFile(final_path, nullptr, 0, nullptr, 0)) {
+		err_code = -1;
+		return 0;
+	}
+	for (uint16_t c = 0; c < u.chunk_count; c++) {
+		uint32_t ofs = (uint32_t)c * (uint32_t)MEDIA_CHUNK_BYTES;
+		size_t remain = u.expected_size - ofs;
+		size_t want = (remain > MEDIA_CHUNK_BYTES) ? MEDIA_CHUNK_BYTES : remain;
+		size_t got = 0;
+		if (!_backend->readFile(tmp, ofs, chunk, want, &got) || got != want ||
+		    !_backend->writeFileAt(final_path, ofs, chunk, want)) {
+			_backend->removeFile(final_path);
+			err_code = -1;
+			return 0;
+		}
+	}
+	_backend->removeFile(tmp);
+
+	MediaRecord& rec = _media[dst_slot];
+	rec.clear();
+	rec.valid = 1;
+	rec.kind = u.kind;
+	rec.size_bytes = u.expected_size;
+	rec.chunk_count = u.chunk_count;
+	rec.crc16 = crc;
+	rec.id = new_id;
+	rec.created_at = now;
+	memcpy(rec.author_pub, u.author_pub, PUBKEY_LEN);
+	safeCopy(rec.author_name, sizeof(rec.author_name), u.author_name);
+	safeCopy(rec.title, sizeof(rec.title), u.title);
+	saveMedia();
+
+	u.clear();
+	err_code = 0;
+	return new_id;
+}
 
 }  // namespace bbs

@@ -10,6 +10,7 @@
 #include "BbsTypes.h"
 #include "BbsChess.h"
 #include "BbsCheckers.h"
+#include "BbsMedia.h"
 #ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 #include "BbsFeeds.h"
 #endif
@@ -52,6 +53,7 @@ public:
 #ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	static constexpr const char* FEEDS_PATH = "feeds/cache.dat";
 #endif
+	static constexpr const char* MEDIA_INDEX_PATH = "media/index.dat";
 
 	BbsStore();
 
@@ -166,6 +168,20 @@ public:
 	bool updateFeeds(const WeatherFeed* w, const SolarFeed* s, const RssFeed* r);
 #endif
 
+	/* Rich media (Phase 4) */
+	int countMedia() const;
+	int listMediaPage(int page, int per_page, MediaRecord* out,
+			  int& total, int& total_pages) const;
+	bool getMedia(uint32_t id, MediaRecord& out) const;
+	bool readMediaChunk(uint32_t id, uint16_t chunk_idx_0based, uint8_t* out, size_t& out_len);
+	bool deleteMedia(uint32_t id);
+	int beginMediaUpload(const uint8_t* author_pub, const char* author_name, uint8_t kind,
+			     uint16_t size_bytes, uint16_t expected_crc16, const char* title,
+			     uint32_t now);
+	bool putMediaChunk(int slot, const uint8_t* author_pub, uint16_t chunk_idx_0based,
+			   const uint8_t* data, size_t len);
+	uint32_t commitMediaUpload(int slot, const uint8_t* author_pub, uint32_t now, int& err_code);
+
 	/* Stats */
 	void getStats(BbsStats& out) const;
 
@@ -180,6 +196,7 @@ private:
 	uint32_t _next_mail_id;
 	uint32_t _next_wall_id;
 	uint32_t _next_poll_id;
+	uint32_t _next_media_id;
 
 	UserRecord _users[MAX_USERS];
 	BoardMeta _boards[MAX_BOARDS];
@@ -189,6 +206,8 @@ private:
 #ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	FeedCache _feeds;
 #endif
+	MediaRecord _media[MAX_MEDIA_ITEMS];
+	MediaUploadSlot _uploads[MAX_MEDIA_UPLOADS];
 
 	template <typename T>
 	bool loadOrCreate(const char* path, T* arr, int cap, uint32_t& next_id, bool create);
@@ -201,6 +220,7 @@ private:
 	void loadFeeds();
 	bool saveFeeds();
 #endif
+	bool saveMedia();
 
 	static void boardPath(uint8_t board_id, char* out, size_t cap);
 	/* Both create an absent file and never rewrite one that exists. */

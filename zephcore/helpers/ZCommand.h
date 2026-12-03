@@ -177,6 +177,8 @@ inline constexpr Help kHelp[] = {
 	{"mc.bbs.feed.sync", "Trigger WiFi feed refresh.", Mode::Action},
 	{"mc.bbs.feed.status", "Show WiFi feed cache status.", Mode::Report},
 #endif
+	{"mc.bbs.media", "List BBS media items.", Mode::Report},
+	{"mc.bbs.media.del", "Delete media item <id>.", Mode::Required},
 #endif
 };
 

@@ -85,6 +85,30 @@
   }
 
   // ── Terminal Log & Helpers ─────────────────────────────────────────────
+  function bytesToB64(u8) {
+    let bin = '';
+    for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+    return btoa(bin);
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function crc16Ccitt(u8) {
+    let crc = 0xffff;
+    for (let i = 0; i < u8.length; i++) {
+      crc ^= (u8[i] << 8);
+      for (let b = 0; b < 8; b++) {
+        crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xffff) : ((crc << 1) & 0xffff);
+      }
+    }
+    return crc;
+  }
+
   function appendLog(cls, text) {
     const log = el('terminal-log');
     const div = document.createElement('div');
@@ -418,6 +442,15 @@
     nextGameId: 1,
     nextSeq: 2,
     doorsScore: 30,
+    nextMediaId: 2,
+    media: [{
+      id: 1,
+      kind: 'ansi',
+      title: 'ZephBBS Banner',
+      author: 'SysOp',
+      bytes: new TextEncoder().encode('+------------------+\n|   ZEPHCORE BBS   |\n| LoRa  868/915MHz |\n|  73 de SysOp!    |\n+------------------+\n'),
+    }],
+    mediaUploads: new Map(),
   };
 
   function startDemo() {
@@ -532,6 +565,57 @@
       } else {
         demoReply(seq, 'wx=1;wx_old=0;sol=1;sol_old=0;rss=1;rss_n=2;rss_old=0');
       }
+    } else if (cmd === 'MEDIA_LIST') {
+      const list = demoDb.media.map((m) => {
+        const ch = Math.ceil(m.bytes.length / 64);
+        return `${m.id}:${m.kind}:${m.bytes.length}:${ch}:${m.title}`;
+      }).join('|');
+      demoReply(seq, list);
+    } else if (cmd === 'MEDIA_INFO') {
+      const m = demoDb.media.find((x) => x.id === Number(parts[2]));
+      if (!m) demoReply(seq, 'NOT_FOUND', false, '0/0');
+      else {
+        const ch = Math.ceil(m.bytes.length / 64);
+        const crc = crc16Ccitt(m.bytes).toString(16).padStart(4, '0');
+        demoReply(seq, `id=${m.id};k=${m.kind};sz=${m.bytes.length};ch=${ch};crc=${crc};by=${m.author};t=${m.title}`);
+      }
+    } else if (cmd === 'MEDIA_GET') {
+      const m = demoDb.media.find((x) => x.id === Number(parts[2]));
+      const ch = Number(parts[3] || 1);
+      const tot = m ? Math.ceil(m.bytes.length / 64) : 0;
+      if (!m || ch < 1 || ch > tot) demoReply(seq, 'NOT_FOUND', false, '0/0');
+      else {
+        const slice = m.bytes.slice((ch - 1) * 64, ch * 64);
+        demoReply(seq, bytesToB64(slice), true, `${ch}/${tot}`);
+      }
+    } else if (cmd === 'MEDIA_PUT_START') {
+      const kind = parts[2], sz = Number(parts[3]), crc = parseInt(parts[4], 16), title = parts.slice(5).join(':');
+      const ch = Math.ceil(sz / 64);
+      demoDb.mediaUploads.set(0, { kind, sz, ch, crc, title: title || 'media', chunks: new Map() });
+      demoReply(seq, `slot=0;ch=${ch};csz=64`);
+    } else if (cmd === 'MEDIA_PUT_CHUNK') {
+      const u = demoDb.mediaUploads.get(Number(parts[2]));
+      const ch = Number(parts[3]);
+      if (!u) demoReply(seq, 'CHUNK_ERR', false, '0/0');
+      else { u.chunks.set(ch, b64ToBytes(parts[4])); demoReply(seq, `ok=${ch}`); }
+    } else if (cmd === 'MEDIA_PUT_END') {
+      const u = demoDb.mediaUploads.get(Number(parts[2]));
+      if (!u || u.chunks.size < u.ch) demoReply(seq, 'INCOMPLETE', false, '0/0');
+      else {
+        const out = new Uint8Array(u.sz);
+        for (let c = 1; c <= u.ch; c++) out.set(u.chunks.get(c), (c - 1) * 64);
+        if (crc16Ccitt(out) !== u.crc) demoReply(seq, 'BAD_CRC', false, '0/0');
+        else {
+          const id = demoDb.nextMediaId++;
+          demoDb.media.unshift({ id, kind: u.kind, title: u.title, author: 'DemoUser', bytes: out });
+          demoDb.mediaUploads.delete(Number(parts[2]));
+          demoReply(seq, `id=${id}`);
+        }
+      }
+    } else if (cmd === 'MEDIA_DEL') {
+      const id = Number(parts[2]);
+      demoDb.media = demoDb.media.filter((x) => x.id !== id);
+      demoReply(seq, 'deleted');
     } else {
       demoReply(seq, 'OK');
     }
@@ -1004,4 +1088,96 @@
   el('btn-load-feeds').onclick = () => loadFeeds().catch((e) => appendLog('line-err', e.message));
   el('btn-news-prev').onclick = () => { if (newsPage > 1) { newsPage--; loadFeeds().catch(() => {}); } };
   el('btn-news-next').onclick = () => { newsPage++; loadFeeds().catch(() => {}); };
+
+  async function loadMediaList() {
+    const res = await sendB1('MEDIA_LIST:1');
+    const box = el('media-list');
+    box.innerHTML = '';
+    if (!res.ok || !res.payload) {
+      box.textContent = 'No media stored.';
+      return;
+    }
+    for (const entry of res.payload.split('|')) {
+      const [id, kind, sz, ch, ...titleParts] = entry.split(':');
+      const d = document.createElement('div');
+      d.className = 'card-item clickable';
+      d.textContent = `#${id} [${kind}] ${titleParts.join(':')} (${sz} B, ${ch} ch)`;
+      d.onclick = () => downloadMedia(Number(id));
+      box.appendChild(d);
+    }
+  }
+
+  async function downloadMedia(id) {
+    el('lbl-media-status').textContent = `Fetching #${id}...`;
+    const infoRes = await sendB1(`MEDIA_INFO:${id}`);
+    if (!infoRes.ok) { el('lbl-media-status').textContent = infoRes.payload; return; }
+    const kv = parseKvPayload(infoRes.payload);
+    const totalChunks = Number(kv.ch || 1);
+    const parts = [];
+    let totalLen = 0;
+    for (let c = 1; c <= totalChunks; c++) {
+      el('lbl-media-status').textContent = `#${id}: chunk ${c}/${totalChunks}`;
+      const chRes = await sendB1(`MEDIA_GET:${id}:${c}`);
+      if (!chRes.ok) { el('lbl-media-status').textContent = chRes.payload; return; }
+      const raw = b64ToBytes(chRes.payload);
+      parts.push(raw);
+      totalLen += raw.length;
+    }
+    const full = new Uint8Array(totalLen);
+    let off = 0;
+    for (const p of parts) { full.set(p, off); off += p.length; }
+    const crc = crc16Ccitt(full).toString(16).padStart(4, '0');
+    const crcOk = !kv.crc || crc === kv.crc.toLowerCase();
+    el('lbl-media-status').textContent = `#${id} done (${totalLen} B, CRC=${crc} ${crcOk ? 'OK' : 'MISMATCH'})`;
+
+    el('media-img').classList.add('hidden');
+    el('media-aud').classList.add('hidden');
+    if (kv.k === 'ansi') {
+      el('media-viewer').textContent = new TextDecoder().decode(full);
+    } else if (kv.k === 'img') {
+      el('media-viewer').textContent = `${kv.t} (${totalLen} B)`;
+      el('media-img').src = URL.createObjectURL(new Blob([full]));
+      el('media-img').classList.remove('hidden');
+    } else {
+      el('media-viewer').textContent = `${kv.t} audio (${totalLen} B)`;
+      el('media-aud').src = URL.createObjectURL(new Blob([full]));
+      el('media-aud').classList.remove('hidden');
+    }
+  }
+
+  el('btn-load-media').onclick = () => loadMediaList().catch((e) => appendLog('line-err', e.message));
+  el('btn-media-upload').onclick = async () => {
+    try {
+      const kind = el('sel-media-kind').value;
+      const title = (el('txt-media-title').value.trim() || 'upload').replace(/[:|;]/g, '-');
+      const fileInput = el('file-media');
+      let bytes;
+      if (fileInput.files && fileInput.files[0]) {
+        bytes = new Uint8Array(await fileInput.files[0].arrayBuffer());
+      } else {
+        bytes = new TextEncoder().encode(el('txt-media-ansi').value);
+      }
+      if (!bytes.length || bytes.length > 4096) {
+        el('lbl-media-status').textContent = 'Size must be 1..4096 B';
+        return;
+      }
+      const crcHex = crc16Ccitt(bytes).toString(16).padStart(4, '0');
+      const startRes = await sendB1(`MEDIA_PUT_START:${kind}:${bytes.length}:${crcHex}:${title}`);
+      if (!startRes.ok) { el('lbl-media-status').textContent = startRes.payload; return; }
+      const kv = parseKvPayload(startRes.payload);
+      const slot = Number(kv.slot);
+      const totCh = Number(kv.ch);
+      for (let c = 1; c <= totCh; c++) {
+        el('lbl-media-status').textContent = `Uploading ${c}/${totCh}...`;
+        const b64 = bytesToB64(bytes.slice((c - 1) * 64, c * 64));
+        const putRes = await sendB1(`MEDIA_PUT_CHUNK:${slot}:${c}:${b64}`);
+        if (!putRes.ok) { el('lbl-media-status').textContent = putRes.payload; return; }
+      }
+      const endRes = await sendB1(`MEDIA_PUT_END:${slot}`);
+      el('lbl-media-status').textContent = endRes.ok ? `Uploaded ${endRes.payload}` : endRes.payload;
+      if (endRes.ok) loadMediaList();
+    } catch (e) {
+      appendLog('line-err', e.message);
+    }
+  };
 })();

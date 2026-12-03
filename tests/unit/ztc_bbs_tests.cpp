@@ -7,6 +7,7 @@
 #include "bbs/BbsCheckers.h"
 #include "bbs/BbsDoors.h"
 #include "bbs/BbsFeeds.h"
+#include "bbs/BbsMedia.h"
 #include "bbs/BbsModemFraming.h"
 #include "bbs/BbsLocation.h"
 #include "bbs/BbsText.h"
@@ -501,9 +502,9 @@ TEST(bbs_engine_client_b1_and_notify, "ZTC-BBS-005", "BbsEngine @B1: client prot
 	eng.handleMessage(alice, "alice", 1070, "@B1:READ:15:board:1:1", sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply).find("Client post") != std::string::npos);
 
-	// Phase 4 MEDIA_GET cleanly reports NOT_READY
-	eng.handleMessage(alice, "alice", 1075, "@B1:MEDIA_GET:16:1", sampleNode(), false, reply, sizeof(reply), nev);
-	CHECK(std::string(reply) == "@B1:ERR:16:0/0:NOT_READY");
+	// Unknown @B1: command cleanly reports UNKNOWN_CMD
+	eng.handleMessage(alice, "alice", 1075, "@B1:FUTURE_X:16:1", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:ERR:16:0/0:UNKNOWN_CMD");
 }
 
 TEST(bbs_prefs_and_cli_help, "ZTC-BBS-006", "prefs.json round-trips bbs{} and mc.bbs.* keys route to z.bbs.* with help under 158 bytes")
@@ -2165,4 +2166,172 @@ TEST(bbs_help_keeps_doors, "ZTC-BBS-052", "The help lists the door shortcuts in 
 		}
 		CHECK(r.size() <= 150);
 	}
+}
+
+TEST(bbs_media_codec, "ZTC-BBS-053", "BbsMedia CRC-16/CCITT, Base64 encode/decode, and kind parsing handle edge cases safely")
+{
+	const char *vec = "123456789";
+	CHECK(bbs::crc16Ccitt((const uint8_t *)vec, 9) == 0x29B1U);
+
+	uint8_t raw[64];
+	for (size_t i = 0; i < 64; i++) raw[i] = (uint8_t)(i * 3 + 7);
+	char b64[100] = "";
+	size_t blen = bbs::base64Encode(raw, 64, b64, sizeof(b64));
+	CHECK(blen == 88);
+
+	uint8_t dec[64] = {};
+	CHECK(bbs::base64Decode(b64, blen, dec, sizeof(dec)) == 64);
+	CHECK(memcmp(dec, raw, 64) == 0);
+	CHECK(bbs::base64Decode("!!!", 3, dec, sizeof(dec)) < 0);
+	CHECK(bbs::base64Decode("AAAA", 4, dec, 2) < 0);
+
+	uint8_t k = 0;
+	CHECK(bbs::parseMediaKind("ansi", k) && k == bbs::MEDIA_ANSI);
+	CHECK(bbs::parseMediaKind("img", k) && k == bbs::MEDIA_IMAGE);
+	CHECK(bbs::parseMediaKind("c2", k) && k == bbs::MEDIA_AUDIO);
+	CHECK(!bbs::parseMediaKind("exe", k));
+}
+
+TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upload validates completeness/CRC, persists across reload, and evicts oldest")
+{
+	MemBackend backend;
+	uint8_t alice[32];
+	makePub(0x91, alice);
+
+	uint8_t payload[140];
+	for (size_t i = 0; i < sizeof(payload); i++) payload[i] = (uint8_t)(i ^ 0x5A);
+	uint16_t crc = bbs::crc16Ccitt(payload, sizeof(payload));
+
+	uint32_t mid = 0;
+	{
+		bbs::BbsStore store;
+		CHECK(store.begin(&backend, bbs::LANG_EN));
+		// Seeded banner must exist at #1
+		CHECK(store.countMedia() == 1);
+
+		// Incomplete upload fails commit with -2
+		int slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE,
+						  sizeof(payload), crc, "Logo", 100);
+		CHECK(slot >= 0);
+		CHECK(store.putMediaChunk(slot, alice, 0, payload, 64));
+		int ec = 0;
+		CHECK(store.commitMediaUpload(slot, alice, 101, ec) == 0 && ec == -2);
+
+		// Bad CRC fails commit with -3
+		int slot2 = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE,
+						   sizeof(payload), (uint16_t)(crc ^ 1U), "BadCrc", 102);
+		CHECK(slot2 >= 0);
+		CHECK(store.putMediaChunk(slot2, alice, 0, payload, 64));
+		CHECK(store.putMediaChunk(slot2, alice, 1, payload + 64, 64));
+		CHECK(store.putMediaChunk(slot2, alice, 2, payload + 128, 12));
+		CHECK(store.commitMediaUpload(slot2, alice, 103, ec) == 0 && ec == -3);
+
+		// Complete valid upload succeeds
+		int slot3 = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE,
+						   sizeof(payload), crc, "Thumb", 104);
+		CHECK(slot3 >= 0);
+		CHECK(store.putMediaChunk(slot3, alice, 0, payload, 64));
+		CHECK(store.putMediaChunk(slot3, alice, 1, payload + 64, 64));
+		CHECK(store.putMediaChunk(slot3, alice, 2, payload + 128, 12));
+		mid = store.commitMediaUpload(slot3, alice, 105, ec);
+		CHECK(mid == 2 && ec == 0);
+
+		// Eviction when inserting > MAX_MEDIA_ITEMS keeps count == MAX_MEDIA_ITEMS
+		for (int n = 0; n < bbs::MAX_MEDIA_ITEMS; n++) {
+			uint8_t tiny[4] = { 1, 2, 3, (uint8_t)n };
+			uint16_t tcrc = bbs::crc16Ccitt(tiny, 4);
+			int s = store.beginMediaUpload(alice, "alice", bbs::MEDIA_AUDIO, 4, tcrc, "Clip", 200 + n);
+			CHECK(s >= 0 && store.putMediaChunk(s, alice, 0, tiny, 4));
+			CHECK(store.commitMediaUpload(s, alice, 200 + n, ec) > 0);
+		}
+		CHECK(store.countMedia() == bbs::MAX_MEDIA_ITEMS);
+		bbs::MediaRecord evicted{};
+		CHECK(!store.getMedia(1, evicted));
+	}
+
+	bbs::BbsStore reloaded;
+	CHECK(reloaded.begin(&backend, bbs::LANG_EN));
+	CHECK(reloaded.countMedia() == bbs::MAX_MEDIA_ITEMS);
+	bbs::MediaRecord list[4];
+	int tot = 0, tpg = 1;
+	int got = reloaded.listMediaPage(1, 4, list, tot, tpg);
+	CHECK(got == 4 && tot == bbs::MAX_MEDIA_ITEMS);
+	CHECK(reloaded.deleteMedia(list[0].id));
+	CHECK(reloaded.countMedia() == bbs::MAX_MEDIA_ITEMS - 1);
+}
+
+TEST(bbs_engine_media_protocol_and_text, "ZTC-BBS-055", "BbsEngine runs @B1:MEDIA_PUT/LIST/INFO/GET/DEL end-to-end and TEXT /media|/art")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+
+	uint8_t alice[32];
+	makePub(0x92, alice);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+
+	// Seeded banner via TEXT
+	eng.handleMessage(alice, "alice", 1000, "/media", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(strlen(reply) <= 150 && std::string(reply).find("ZephBBS Banner") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1005, "/art 1", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(strlen(reply) <= 150 && std::string(reply).find("ZEPHCORE BBS") != std::string::npos);
+
+	// Upload 80-byte binary image over @B1:
+	uint8_t img[80];
+	for (size_t i = 0; i < sizeof(img); i++) img[i] = (uint8_t)(i + 11);
+	uint16_t crc = bbs::crc16Ccitt(img, sizeof(img));
+	char start_cmd[80];
+	snprintf(start_cmd, sizeof(start_cmd), "@B1:MEDIA_PUT_START:1:img:80:%04x:Radar", (unsigned)crc);
+	eng.handleMessage(alice, "alice", 1010, start_cmd, sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("@B1:OK:1:1/1:slot=0;ch=2", 0) == 0);
+
+	char b64_1[96], b64_2[32], chunk_cmd[140];
+	bbs::base64Encode(img, 64, b64_1, sizeof(b64_1));
+	bbs::base64Encode(img + 64, 16, b64_2, sizeof(b64_2));
+	snprintf(chunk_cmd, sizeof(chunk_cmd), "@B1:MEDIA_PUT_CHUNK:2:0:1:%s", b64_1);
+	eng.handleMessage(alice, "alice", 1011, chunk_cmd, sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:2:1/1:ok=1");
+	snprintf(chunk_cmd, sizeof(chunk_cmd), "@B1:MEDIA_PUT_CHUNK:3:0:2:%s", b64_2);
+	eng.handleMessage(alice, "alice", 1012, chunk_cmd, sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:3:1/1:ok=2");
+
+	eng.handleMessage(alice, "alice", 1013, "@B1:MEDIA_PUT_END:4:0", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:4:1/1:id=2");
+
+	// List, Info, Get + reassemble + CRC check, then Del
+	eng.handleMessage(alice, "alice", 1015, "@B1:MEDIA_LIST:5:1", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("2:img:80:2:Radar") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1016, "@B1:MEDIA_INFO:6:2", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("k=img;sz=80;ch=2") != std::string::npos);
+
+	uint8_t reassembled[80] = {};
+	eng.handleMessage(alice, "alice", 1017, "@B1:MEDIA_GET:7:2:1", sampleNode(), false, reply, sizeof(reply), nev);
+	const char *p1 = strstr(reply, ":1/2:");
+	CHECK(p1 != nullptr && bbs::base64Decode(p1 + 5, strlen(p1 + 5), reassembled, 64) == 64);
+
+	eng.handleMessage(alice, "alice", 1018, "@B1:MEDIA_GET:8:2:2", sampleNode(), false, reply, sizeof(reply), nev);
+	const char *p2 = strstr(reply, ":2/2:");
+	CHECK(p2 != nullptr && bbs::base64Decode(p2 + 5, strlen(p2 + 5), reassembled + 64, 16) == 16);
+	CHECK(memcmp(reassembled, img, 80) == 0);
+
+	eng.handleMessage(alice, "alice", 1020, "@B1:MEDIA_DEL:9:2", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:9:1/1:deleted");
+}
+
+TEST(bbs_media_cli, "ZTC-BBS-056", "mc.bbs.media and mc.bbs.media.del route cleanly and fit remote help replies")
+{
+	char out[161] = "";
+	char routed[64] = "";
+	CHECK(zcmd::route("mc.bbs.media", true, false, true, routed, sizeof(routed)) == zcmd::Route::Ready);
+	CHECK(std::string(routed) == "get z.bbs.media");
+	CHECK(zcmd::route("mc.bbs.media.del 2", true, false, true, routed, sizeof(routed)) == zcmd::Route::Ready);
+	CHECK(std::string(routed) == "set z.bbs.media.del 2");
+	CHECK(zcmd::helpReply("help mc.bbs.media", true, out, sizeof(out), false));
+	CHECK(strlen(out) < 158);
 }
