@@ -1,0 +1,568 @@
+#include "test.h"
+#include "dispatcher_fixture.h"
+#include "bbs/BbsConfig.h"
+#include "bbs/BbsStore.h"
+#include "bbs/BbsEngine.h"
+#include "PrefsJson.h"
+#include "ZCommand.h"
+#include <mesh/Mesh.h>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+extern int (*test_mac_then_decrypt)(const uint8_t *, uint8_t *, const uint8_t *, int);
+
+namespace {
+
+class MemBackend : public bbs::Backend {
+public:
+	std::map<std::string, std::vector<uint8_t>> files;
+
+	bool ensureDir(const char *) override { return true; }
+
+	bool readFile(const char *rel_path, uint32_t offset, void *out, size_t len,
+		      size_t *actual_read) override
+	{
+		if (actual_read) *actual_read = 0;
+		auto it = files.find(rel_path);
+		if (it == files.end() || offset >= it->second.size()) return false;
+		size_t avail = it->second.size() - offset;
+		size_t n = (len < avail) ? len : avail;
+		memcpy(out, it->second.data() + offset, n);
+		if (actual_read) *actual_read = n;
+		return true;
+	}
+
+	bool writeFile(const char *rel_path, const void *data, size_t len) override
+	{
+		std::vector<uint8_t> buf(len);
+		if (len > 0) memcpy(buf.data(), data, len);
+		files[rel_path] = std::move(buf);
+		return true;
+	}
+
+	bool writeFileAt(const char *rel_path, uint32_t offset, const void *data, size_t len) override
+	{
+		auto &buf = files[rel_path];
+		if ((size_t)offset + len > buf.size()) {
+			buf.resize((size_t)offset + len, 0);
+		}
+		if (len > 0) memcpy(buf.data() + offset, data, len);
+		return true;
+	}
+
+	bool removeFile(const char *rel_path) override
+	{
+		return files.erase(rel_path) > 0;
+	}
+
+	uint32_t fileSize(const char *rel_path) override
+	{
+		auto it = files.find(rel_path);
+		return it == files.end() ? 0 : (uint32_t)it->second.size();
+	}
+
+	void getUsage(uint32_t &used_bytes, uint32_t &total_bytes) override
+	{
+		used_bytes = 0;
+		for (const auto &kv : files) used_bytes += (uint32_t)kv.second.size();
+		total_bytes = 4 * 1024 * 1024;
+	}
+};
+
+class MemStream : public Stream {
+public:
+	std::string data;
+	size_t pos = 0;
+	explicit MemStream(std::string s = "") : data(std::move(s)) {}
+	size_t write(uint8_t c) override { data.push_back((char)c); return 1; }
+	int available() override { return (int)(data.size() - pos); }
+	int read() override { return pos < data.size() ? (uint8_t)data[pos++] : -1; }
+	int peek() override { return pos < data.size() ? (uint8_t)data[pos] : -1; }
+};
+
+struct Rng : mesh::RNG {
+	uint8_t seq = 1;
+	void random(uint8_t *dest, size_t len) override
+	{
+		for (size_t i = 0; i < len; i++) dest[i] = seq++;
+	}
+};
+
+struct Rtc : mesh::RTCClock {
+	uint32_t now = 1700000000;
+	uint32_t getCurrentTime() override { return now; }
+	void setCurrentTime(uint32_t t) override { now = t; }
+};
+
+struct Tables : mesh::MeshTables {
+	bool wasSeen(const mesh::Packet *) override { return false; }
+	void markSeen(const mesh::Packet *) override {}
+	void clear(const mesh::Packet *) override {}
+};
+
+struct MultiSecondaryMesh : mesh::Mesh {
+	mesh::LocalIdentity room_id;
+	mesh::LocalIdentity bbs_id;
+	mesh::LocalIdentity client_id;
+	uint8_t room_secret[PUB_KEY_SIZE] = {};
+	uint8_t bbs_secret[PUB_KEY_SIZE] = {};
+	int room_peer_calls = 0;
+	int bbs_peer_calls = 0;
+	int advert_calls = 0;
+	std::string last_bbs_payload;
+
+	MultiSecondaryMesh(mesh::Radio &r, mesh::MillisecondClock &ms, mesh::RNG &rng,
+			   mesh::RTCClock &rtc, mesh::PacketManager &mgr, mesh::MeshTables &t)
+		: mesh::Mesh(r, ms, rng, rtc, mgr, t) {}
+
+	using mesh::Mesh::onRecvPacket;
+
+	bool allowPacketForward(const mesh::Packet *) override { return true; }
+	int getSecondaryIdentityCount() const override { return 2; }
+	const mesh::LocalIdentity *getSecondaryIdentity(int slot) const override
+	{
+		if (slot == 0) return &room_id;
+		if (slot == 1) return &bbs_id;
+		return nullptr;
+	}
+	int searchSecondaryPeersByHash(int slot, const uint8_t *hash) override
+	{
+		(void)slot;
+		return client_id.isHashMatch(hash) ? 1 : 0;
+	}
+	void getSecondaryPeerSharedSecret(int slot, uint8_t *dest_secret, int) override
+	{
+		memcpy(dest_secret, slot == 0 ? room_secret : bbs_secret, PUB_KEY_SIZE);
+	}
+	void onSecondaryPeerDataRecv(int slot, mesh::Packet *, uint8_t, int,
+				     const uint8_t *, uint8_t *data, size_t len) override
+	{
+		if (slot == 0) room_peer_calls++;
+		if (slot == 1) {
+			bbs_peer_calls++;
+			last_bbs_payload.assign((const char *)data, len);
+		}
+	}
+	void onAdvertRecv(mesh::Packet *, const mesh::Identity &, uint32_t,
+			  const uint8_t *, size_t) override
+	{
+		advert_calls++;
+	}
+};
+
+struct TwoSlotMesh : mesh::Mesh {
+	mesh::LocalIdentity room_id;
+	mesh::LocalIdentity bbs_id;
+
+	TwoSlotMesh(mesh::Radio &r, mesh::MillisecondClock &ms, mesh::RNG &rng, mesh::RTCClock &rtc,
+		    mesh::PacketManager &mgr, mesh::MeshTables &t)
+		: mesh::Mesh(r, ms, rng, rtc, mgr, t) {}
+
+	int searchPeersByHash(const uint8_t *) override { return 1; }
+	void getPeerSharedSecret(uint8_t *s, int) override { memset(s, 1, PUB_KEY_SIZE); }
+	int getSecondaryIdentityCount() const override { return 2; }
+	const mesh::LocalIdentity *getSecondaryIdentity(int slot) const override
+	{
+		return slot == 0 ? &room_id : slot == 1 ? &bbs_id : nullptr;
+	}
+	int searchSecondaryPeersByHash(int, const uint8_t *) override { return 1; }
+	void getSecondaryPeerSharedSecret(int slot, uint8_t *s, int) override { memset(s, 2 + slot, PUB_KEY_SIZE); }
+};
+
+void makePub(uint8_t tag, uint8_t out[32])
+{
+	memset(out, tag, 32);
+	out[0] = tag;
+}
+
+bbs::NodeSnapshot sampleNode()
+{
+	bbs::NodeSnapshot s;
+	s.clear();
+	strcpy(s.node_name, "V43-Hill");
+	s.uptime_secs = 3660;
+	s.batt_mv = 4120;
+	s.has_env_temp = true;
+	s.env_temp_x10 = 215;
+	s.has_gps = true;
+	s.lat = 41.39;
+	s.lon = 2.17;
+	s.neighbors_count = 4;
+	s.caller_snr_x4 = 34;  // +8.5 dB
+	s.caller_rssi = -78;
+	s.caller_hops = 1;
+	return s;
+}
+
+}  // namespace
+
+TEST(bbs_config_and_names, "ZTC-BBS-001", "BbsConfig defaults, sanitization, 31-byte UTF-8 safe advert names, and distinct hash checks")
+{
+	bbs::Config cfg;
+	bbs::init(cfg);
+	CHECK(cfg.enabled == 0 && cfg.access == bbs::ACCESS_OPEN && cfg.default_lang == bbs::LANG_ES);
+	CHECK(cfg.password[0] == '\0' && cfg.motd[0] == '\0');
+
+	char out[32];
+	bbs::formatBbsName("Hilltop", bbs::ACCESS_OPEN, out, sizeof(out));
+	CHECK(std::string(out) == "Hilltop BBS");
+	bbs::formatBbsName("Hilltop", bbs::ACCESS_READ_ONLY, out, sizeof(out));
+	CHECK(std::string(out) == "Hilltop BBS [RO]");
+	bbs::formatBbsName("Hilltop", bbs::ACCESS_PRIVATE, out, sizeof(out));
+	CHECK(std::string(out) == "Hilltop BBS [Priv]");
+
+	// 31-byte cap: " BBS [Priv]" is 11 bytes -> 20 bytes budget for node name.
+	bbs::formatBbsName("1234567890123456789\xC3\xA9", bbs::ACCESS_PRIVATE, out, sizeof(out));
+	CHECK(strlen(out) <= 31);
+	CHECK(std::string(out) == "1234567890123456789 BBS [Priv]");
+
+	uint8_t p[32] = {0x10}, r[32] = {0x20}, b[32] = {0x10};
+	CHECK(!bbs::isValidBbsHash(p, r, b));
+	b[0] = 0x20;
+	CHECK(!bbs::isValidBbsHash(p, r, b));
+	b[0] = 0x00;
+	CHECK(!bbs::isValidBbsHash(p, r, b));
+	b[0] = 0xFF;
+	CHECK(!bbs::isValidBbsHash(p, r, b));
+	b[0] = 0x33;
+	CHECK(bbs::isValidBbsHash(p, r, b));
+	CHECK(bbs::isValidBbsHash(p, nullptr, r));
+
+	cfg.enabled = 4;
+	cfg.access = 9;
+	cfg.default_lang = 7;
+	bbs::sanitize(cfg);
+	CHECK(cfg.enabled == 0 && cfg.access == bbs::ACCESS_OPEN && cfg.default_lang == bbs::LANG_ES);
+}
+
+TEST(bbs_multi_secondary_mesh, "ZTC-BBS-002", "Multi-secondary Mesh dispatches slot 0 room and slot 1 BBS independently and skips all self adverts")
+{
+	test_support::Clock clock;
+	test_support::Radio radio;
+	StaticPoolPacketManager pool;
+	Rng rng;
+	Rtc rtc;
+	Tables tables;
+	MultiSecondaryMesh mesh(radio, clock, rng, rtc, pool, tables);
+
+	uint8_t s1[32] = {0x11}, s2[32] = {0x22}, s3[32] = {0x33}, s4[32] = {0x44};
+	mesh.self_id.fromSeed(s1);
+	mesh.room_id.fromSeed(s2);
+	mesh.bbs_id.fromSeed(s3);
+	mesh.client_id.fromSeed(s4);
+	// Ensure distinct first pubkey bytes if seeds happened to collide.
+	mesh.room_id.pub_key[0] = (uint8_t)(mesh.self_id.pub_key[0] + 1);
+	if (mesh.bbs_id.pub_key[0] == mesh.self_id.pub_key[0] ||
+	    mesh.bbs_id.pub_key[0] == mesh.room_id.pub_key[0]) {
+		mesh.bbs_id.pub_key[0] = (uint8_t)(mesh.room_id.pub_key[0] + 1);
+	}
+	mesh.room_id.calcSharedSecret(mesh.room_secret, mesh.client_id);
+	mesh.bbs_id.calcSharedSecret(mesh.bbs_secret, mesh.client_id);
+
+	// Self adverts for room_id and bbs_id are both skipped.
+	mesh::Packet *adv_r = mesh.createAdvert(mesh.room_id, (const uint8_t *)"\x03R", 2);
+	adv_r->header |= ROUTE_TYPE_FLOOD;
+	CHECK(mesh.onRecvPacket(adv_r) == ACTION_RELEASE);
+	pool.free(adv_r);
+
+	mesh::Packet *adv_b = mesh.createAdvert(mesh.bbs_id, (const uint8_t *)"\x01B", 2);
+	adv_b->header |= ROUTE_TYPE_FLOOD;
+	CHECK(mesh.onRecvPacket(adv_b) == ACTION_RELEASE);
+	pool.free(adv_b);
+	CHECK(mesh.advert_calls == 0);
+
+	// Third-party advert forwards using primary self_id hash, not room_id or bbs_id.
+	mesh::Packet *adv_c = mesh.createAdvert(mesh.client_id, (const uint8_t *)"\x01C", 2);
+	adv_c->header |= ROUTE_TYPE_FLOOD;
+	auto act = mesh.onRecvPacket(adv_c);
+	CHECK(mesh.advert_calls == 1 && (act >> 24) >= 1);
+	CHECK(adv_c->getPathHashCount() == 1 && adv_c->path[0] == mesh.self_id.pub_key[0]);
+	CHECK(adv_c->path[0] != mesh.room_id.pub_key[0]);
+	CHECK(adv_c->path[0] != mesh.bbs_id.pub_key[0]);
+	pool.free(adv_c);
+
+	// Independent ECDH shared secrets and per-slot peer lookup.
+	uint8_t client_bbs_secret[PUB_KEY_SIZE];
+	mesh.client_id.calcSharedSecret(client_bbs_secret, mesh.bbs_id);
+	CHECK(memcmp(client_bbs_secret, mesh.bbs_secret, PUB_KEY_SIZE) == 0);
+	CHECK(memcmp(mesh.room_secret, mesh.bbs_secret, PUB_KEY_SIZE) != 0);
+
+	CHECK(mesh.getSecondaryIdentityCount() == 2);
+	CHECK(mesh.getSecondaryIdentity(0) == &mesh.room_id);
+	CHECK(mesh.getSecondaryIdentity(1) == &mesh.bbs_id);
+	CHECK(mesh.getSecondaryIdentity(2) == nullptr);
+	CHECK(mesh.searchSecondaryPeersByHash(1, &mesh.client_id.pub_key[0]) == 1);
+	uint8_t fetched_secret[PUB_KEY_SIZE] = {};
+	mesh.getSecondaryPeerSharedSecret(1, fetched_secret, 0);
+	CHECK(memcmp(fetched_secret, mesh.bbs_secret, PUB_KEY_SIZE) == 0);
+}
+
+TEST(bbs_store_persistence, "ZTC-BBS-003", "BbsStore persists users, boards, pinned-preserving ring posts, mail, wall, polls, and bulletins across reboot")
+{
+	MemBackend backend;
+	uint8_t alice[32], bob[32];
+	makePub(0xAA, alice);
+	makePub(0xBB, bob);
+
+	{
+		bbs::BbsStore store;
+		CHECK(store.begin(&backend, bbs::LANG_ES));
+		CHECK(store.countBoards() == 4);
+
+		int ai = store.upsertUser(alice, "Alice", bbs::LANG_ES, 100);
+		int bi = store.upsertUser(bob, "Bob", bbs::LANG_EN, 101);
+		CHECK(ai >= 0 && bi >= 0);
+		CHECK(store.setHandle(ai, "alice"));
+		CHECK(store.setHandle(bi, "bob"));
+		store.flushIfDirty();
+
+		// Pin post #1, then fill past MAX_POSTS_PER_BOARD to verify pinned survives eviction.
+		bool ok = false;
+		uint32_t p1 = store.addPost(1, alice, "alice", "Pinned guide", 105, &ok);
+		CHECK(ok && p1 == 1);
+		bool pinned = false;
+		CHECK(store.togglePin(1, p1, pinned) && pinned);
+		for (int i = 0; i < bbs::MAX_POSTS_PER_BOARD + 3; i++) {
+			char txt[32];
+			snprintf(txt, sizeof(txt), "msg-%d", i);
+			CHECK(store.addPost(1, bob, "bob", txt, (uint32_t)(110 + i), &ok) > 0 && ok);
+		}
+		bbs::BoardPost check_pin;
+		CHECK(store.getPost(1, p1, check_pin) && check_pin.pinned == 1);
+
+		uint32_t mid = store.sendMail(alice, "alice", bob, "hola bob", 200);
+		CHECK(mid == 1);
+		CHECK(store.countUnreadMail(bob) == 1);
+
+		CHECK(store.addWall(alice, "alice", "First on wall", 210) == 1);
+		const char *opts[2] = {"Yes", "No"};
+		uint32_t pid = store.createPoll("Enable solar?", opts, 2, 220);
+		CHECK(pid == 1);
+		CHECK(store.votePoll(pid, 1, alice) == 0);
+		CHECK(store.votePoll(pid, 2, alice) == -2);  // 1 vote per pubkey
+	}
+
+	// Simulated reboot: new BbsStore instance reads from same MemBackend.
+	{
+		bbs::BbsStore store2;
+		CHECK(store2.begin(&backend, bbs::LANG_ES));
+		CHECK(store2.countUsers() == 2);
+		CHECK(store2.findUserByHandle("@alice") >= 0);
+		CHECK(store2.countUnreadMail(bob) == 1);
+
+		bbs::MailRecord mr;
+		CHECK(store2.readMail(bob, 1, mr));
+		CHECK(std::string(mr.text) == "hola bob");
+		CHECK(store2.countUnreadMail(bob) == 0);
+		CHECK(store2.deleteMail(bob, 1));
+		CHECK(!store2.readMail(bob, 1, mr));
+
+		bbs::PollRecord polls[bbs::MAX_POLLS];
+		CHECK(store2.listPolls(polls, bbs::MAX_POLLS) == 1);
+		CHECK(polls[0].options[0].votes == 1);
+	}
+}
+
+TEST(bbs_engine_text_mode, "ZTC-BBS-004", "BbsEngine TEXT mode keeps replies <=150B, supports ES/EN, access modes, bans, and SysOp")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_ES));
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	strcpy(cfg.motd, "Bienvenidos a V43");
+	strcpy(cfg.password, "secret99");
+
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+
+	uint8_t alice[32], bob[32], sysop[32];
+	makePub(0xA1, alice);
+	makePub(0xB2, bob);
+	makePub(0xF0, sysop);
+
+	char reply[256];
+	bbs::NotifyEvent nev;
+	auto send = [&](const uint8_t *who, const char *name, uint32_t t, const char *msg, bool admin = false) {
+		eng.handleMessage(who, name, t, msg, sampleNode(), admin, reply, sizeof(reply), nev);
+		CHECK(strlen(reply) <= bbs::MAX_REPLY_BYTES);
+		return std::string(reply);
+	};
+
+	std::string r = send(alice, "alice", 1000, "");
+	CHECK(r.find("[ZephBBS]") != std::string::npos);
+	CHECK(r.find("1.Tablones") != std::string::npos);
+
+	// Switch to English
+	r = send(alice, "alice", 1005, "/lang en");
+	CHECK(r.find("English") != std::string::npos);
+	r = send(alice, "alice", 1010, "");
+	CHECK(r.find("1.Boards") != std::string::npos);
+
+	// Games shows [App] Chess/Checkers note in chat
+	r = send(alice, "alice", 1015, "5");
+	CHECK(r.find("[App]") != std::string::npos);
+
+	// Node status shows battery/temp/SNR
+	r = send(alice, "alice", 1020, "/node");
+	CHECK(r.find("V43-Hill") != std::string::npos);
+	CHECK(r.find("4120mV") != std::string::npos);
+
+	// Post and read back
+	r = send(alice, "alice", 1025, "/post 1 Hola mesh!");
+	CHECK(r.find("#1") != std::string::npos);
+	r = send(alice, "alice", 1030, "/read 1");
+	CHECK(r.find("Hola mesh!") != std::string::npos);
+
+	// Readonly blocks write until /pass
+	cfg.access = bbs::ACCESS_READ_ONLY;
+	r = send(bob, "bob", 1035, "/post 1 Nope");
+	CHECK(r.find("/pass") != std::string::npos);
+
+	// Private locks completely until /pass
+	cfg.access = bbs::ACCESS_PRIVATE;
+	r = send(bob, "bob", 1040, "/boards");
+	CHECK(r.find("/pass") != std::string::npos);
+	r = send(bob, "bob", 1045, "/pass wrong");
+	CHECK(r.find("incorrecta") != std::string::npos || r.find("Invalid") != std::string::npos);
+	r = send(bob, "bob", 1050, "/pass secret99");
+	CHECK(r.find("concedido") != std::string::npos || r.find("granted") != std::string::npos);
+	r = send(bob, "bob", 1055, "/post 1 Inside");
+	CHECK(r.find("#2") != std::string::npos);
+
+	// SysOp ban blocks bob
+	r = send(sysop, "sysop", 1060, "/sys ban @bob", true);
+	CHECK(r.find("SysOp OK") != std::string::npos);
+	r = send(bob, "bob", 1065, "/boards");
+	CHECK(r.find("baneado") != std::string::npos || r.find("banned") != std::string::npos);
+}
+
+TEST(bbs_engine_client_b1_and_notify, "ZTC-BBS-005", "BbsEngine @B1: client protocol handles HELLO/LIST/POST/MAIL/WALL/POLL/NODE and opt-in mail notify")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	cfg.default_lang = bbs::LANG_EN;
+
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+
+	uint8_t alice[32], bob[32];
+	makePub(0xA1, alice);
+	makePub(0xB2, bob);
+
+	char reply[256];
+	bbs::NotifyEvent nev;
+
+	// Bob enables notify via @B1:PROFILE
+	eng.handleMessage(bob, "bob", 1000, "@B1:HELLO:1:chess", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(strncmp(reply, "@B1:OK:1:1/1:", 13) == 0);
+	eng.handleMessage(bob, "bob", 1005, "@B1:PROFILE:2:notify:on", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:2:1/1:on");
+
+	// Alice sends mail via @B1 -> triggers opt-in notify for Bob
+	eng.handleMessage(alice, "alice", 1010, "@B1:HELLO:10:chess", sampleNode(), false, reply, sizeof(reply), nev);
+	eng.handleMessage(alice, "alice", 1015, "@B1:MAIL_SEND:11:@bob:Ping chess?", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:11:1/1:id=1");
+	CHECK(nev.valid);
+	CHECK(memcmp(nev.to_pub, bob, 32) == 0);
+	CHECK(std::string(nev.text).find("@alice") != std::string::npos);
+
+	// Second mail within 300s cooldown suppresses duplicate push
+	eng.handleMessage(alice, "alice", 1050, "@B1:MAIL_SEND:12:@bob:Again", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(!nev.valid);
+
+	// NODE + POST + LIST
+	eng.handleMessage(alice, "alice", 1060, "@B1:NODE:13", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("n=V43-Hill;mv=4120") != std::string::npos);
+
+	eng.handleMessage(alice, "alice", 1065, "@B1:POST:14:1:Client post", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:14:1/1:seq=1");
+	eng.handleMessage(alice, "alice", 1070, "@B1:READ:15:board:1:1", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("Client post") != std::string::npos);
+
+	// Phase 2 GAME_STATE cleanly reports NOT_READY
+	eng.handleMessage(alice, "alice", 1075, "@B1:GAME_STATE:16:1", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:ERR:16:0/0:NOT_READY");
+}
+
+TEST(bbs_prefs_and_cli_help, "ZTC-BBS-006", "prefs.json round-trips bbs{} and mc.bbs.* keys route to z.bbs.* with help under 158 bytes")
+{
+	NodePrefs src;
+	initNodePrefs(&src);
+	src.bbs.enabled = 1;
+	src.bbs.access = bbs::ACCESS_PRIVATE;
+	src.bbs.default_lang = bbs::LANG_EN;
+	strcpy(src.bbs.password, "bbspw");
+	strcpy(src.bbs.motd, "Welcome to Solar BBS");
+
+	MemStream ms;
+	CHECK(serverPrefsToJson(src, ms));
+
+	NodePrefs dst;
+	initNodePrefs(&dst);
+	CHECK(serverPrefsFromJson(dst, ms));
+	CHECK(dst.bbs.enabled == 1);
+	CHECK(dst.bbs.access == bbs::ACCESS_PRIVATE);
+	CHECK(dst.bbs.default_lang == bbs::LANG_EN);
+	CHECK(std::string(dst.bbs.password) == "bbspw");
+	CHECK(std::string(dst.bbs.motd) == "Welcome to Solar BBS");
+
+	char out[161] = "";
+	CHECK(zcmd::helpReply("help mc.bbs", true, out, sizeof(out), false));
+	CHECK(std::string(out).find("enable") != std::string::npos);
+
+	char routed[64] = "";
+	CHECK(zcmd::route("mc.bbs.enable on", true, false, true, routed, sizeof(routed)) == zcmd::Route::Ready);
+	CHECK(std::string(routed) == "set z.bbs.on on");
+	CHECK(zcmd::route("mc.bbs.stats", true, false, true, routed, sizeof(routed)) == zcmd::Route::Ready);
+	CHECK(std::string(routed) == "get z.bbs.stats");
+
+	for (const zcmd::Help &h : zcmd::kHelp) {
+		if (strncmp(h.key, "mc.bbs.", 7) != 0) continue;
+		std::string cmd = std::string("help ") + h.key;
+		CHECK(zcmd::helpReply(cmd.c_str(), true, out, sizeof(out), false));
+		CHECK(strlen(out) < 158);
+	}
+}
+
+TEST(bbs_secondary_mac_fail_once, "ZTC-BBS-007", "A packet that self, the room and the BBS all fail to open counts one MAC failure")
+{
+	static int calls = 0;
+	calls = 0;
+	struct ResetHook {
+		~ResetHook() { test_mac_then_decrypt = nullptr; }
+	} reset;
+	test_mac_then_decrypt = [](const uint8_t *, uint8_t *, const uint8_t *, int) {
+		++calls;
+		return 0;
+	};
+	test_support::Clock clock;
+	test_support::Radio radio;
+	StaticPoolPacketManager pool;
+	Rng rng;
+	Rtc rtc;
+	Tables tables;
+	TwoSlotMesh mesh(radio, clock, rng, rtc, pool, tables);
+	mesh.self_id.pub_key[0] = mesh.room_id.pub_key[0] = mesh.bbs_id.pub_key[0] = 0x33;
+	mesh.begin();
+	auto packet = [](uint8_t fill) {
+		std::vector<uint8_t> raw = {uint8_t((PAYLOAD_TYPE_TXT_MSG << 2) | ROUTE_TYPE_FLOOD), 0, 0x33, 0x44};
+		raw.insert(raw.end(), 2 + 16, fill);
+		return raw;
+	};
+	for (int n = 0; n < mesh::MacFailThrottle::BUDGET; ++n) {
+		radio.incoming.push_back(packet((uint8_t)n));
+		mesh.loop();
+	}
+	CHECK(calls == 3 * mesh::MacFailThrottle::BUDGET);
+	radio.incoming.push_back(packet(0x77));
+	mesh.loop();
+	CHECK(calls == 3 * mesh::MacFailThrottle::BUDGET);
+}

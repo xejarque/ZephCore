@@ -15,6 +15,7 @@
 #include "PingBot.h"
 #include "McFirewall.h"
 #include "VirtualRoom.h"
+#include "bbs/BbsConfig.h"
 #ifdef CONFIG_ZEPHTACORE_MESHTASTIC
 #include "meshtastic/MtConfig.h"
 #endif
@@ -267,6 +268,7 @@ struct NodePrefs {
 	fw::Prefs fw;                   // MeshCore receive limits (repeater); prefs.json zc{} fw_*
 	fw::Prefs mtfw;                 // the same for Meshtastic (repeater); prefs.json zc{} mfw_*
 	vroom::Config vroom;            // virtual room server in repeater; prefs.json z_room{}
+	bbs::Config bbs;                // repeater-native BBS; prefs.json bbs{}
 #ifdef CONFIG_ZEPHTACORE_MESHTASTIC
 	/* The Meshtastic side of Zephtacore; prefs.json mt{} (ztc ADR 0013). */
 	mt::RepeaterPrefs mt;
@@ -484,6 +486,7 @@ static inline void sanitizeNodePrefs(NodePrefs* p) {
 	/* ZTC: sanitize fork sub-structs and wake-capped auto_shutdown_mv */
 	ping::sanitize(p->ping);
 	vroom::sanitize(p->vroom);
+	bbs::sanitize(p->bbs);
 #ifdef CONFIG_ZEPHTACORE_MESHTASTIC
 	mt::sanitize(p->mt);
 #endif
@@ -568,6 +571,7 @@ static inline void initNodePrefs(NodePrefs* prefs) {
 	/* ZTC: fork defaults (ping, virtual room, Meshtastic, role-scoped auto_shutdown) */
 	ping::setDefaults(prefs->ping);
 	vroom::init(prefs->vroom);
+	bbs::init(prefs->bbs);
 #ifdef CONFIG_ZEPHTACORE_MESHTASTIC
 #ifdef CONFIG_ZEPHTACORE_MT_HOP_LIMIT
 	const uint8_t mt_hops = CONFIG_ZEPHTACORE_MT_HOP_LIMIT;

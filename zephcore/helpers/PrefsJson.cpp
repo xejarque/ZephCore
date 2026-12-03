@@ -280,6 +280,7 @@ class ServerJson : public ConfigSerializer {
 	VRoomJson _vroom;  /* ZTC */
 	PowerJson _power;
 	ZcServerJson _zc;
+	BbsJson _bbs;      /* ZTC */
 #ifdef CONFIG_ZEPHTACORE_MESHTASTIC
 	MtJson _mt;        /* ZTC */
 #endif
@@ -300,6 +301,7 @@ protected:
 		def("repeat", _repeat);
 		def("room", _room);
 		def("z_room", _vroom);  /* ZTC */
+		def("bbs", _bbs);       /* ZTC */
 		def("power", _power);
 		def("zc", _zc);
 #ifdef CONFIG_ZEPHTACORE_MESHTASTIC
@@ -310,6 +312,7 @@ protected:
 public:
 	explicit ServerJson(NodePrefs *p)
 		: _p(p), _radio(p), _gps(p), _repeat(p), _room(p), _vroom(p), _power(p), _zc(p)
+		, _bbs(p)  /* ZTC */
 #ifdef CONFIG_ZEPHTACORE_MESHTASTIC
 		, _mt(p)
 #endif

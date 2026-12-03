@@ -1,0 +1,139 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * BbsStore - persistent binary store for Repeater BBS over an abstract Backend.
+ *
+ * Host-tested, zero Zephyr dependencies, zero heap allocations.
+ */
+
+#pragma once
+
+#include "BbsTypes.h"
+
+namespace bbs {
+
+class Backend {
+public:
+	virtual ~Backend() = default;
+	virtual bool ensureDir(const char* rel_dir) = 0;
+	virtual bool readFile(const char* rel_path, uint32_t offset, void* out, size_t len,
+			      size_t* actual_read = nullptr) = 0;
+	virtual bool writeFile(const char* rel_path, const void* data, size_t len) = 0;
+	virtual bool writeFileAt(const char* rel_path, uint32_t offset, const void* data, size_t len) = 0;
+	virtual bool removeFile(const char* rel_path) = 0;
+	virtual uint32_t fileSize(const char* rel_path) = 0;
+	virtual void getUsage(uint32_t& used_bytes, uint32_t& total_bytes) = 0;
+};
+
+struct FileHeader {
+	uint32_t magic;
+	uint16_t version;
+	uint16_t count;
+	uint32_t next_id;
+};
+
+class BbsStore {
+public:
+	static constexpr uint32_t FILE_MAGIC = 0x5A424253;  // "ZBBS"
+	static constexpr uint16_t SCHEMA_VERSION = 1;
+
+	BbsStore();
+
+	bool begin(Backend* backend, uint8_t default_lang);
+	void seedDefaults(uint8_t default_lang);
+	void flushIfDirty();
+
+	/* Users */
+	int findUserByPubKey(const uint8_t* pubkey) const;
+	int findUserByHandle(const char* handle) const;
+	int findUserByPrefix(const uint8_t* prefix, size_t prefix_len) const;
+	int findUserByHexPrefix(const char* hex) const;
+	const UserRecord* getUser(int idx) const;
+	UserRecord* getUserMut(int idx);
+	int upsertUser(const uint8_t* pubkey, const char* default_name, uint8_t default_lang,
+		       uint32_t now, bool* is_new = nullptr);
+	bool setHandle(int idx, const char* handle);
+	bool setBio(int idx, const char* bio);
+	bool setLang(int idx, uint8_t lang);
+	bool setNotify(int idx, bool enabled);
+	bool setSysOp(int idx, bool sysop);
+	bool setBanned(const uint8_t* prefix, size_t prefix_len, bool banned);
+	void markUsersDirty() { _users_dirty = true; }
+	int countUsers() const;
+	int listUsersPage(int page, int per_page, int* out_indices, int& total_pages) const;
+
+	/* Boards & Posts */
+	int countBoards() const;
+	const BoardMeta* getBoard(int idx) const;
+	int findBoardIndex(uint8_t board_id) const;
+	int addBoard(const char* name);
+	uint32_t addPost(uint8_t board_id, const uint8_t* author_pub, const char* author_name,
+			 const char* text, uint32_t now, bool* ok = nullptr);
+	int listPostsPage(uint8_t board_id, int page, int per_page, BoardPost* out_posts,
+			  int& total_posts, int& total_pages);
+	bool getPost(uint8_t board_id, uint32_t seq, BoardPost& out);
+	bool deletePost(uint8_t board_id, uint32_t seq);
+	bool togglePin(uint8_t board_id, uint32_t seq, bool& pinned_out);
+
+	/* Private Mail */
+	uint32_t sendMail(const uint8_t* from_pub, const char* from_name,
+			  const uint8_t* to_pub, const char* text, uint32_t now);
+	uint16_t countUnreadMail(const uint8_t* to_pub);
+	int listInboxPage(const uint8_t* to_pub, int page, int per_page, MailRecord* out_mail,
+			  int& total_mail, int& total_pages);
+	bool readMail(const uint8_t* to_pub, uint32_t mail_id, MailRecord& out);
+	bool deleteMail(const uint8_t* to_pub, uint32_t mail_id);
+
+	/* Wall */
+	uint32_t addWall(const uint8_t* author_pub, const char* author_name,
+			 const char* text, uint32_t now);
+	int listWallPage(int page, int per_page, WallEntry* out_entries,
+			 int& total_entries, int& total_pages) const;
+
+	/* Polls */
+	uint32_t createPoll(const char* question, const char* const* options,
+			    uint8_t option_count, uint32_t now);
+	int listPolls(PollRecord* out_polls, int max_out) const;
+	int votePoll(uint32_t poll_id, uint8_t option_1based, const uint8_t* voter_pub);
+
+	/* Bulletins */
+	bool setBulletin(const char* key, const char* title, const char* body, uint32_t now);
+	int listBulletins(BulletinRecord* out_bulletins, int max_out) const;
+	bool getBulletin(uint8_t id_or_1based, BulletinRecord& out) const;
+	bool getBulletinByKey(const char* key, BulletinRecord& out) const;
+
+	/* Stats */
+	void getStats(BbsStats& out) const;
+
+private:
+	Backend* _backend;
+	bool _users_dirty;
+	uint32_t _next_mail_id;
+	uint32_t _next_wall_id;
+	uint32_t _next_poll_id;
+
+	UserRecord _users[MAX_USERS];
+	BoardMeta _boards[MAX_BOARDS];
+	WallEntry _wall[MAX_WALL];
+	PollRecord _polls[MAX_POLLS];
+	BulletinRecord _bulletins[MAX_BULLETINS];
+
+	bool loadUsers();
+	bool saveUsers();
+	bool loadBoards();
+	bool saveBoards();
+	bool loadWall();
+	bool saveWall();
+	bool loadPolls();
+	bool savePolls();
+	bool loadBulletins();
+	bool saveBulletins();
+
+	static void boardPath(uint8_t board_id, char* out, size_t cap);
+	bool readBoardHeader(uint8_t board_id, FileHeader& hdr);
+	bool ensureMailHeader(FileHeader& hdr);
+	static uint32_t pubkeyHash32(const uint8_t* pubkey);
+	static void sanitizeHandle(const char* in, char* out, size_t cap);
+	static void safeCopy(char* dst, size_t cap, const char* src);
+};
+
+}  // namespace bbs
