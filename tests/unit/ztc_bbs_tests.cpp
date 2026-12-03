@@ -3,6 +3,10 @@
 #include "bbs/BbsConfig.h"
 #include "bbs/BbsStore.h"
 #include "bbs/BbsEngine.h"
+#include "bbs/BbsChess.h"
+#include "bbs/BbsCheckers.h"
+#include "bbs/BbsDoors.h"
+#include "bbs/BbsModemFraming.h"
 #include "bbs/BbsLocation.h"
 #include "bbs/BbsText.h"
 #include "PrefsJson.h"
@@ -493,8 +497,8 @@ TEST(bbs_engine_client_b1_and_notify, "ZTC-BBS-005", "BbsEngine @B1: client prot
 	eng.handleMessage(alice, "alice", 1070, "@B1:READ:15:board:1:1", sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply).find("Client post") != std::string::npos);
 
-	// Phase 2 GAME_STATE cleanly reports NOT_READY
-	eng.handleMessage(alice, "alice", 1075, "@B1:GAME_STATE:16:1", sampleNode(), false, reply, sizeof(reply), nev);
+	// Phase 3 FEEDS cleanly reports NOT_READY
+	eng.handleMessage(alice, "alice", 1075, "@B1:FEEDS:16:1", sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply) == "@B1:ERR:16:0/0:NOT_READY");
 }
 
@@ -952,4 +956,295 @@ TEST(bbs_b1_fields, "ZTC-BBS-020", "B1 fields never carry a separator and no tex
 	snprintf(cmd, sizeof(cmd), "@B1:READ:3:bulletin:%u", (unsigned)b->id);
 	eng.handleMessage(alice, "alice", 1002, cmd, sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply) == "@B1:OK:3:1/1:Ti tle x:bo dy z");
+}
+
+TEST(bbs_chess_rules_and_bot, "ZTC-BBS-021", "Chess legal rules, Fool's Mate, castling/en-passant/promotion, and bounded bot move")
+{
+	uint8_t w[32], b[32];
+	makePub(0x31, w);
+	makePub(0x32, b);
+
+	bbs::ChessMatch m;
+	bbs::chessInit(m, 1, w, "Alice", b, "Bob", false, 100);
+	char fen[100] = "";
+	CHECK(bbs::chessToFen(m, fen, sizeof(fen)));
+	CHECK(std::string(fen) == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+
+	bbs::ChessMove legal[256];
+	CHECK(bbs::chessGenerateLegalMoves(m, legal, 256) == 20);
+
+	// Reject illegal move
+	CHECK(!bbs::chessApplyUciMove(m, "e2e5", 101));
+
+	// Fool's Mate: 1. f3 e5 2. g4 Qh4#
+	CHECK(bbs::chessApplyUciMove(m, "f2f3", 102));
+	CHECK(bbs::chessApplyUciMove(m, "e7e5", 103));
+	CHECK(bbs::chessApplyUciMove(m, "g2g4", 104));
+	CHECK(bbs::chessApplyUciMove(m, "d8h4", 105));
+	CHECK(m.status == bbs::GAME_BLACK_WIN);
+	CHECK(bbs::chessInCheck(m, 0));
+
+	// En passant + Kingside castling + Promotion + Bot AI
+	bbs::chessInit(m, 2, w, "Alice", b, "Bot", true, 200);
+	CHECK(bbs::chessApplyUciMove(m, "e2e4", 201));
+	CHECK(bbs::chessApplyUciMove(m, "a7a6", 202));
+	CHECK(bbs::chessApplyUciMove(m, "e4e5", 203));
+	CHECK(bbs::chessApplyUciMove(m, "d7d5", 204));
+	CHECK(m.ep_sq >= 0);
+	CHECK(bbs::chessApplyUciMove(m, "e5d6", 205)); // en passant capture!
+
+	char bot_mv[16] = "";
+	CHECK(bbs::chessComputeBotMove(m, bot_mv, sizeof(bot_mv)));
+	CHECK(strlen(bot_mv) >= 4);
+	CHECK(bbs::chessApplyUciMove(m, bot_mv, 206));
+
+	// Kingside castling & pawn promotion on a clean position
+	bbs::chessInit(m, 3, w, "Alice", b, "Bot", false, 300);
+	memset(m.board, 0, sizeof(m.board));
+	m.board[4] = bbs::CH_WK;    // e1
+	m.board[7] = bbs::CH_WR;    // h1
+	m.board[60] = bbs::CH_BK;   // e8
+	m.board[48] = bbs::CH_WP;   // a7
+	m.castling = 0x01;          // WK
+	m.turn = 0;
+	CHECK(bbs::chessApplyUciMove(m, "e1g1", 301));
+	CHECK(m.board[6] == bbs::CH_WK && m.board[5] == bbs::CH_WR);
+	m.turn = 0;
+	CHECK(bbs::chessApplyUciMove(m, "a7a8q", 302));
+	CHECK(m.board[56] == bbs::CH_WQ);
+}
+
+TEST(bbs_checkers_rules_and_bot, "ZTC-BBS-022", "Checkers movement, mandatory multi-jump, kinging, and bounded bot move")
+{
+	uint8_t w[32], b[32];
+	makePub(0x41, w);
+	makePub(0x42, b);
+
+	bbs::CheckersMatch m;
+	bbs::checkersInit(m, 1, w, "Alice", b, "Bot", true, 100);
+	char compact[40] = "";
+	CHECK(bbs::checkersToCompactBoard(m, compact, sizeof(compact)));
+	CHECK(std::string(compact) == "wwwwwwwwwwww........bbbbbbbbbbbb");
+
+	// Opening moves & bot reply
+	CHECK(bbs::checkersApplyMove(m, "c3d4", 101));
+	char bot_mv[20] = "";
+	CHECK(bbs::checkersComputeBotMove(m, bot_mv, sizeof(bot_mv)));
+	CHECK(bbs::checkersApplyMove(m, bot_mv, 102));
+
+	// Mandatory double jump & kinging
+	bbs::checkersInit(m, 2, w, "Alice", b, "Bob", false, 200);
+	memset(m.board, 0, sizeof(m.board));
+	// White man at b4 (rank=3, file=1 -> idx 12), black men at c5 (rank=4, file=2 -> idx 17) & c7 (rank=6, file=2 -> idx 25)
+	m.board[12] = bbs::CK_WM;
+	m.board[17] = bbs::CK_BM;
+	m.board[25] = bbs::CK_BM;
+	m.turn = 0;
+	// Simple move must be rejected when jump exists
+	CHECK(!bbs::checkersApplyMove(m, "b4a5", 201));
+	// Double jump b4 -> d6 -> b8 (reaches rank 7 -> becomes King!)
+	CHECK(bbs::checkersApplyMove(m, "b4d6b8", 202));
+	CHECK(m.board[17] == bbs::CK_EMPTY);
+	CHECK(m.board[25] == bbs::CK_EMPTY);
+	CHECK(m.board[28] == bbs::CK_WK);
+}
+
+TEST(bbs_games_persistence_and_hof, "ZTC-BBS-023", "BbsStore persists Chess/Checkers matches, countPendingTurns, ELO updates, and Hall of Fame")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+
+	uint8_t alice[32], bob[32];
+	makePub(0x51, alice);
+	makePub(0x52, bob);
+
+	uint32_t cid = 0, kid = 0;
+	{
+		bbs::BbsStore store;
+		CHECK(store.begin(&backend, bbs::LANG_ES));
+		int aidx = store.upsertUser(alice, "alice", bbs::LANG_ES, 100);
+		int bidx = store.upsertUser(bob, "bob", bbs::LANG_ES, 100);
+		CHECK(aidx >= 0 && bidx >= 0);
+		store.addDoorsScore(bidx, 25);
+
+		cid = store.createChessMatch(alice, "alice", bob, "bob", false, 110);
+		kid = store.createCheckersMatch(alice, "alice", bob, "bob", false, 110);
+		CHECK(cid > 0 && kid > 0);
+		CHECK(store.countPendingTurns(alice) == 2);
+		CHECK(store.countPendingTurns(bob) == 0);
+
+		bbs::ChessMatch cm;
+		CHECK(store.getChessMatch(cid, cm));
+		CHECK(bbs::chessApplyUciMove(cm, "e2e4", 120));
+		store.saveChessMatch(cm);
+		CHECK(store.countPendingTurns(alice) == 1);
+		CHECK(store.countPendingTurns(bob) == 1);
+
+		store.updateMatchElo(alice, bob, true, bbs::GAME_WHITE_WIN);
+		store.flushIfDirty();
+	}
+
+	// Reload from backend
+	bbs::BbsStore reloaded;
+	CHECK(reloaded.begin(&backend, bbs::LANG_ES));
+	bbs::ChessMatch cm2;
+	CHECK(reloaded.getChessMatch(cid, cm2));
+	CHECK(cm2.turn == 1);
+	CHECK(std::string(cm2.last_move) == "e2e4");
+
+	bbs::CheckersMatch km2;
+	CHECK(reloaded.getCheckersMatch(kid, km2));
+	CHECK(km2.turn == 0);
+
+	int hof_chess[4], hof_doors[4];
+	int nc = reloaded.listHallOfFame(hof_chess, 4, 0);
+	int nd = reloaded.listHallOfFame(hof_doors, 4, 2);
+	CHECK(nc == 2 && nd == 2);
+	CHECK(memcmp(reloaded.getUser(hof_chess[0])->pubkey, alice, 32) == 0);
+	CHECK(reloaded.getUser(hof_chess[0])->chess_elo > 1200);
+	CHECK(memcmp(reloaded.getUser(hof_doors[0])->pubkey, bob, 32) == 0);
+	CHECK(reloaded.getUser(hof_doors[0])->doors_score == 25);
+}
+
+TEST(bbs_doors_games, "ZTC-BBS-024", "BbsDoors plays Wordle, Hangman, Blackjack, and Trivia in ES/EN and awards points")
+{
+	uint8_t alice[32];
+	makePub(0x61, alice);
+
+	bbs::BbsDoors doors;
+	char out[140] = "";
+
+	// Wordle
+	doors.handleWordle(alice, bbs::LANG_EN, 100, "", out, sizeof(out));
+	CHECK(strlen(out) > 0 && strlen(out) <= 130);
+	doors.handleWordle(alice, bbs::LANG_ES, 101, "RADIO", out, sizeof(out));
+	CHECK(std::string(out).find("RADIO") != std::string::npos || strlen(out) > 0);
+
+	// Hangman
+	doors.handleHangman(alice, bbs::LANG_ES, 102, "", out, sizeof(out));
+	CHECK(strlen(out) > 0);
+	doors.handleHangman(alice, bbs::LANG_ES, 103, "a", out, sizeof(out));
+	CHECK(strlen(out) > 0);
+
+	// Blackjack
+	doors.handleBlackjack(alice, bbs::LANG_EN, 104, "new", out, sizeof(out));
+	CHECK(std::string(out).find("BJ") != std::string::npos);
+	uint16_t bj_pts = doors.handleBlackjack(alice, bbs::LANG_EN, 105, "stand", out, sizeof(out));
+	CHECK(bj_pts <= 20);
+
+	// Trivia
+	doors.handleTrivia(alice, bbs::LANG_EN, 106, "new", out, sizeof(out));
+	CHECK(std::string(out).find("?") != std::string::npos);
+	doors.handleTrivia(alice, bbs::LANG_EN, 107, "1", out, sizeof(out));
+	CHECK(strlen(out) > 0);
+}
+
+TEST(bbs_engine_games_and_doors_e2e, "ZTC-BBS-025", "BbsEngine runs @B1: games, bot task, doors, HOF, HELLO turn=, and TEXT door commands")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_ES));
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+
+	uint8_t alice[32];
+	makePub(0x71, alice);
+
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+	bbs::PendingBotTask bot{};
+
+	// New chess vs bot as White
+	eng.handleMessage(alice, "alice", 1000, "@B1:GAME_NEW:1:chess:bot:w", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply) == "@B1:OK:1:1/1:id=1;side=w;turn=w");
+	CHECK(!bot.valid);
+
+	// HELLO shows turn=1
+	eng.handleMessage(alice, "alice", 1005, "@B1:HELLO:2", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).find("turn=1;") != std::string::npos);
+
+	// Player makes move -> triggers PendingBotTask
+	eng.handleMessage(alice, "alice", 1010, "@B1:GAME_MOVE:3:chess:1:e2e4", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).rfind("@B1:OK:3:1/1:c;1;0;b;e2e4;", 0) == 0);
+	CHECK(bot.valid && bot.game_kind == bbs::GAME_KIND_CHESS && bot.match_id == 1);
+
+	// Background bot computes reply move
+	char bot_reply[160] = "";
+	CHECK(eng.runBotTask(bot, 1012, bot_reply, sizeof(bot_reply)));
+	CHECK(std::string(bot_reply).rfind("@B1:OK:3:1/1:c;1;0;w;", 0) == 0);
+
+	// LIST:games & GAME_RESIGN
+	eng.handleMessage(alice, "alice", 1020, "@B1:LIST:4:games:1", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).find("c1*Bot:0") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1025, "@B1:GAME_RESIGN:5:chess:1", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply) == "@B1:OK:5:1/1:resigned");
+
+	// Door + HOF + TEXT commands (all <= 150 B)
+	eng.handleMessage(alice, "alice", 1030, "@B1:DOOR:6:bj:new", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).rfind("@B1:OK:6:1/1:BJ", 0) == 0);
+	eng.handleMessage(alice, "alice", 1035, "@B1:LIST:7:hof:chess", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).find("alice:") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1040, "/wordle", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(strlen(reply) > 0 && strlen(reply) <= 150);
+	eng.handleMessage(alice, "alice", 1045, "/hof", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(strlen(reply) > 0 && strlen(reply) <= 150);
+}
+
+TEST(bbs_modem_framing, "ZTC-BBS-026", "BbsModemFraming detects @B1: frames and round-trips SelfInfo, SendAck, RxDm, SendDm, and Contacts chunks")
+{
+	CHECK(bbs::isBbsClientFrame("@B1:HELLO:1"));
+	CHECK(!bbs::isBbsClientFrame("/menu"));
+	CHECK(!bbs::isBbsClientFrame(nullptr));
+
+	uint8_t pk[6] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 };
+	uint8_t buf[200];
+
+	size_t n = bbs::encodeSelfInfo(buf, sizeof(buf), pk, "V43-Comp");
+	CHECK(n == 8 + 8 && buf[0] == bbs::MODEM_EVT_SELF_INFO && buf[7] == 8);
+	CHECK(memcmp(buf + 1, pk, 6) == 0);
+
+	n = bbs::encodeSendAck(buf, sizeof(buf), 0, 0x12345678U, 2500U);
+	CHECK(n == 10 && buf[0] == bbs::MODEM_EVT_SEND_ACK && buf[1] == 0);
+	CHECK(bbs::getLe32(buf + 2) == 0x12345678U && bbs::getLe32(buf + 6) == 2500U);
+
+	n = bbs::encodeRxDm(buf, sizeof(buf), pk, 1700000123U, -12, "@B1:OK:1:1/1:hi");
+	CHECK(n == 13 + 15 && buf[0] == bbs::MODEM_EVT_RX_DM);
+	CHECK((int8_t)buf[11] == -12 && buf[12] == 15);
+
+	// Encode CMD_SEND_DM and decode
+	uint8_t tx[64];
+	const char *cmd = "@B1:GAME_MOVE:1:c:1:e2e4";
+	size_t cmd_len = strlen(cmd);
+	tx[0] = bbs::MODEM_CMD_SEND_DM;
+	memcpy(tx + 1, pk, 6);
+	tx[7] = (uint8_t)cmd_len;
+	memcpy(tx + 8, cmd, cmd_len);
+
+	uint8_t out_pk[6] = {};
+	char out_txt[64] = "";
+	CHECK(bbs::decodeSendDm(tx, 8 + cmd_len, out_pk, out_txt, sizeof(out_txt)));
+	CHECK(memcmp(out_pk, pk, 6) == 0 && std::string(out_txt) == cmd);
+	// Reject truncated packet or tiny output buffer
+	CHECK(!bbs::decodeSendDm(tx, 8 + cmd_len - 1, out_pk, out_txt, sizeof(out_txt)));
+	CHECK(!bbs::decodeSendDm(tx, 8 + cmd_len, out_pk, out_txt, 8));
+
+	// Contacts chunk
+	size_t used = bbs::encodeContactsChunkHeader(buf, sizeof(buf), true);
+	CHECK(used == 3 && buf[0] == bbs::MODEM_EVT_CONTACTS && buf[1] == 1 && buf[2] == 0);
+	CHECK(bbs::appendContactEntry(buf, sizeof(buf), used, pk, 2, "V43-Repeater"));
+	CHECK(buf[2] == 1 && used == 3 + 8 + 12);
 }

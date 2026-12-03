@@ -127,6 +127,14 @@ public:
 	/* One companion-protocol frame from the app; true if handled. */
 	bool handleCmdFrame(const uint8_t *data, size_t len);
 
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: CompanionBbsModem.cpp */
+	/* One frame from the BBS modem GATT service. */
+	void handleBbsModemFrame(const uint8_t *data, size_t len);
+	/* True when an @B1: DM was handed to a subscribed BBS modem client. */
+	bool bbsModemTakeMessage(const ContactInfo &contact, mesh::Packet *pkt,
+				 uint32_t sender_timestamp, const char *text);
+#endif
+
 	/* As upstream: every frame to and from the app goes through `serial` */
 	void startInterface(BaseSerialInterface &serial);
 	void setBatteryCallback(GetBatteryCallback cb) { _batt_cb = cb; }

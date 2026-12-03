@@ -126,6 +126,16 @@ config ZEPHCORE_BBS_MAX_SESSIONS
 
 endif # ZEPHCORE_REPEATER_BBS
 
+config ZEPHCORE_COMPANION_BBS_BLE
+	bool "Companion secondary BLE GATT service for BBS modem (@B1:)"
+	depends on ZEPHCORE_ROLE_COMPANION && BT
+	default y if $(dt_nodelabel_enabled,bbs)
+	default n
+	help
+	  Registers a secondary authenticated BLE GATT service for the retro BBS
+	  modem protocol and raises BT_MAX_CONN to 2 so a BBS client can connect
+	  independently alongside the official MeshCore app on NUS.
+
 config ZEPHTACORE_RESCUE_COPY
 	def_bool y
 	depends on SETTINGS_NVS && (ZEPHCORE_ROLE_REPEATER || ZEPHCORE_ROLE_ROOM_SERVER)

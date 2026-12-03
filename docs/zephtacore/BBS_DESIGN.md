@@ -216,24 +216,18 @@ Anti-spam: 12 requests per 30 s per key, 4 failed passwords per 180 s per key an
 
 ## 7. Companion Dual-BLE Modem & Retro Web PWA
 
-### 7.1 Companion Dual-BLE Modem
+### 7.1 Companion Dual-BLE Modem (Implemented in Phase 2)
 
-Currently `zephcore/boards/common/zephcore_common.conf` sets `CONFIG_BT_MAX_CONN=1`. Under an opt-in Kconfig
-(`CONFIG_ZEPHCORE_COMPANION_BBS_BLE`, default `n`):
+`zephcore/Kconfig` defaults `CONFIG_BT_MAX_CONN` to `2` when `CONFIG_ZEPHCORE_COMPANION_BBS_BLE=y` (default `y` when devicetree defines the `bbs` node, else `n`; `1` otherwise):
 
-1. Raise `CONFIG_BT_MAX_CONN=2` in `ZephyrBLE` so advertising stays active when 1 central is connected.
-2. Add a dedicated secondary **BBS Modem GATT Service** (separate UUIDs for RX/TX framed stream) alongside the
-   existing Nordic UART Service (`ZephyrBLE.cpp`), and bump `ZEPHCORE_GATT_LAYOUT_VERSION` in
-   `ble_gatt_layout.cpp` so bonded phones automatically receive `Service Changed`.
-3. In `CompanionMesh`:
-   - Outgoing writes from the BBS Modem GATT channel wrap into `CMD_SEND_TXT_MSG` / `PAYLOAD_TYPE_TXT_MSG`.
-   - Incoming `TXT_MSG` payloads starting with `@B1:` are routed exclusively to the BBS Modem GATT channel instead of
-     `CompanionMesh::queueMessage()`, preventing protocol strings from polluting the official MeshCore app's chat log
-     or racing `CMD_SYNC_NEXT_MESSAGE`.
-   - Standard unmodified Companions remain 100% compatible via normal `CMD_SEND_TXT_MSG` / `PACKET_CONTACT_MSG_V3`
-     fallback over Web Serial or Web Bluetooth.
+1. `CONFIG_BT_MAX_CONN=2` allows a second BLE central to connect while the first central stays connected (via `adv_restart_work` in `ZephyrBLE.cpp`).
+2. Secondary authenticated **BBS Modem GATT Service** (`7a657068-6262-5300-8000-00805f9b34fb`, RX write `...5301`, TX notify `...5302`, `BT_GATT_PERM_*_AUTHEN`) registered after `secure_nus_svc`, with `ZEPHCORE_GATT_LAYOUT_VERSION` bumped to `3` in `ble_gatt_layout.cpp` (only when `CONFIG_ZEPHCORE_COMPANION_BBS_BLE=y`).
+3. In `CompanionMesh` (`helpers/bbs/BbsModemFraming.h`):
+   - `MODEM_CMD_SELF_INFO (0x03)`, `MODEM_CMD_LIST_CONTACTS (0x01)`, and `MODEM_CMD_SEND_DM (0x02)` stream `MODEM_EVT_*` frames over BLE #2 and transmit `@B1:` direct messages over LoRa.
+   - Incoming `TXT_MSG` payloads starting with `@B1:` are demuxed exclusively to `zephcore_ble_bbs_send()` (`MODEM_EVT_RX_DM`) when a BLE #2 client is subscribed, preventing `@B1:` frames from polluting the official MeshCore app's chat log.
+   - Standard unmodified Companions remain 100% compatible via normal `CMD_SEND_TXT_MSG` / `PACKET_CONTACT_MSG_V3` fallback over Web Serial or Web Bluetooth NUS.
 
-### 7.2 Retro CRT Web PWA (`tools/retro_bbs_web/` or standalone repo)
+### 7.2 Retro CRT Web PWA (`zephcore/tools/retro_bbs_web/` or standalone repo)
 
 Built as a static single-page PWA with **zero backend**:
 
@@ -251,17 +245,17 @@ Built as a static single-page PWA with **zero backend**:
 
 ## 8. Four-Phase Implementation Roadmap & Verification
 
-### Phase 1 — Repeater BBS Core & OTA-Safe Storage
+### Phase 1 — Repeater BBS Core & OTA-Safe Storage *(Implemented)*
 - Resize `heltec_wifi_lora32_v43/partitions.overlay` to add 4.05 MB `bbs_partition` at `0xB90000` (preserving `storage`/`lfs` offsets).
 - Add `CONFIG_ZEPHCORE_REPEATER_BBS` Kconfig (depends on the `bbs` mount), `BbsStore` on `/bbs`, `prefs.json` `bbs{}` persistence, `_bbs_id` (`ADV_TYPE_CHAT`), and `mc.bbs.*` CLI.
 - Implement `BbsEngine` (LRU sessions, ES/EN i18n, `TEXT` mode + initial `@B1:` parser, rate limiter) and core modules: **Boards, Private Mail, Directory, Repeater Status/Telemetry/Neighbors/SNR, Bulletins, Wall, Polls**, and opt-in notifications.
 - **Verification**: host unit tests in `tests/unit/ztc_bbs_tests.cpp` (`ZTC-BBS-*`: store, limits, session router, i18n, B1 fields), build + flash on Heltec V4.3, verify OTA preservation of `/bbs` and `/lfs`.
 
-### Phase 2 — Chess, Checkers, Text Doors, Retro Web PWA & Companion Dual-BLE
-- Implement Chess and Checkers engines (packed state, full legal-move validation, bounded minimax bot on `k_work`, ELO/Hall of Fame) plus Wordle/Hangman/Blackjack/Trivia.
-- Implement Companion Dual-BLE (`CONFIG_ZEPHCORE_COMPANION_BBS_BLE`, `CONFIG_BT_MAX_CONN=2`, `ZEPHCORE_GATT_LAYOUT_VERSION` bump, `@B1:` demux).
-- Build the Retro CRT Web PWA (Web Bluetooth + Web Serial + graphical Chess/Checkers).
-- **Verification**: host tests for Chess/Checkers move validation & AI bounds, BLE simultaneous dual-connection test (official MeshCore app + Web PWA), E2E match over LoRa on Heltec V4.3.
+### Phase 2 — Chess, Checkers, Text Doors, Retro Web PWA & Companion Dual-BLE *(Implemented)*
+- Implement `BbsChess` & `BbsCheckers` engines (packed state, full legal-move validation, bounded minimax bot on `k_work`, ELO/Hall of Fame) plus `BbsDoors` (Wordle ES/EN, Hangman ES/EN, Blackjack, Trivia ES/EN).
+- Implement Companion Dual-BLE (`CONFIG_ZEPHCORE_COMPANION_BBS_BLE`, `BT_MAX_CONN=2`, `ZEPHCORE_GATT_LAYOUT_VERSION=3`, `BbsModemFraming.h`, `@B1:` demux).
+- Build the Retro CRT Web PWA in `zephcore/tools/retro_bbs_web/` (Web Bluetooth BLE Modem + NUS fallback, Web Serial, Offline `@B1:` Demo, graphical Chess/Checkers boards, Door games).
+- **Verification**: host unit tests (`UNIT-BBS-007`..`012`), V4.3 & V3 repeater/companion builds; live dual-BLE & E2E LoRa verification pending on hardware.
 
 ### Phase 3 — Autonomous WiFi Feeds
 - Implement `BbsFeedWorker` on `ZephyrWiFiStation` (Open-Meteo JSON, HamQSL/NOAA solar XML/text, lightweight RSS XML) caching into `/bbs/feeds/` with off-grid stale-cache fallback.

@@ -106,6 +106,32 @@ static bool ble_tx_ready = false;
 static bool ble_tx_in_progress = false;
 static int64_t ble_tx_start_time = 0;
 
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+/* Custom 128-bit GATT service for Companion BBS modem (@B1: sideband) */
+#define BT_UUID_BBS_MODEM_SVC_VAL \
+	BT_UUID_128_ENCODE(0x7a657068, 0x6262, 0x5300, 0x8000, 0x00805f9b34fb)
+#define BT_UUID_BBS_MODEM_RX_VAL \
+	BT_UUID_128_ENCODE(0x7a657068, 0x6262, 0x5301, 0x8000, 0x00805f9b34fb)
+#define BT_UUID_BBS_MODEM_TX_VAL \
+	BT_UUID_128_ENCODE(0x7a657068, 0x6262, 0x5302, 0x8000, 0x00805f9b34fb)
+
+static struct bt_uuid_128 uuid_bbs_svc = BT_UUID_INIT_128(BT_UUID_BBS_MODEM_SVC_VAL);
+static struct bt_uuid_128 uuid_bbs_rx  = BT_UUID_INIT_128(BT_UUID_BBS_MODEM_RX_VAL);
+static struct bt_uuid_128 uuid_bbs_tx  = BT_UUID_INIT_128(BT_UUID_BBS_MODEM_TX_VAL);
+
+K_MSGQ_DEFINE(ble_bbs_recv_queue, sizeof(struct frame), 8, 4);
+K_MSGQ_DEFINE(ble_bbs_send_queue, sizeof(struct frame), 16, 4);
+
+static struct bt_conn *active_conns[CONFIG_BT_MAX_CONN];
+static struct bt_conn *bbs_conn;
+static const struct bt_gatt_attr *bbs_tx_attr;
+static bool bbs_notif_enabled;
+static bool bbs_tx_in_progress;
+static int64_t bbs_tx_start_time;
+static struct frame bbs_tx_retry_frame;
+static bool bbs_tx_retry_pending;
+#endif
+
 
 /* DLE tracking — set after successful DLE request to avoid double-request */
 static bool dle_requested;
@@ -170,6 +196,25 @@ BT_GATT_SERVICE_DEFINE(secure_nus_svc,
 		NULL, secure_nus_rx_write, NULL),
 );
 
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+static void bbs_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value);
+static ssize_t bbs_rx_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+			    const void *buf, uint16_t len, uint16_t offset, uint8_t flags);
+
+BT_GATT_SERVICE_DEFINE(bbs_modem_svc,
+	BT_GATT_PRIMARY_SERVICE(&uuid_bbs_svc.uuid),
+	BT_GATT_CHARACTERISTIC(&uuid_bbs_tx.uuid,
+		BT_GATT_CHRC_NOTIFY,
+		BT_GATT_PERM_NONE,
+		NULL, NULL, NULL),
+	BT_GATT_CCC(bbs_ccc_changed,
+		BT_GATT_PERM_READ_AUTHEN | BT_GATT_PERM_WRITE_AUTHEN),
+	BT_GATT_CHARACTERISTIC(&uuid_bbs_rx.uuid,
+		BT_GATT_CHRC_WRITE | BT_GATT_CHRC_WRITE_WITHOUT_RESP,
+		BT_GATT_PERM_WRITE_AUTHEN,
+		NULL, bbs_rx_write, NULL),
+);
+#endif
 
 /* ========== Work items ========== */
 
@@ -178,6 +223,13 @@ static void adv_slow_work_fn(struct k_work *work);
 
 K_WORK_DELAYABLE_DEFINE(tx_drain_work, tx_drain_work_fn);
 K_WORK_DELAYABLE_DEFINE(adv_slow_work, adv_slow_work_fn);
+
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+static void bbs_tx_drain_work_fn(struct k_work *work);
+static void adv_restart_work_fn(struct k_work *work);
+K_WORK_DELAYABLE_DEFINE(bbs_tx_drain_work, bbs_tx_drain_work_fn);
+K_WORK_DELAYABLE_DEFINE(adv_restart_work, adv_restart_work_fn);
+#endif
 
 /* ========== Unpaired-connection timeout ==========
  * A connection that never reaches security L2 holds the only peripheral slot
@@ -326,6 +378,102 @@ static void unencrypted_hold_set(bool hold)
 	}
 }
 
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+static size_t active_conn_count(void)
+{
+	size_t n = 0;
+
+	for (size_t i = 0; i < ARRAY_SIZE(active_conns); i++) {
+		if (active_conns[i] != NULL) {
+			n++;
+		}
+	}
+	return n;
+}
+
+static bool add_active_conn(struct bt_conn *conn)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(active_conns); i++) {
+		if (active_conns[i] == conn) {
+			return true;
+		}
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(active_conns); i++) {
+		if (active_conns[i] == NULL) {
+			active_conns[i] = bt_conn_ref(conn);
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool remove_active_conn(struct bt_conn *conn)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(active_conns); i++) {
+		if (active_conns[i] == conn) {
+			bt_conn_unref(active_conns[i]);
+			active_conns[i] = NULL;
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool is_active_conn(struct bt_conn *conn)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(active_conns); i++) {
+		if (active_conns[i] == conn) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool any_unencrypted_conn(void)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(active_conns); i++) {
+		if (active_conns[i] && bt_conn_get_security(active_conns[i]) < BT_SECURITY_L2) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void sync_unencrypted_hold(void)
+{
+	unencrypted_hold_set(any_unencrypted_conn());
+}
+
+static struct bt_conn *find_bbs_subscribed_conn(void)
+{
+	if (!bbs_tx_attr) {
+		return NULL;
+	}
+	if (bbs_conn && is_active_conn(bbs_conn) &&
+	    bt_conn_get_security(bbs_conn) >= BT_SECURITY_L2 &&
+	    bt_gatt_is_subscribed(bbs_conn, bbs_tx_attr, BT_GATT_CCC_NOTIFY)) {
+		return bbs_conn;
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(active_conns); i++) {
+		struct bt_conn *c = active_conns[i];
+		if (c && bt_conn_get_security(c) >= BT_SECURITY_L2 &&
+		    bt_gatt_is_subscribed(c, bbs_tx_attr, BT_GATT_CCC_NOTIFY)) {
+			return c;
+		}
+	}
+	return NULL;
+}
+
+static void adv_restart_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	if (ble_enabled && ble_started && !adv_running &&
+	    active_conn_count() < CONFIG_BT_MAX_CONN) {
+		start_fast_adv();
+	}
+}
+#endif
+
 static void connected(struct bt_conn *conn, uint8_t err)
 {
 	char addr[BT_ADDR_LE_STR_LEN];
@@ -336,6 +484,21 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	}
 	LOG_INF("connected: %s", addr);
 
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	if (!add_active_conn(conn)) {
+		LOG_WRN("active_conns full, disconnecting %s", addr);
+		bt_conn_disconnect(conn, BT_HCI_ERR_CONN_LIMIT_EXCEEDED);
+		return;
+	}
+	adv_running = false;
+	bool notify_nus = false;
+	if (!current_conn) {
+		current_conn = conn;
+		dle_requested = false;
+		notify_nus = true;
+	}
+	sync_unencrypted_hold();
+#else
 	current_conn = bt_conn_ref(conn);
 	unencrypted_hold_set(true);
 
@@ -344,6 +507,9 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	 * adv_running flag so zephcore_ble_is_advertising() reflects ground
 	 * truth, not just "we last called bt_le_adv_start()". */
 	adv_running = false;
+	dle_requested = false;
+	bool notify_nus = true;
+#endif
 
 	/* Cancel fast→slow transition — already connected, no need to switch */
 	k_work_cancel_delayable(&adv_slow_work);
@@ -352,19 +518,19 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	 * at L2+, and by disconnected() whichever way the connection ends. */
 	k_work_reschedule(&sec_timeout_work, K_MSEC(BLE_SECURITY_TIMEOUT_MS));
 
-	/* DLE is NOT requested here — the phone may start a PHY update LL
-	 * procedure immediately, and BLE allows only one at a time.
-	 * DLE is deferred to le_phy_updated() (after PHY negotiation completes)
-	 * with a fallback in security_changed() if PHY update never fires. */
-	dle_requested = false;
-
 	/* Do NOT request security here (ADR 0004): pairing starts when the phone
 	 * hits an AUTHEN attribute. Bonded reconnects are encrypted by the stack. */
 
 	/* Notify main of BLE connection */
-	if (ble_cbs && ble_cbs->link.on_connected) {
+	if (notify_nus && ble_cbs && ble_cbs->link.on_connected) {  /* ZTC */
 		ble_cbs->link.on_connected();
 	}
+
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	if (ble_enabled && active_conn_count() < CONFIG_BT_MAX_CONN) {
+		k_work_reschedule(&adv_restart_work, K_MSEC(100));
+	}
+#endif
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
@@ -373,6 +539,45 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
 	LOG_INF("disconnected: %s reason 0x%02x", addr, reason);
 
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	bool was_nus = (conn == current_conn);
+	if (conn == bbs_conn) {
+		bbs_conn = NULL;
+	}
+	remove_active_conn(conn);
+	sync_unencrypted_hold();
+	if (!any_unencrypted_conn()) {
+		k_work_cancel_delayable(&sec_timeout_work);
+	}
+	if (!find_bbs_subscribed_conn()) {
+		bbs_notif_enabled = false;
+		bbs_tx_in_progress = false;
+		bbs_tx_retry_pending = false;
+		k_work_cancel_delayable(&bbs_tx_drain_work);
+		k_msgq_purge(&ble_bbs_send_queue);
+		k_msgq_purge(&ble_bbs_recv_queue);
+	}
+	if (was_nus) {
+		current_conn = NULL;
+		nus_notif_enabled = false;
+		ble_tx_in_progress = false;
+		ble_tx_ready = false;
+		conn_params_pending = false;
+		frame_txq_reset(&ble_txq);
+		k_msgq_purge(&ble_recv_queue);
+		tx_retry_pending = false;
+		k_work_cancel_delayable(&tx_drain_work);
+	}
+#if IS_ENABLED(CONFIG_BT_GATT_SERVICE_CHANGED)
+	ble_gatt_layout_disconnected(conn);
+#endif
+	if (was_nus && ble_cbs && ble_cbs->link.on_disconnected) {
+		ble_cbs->link.on_disconnected();
+	}
+	if (ble_enabled && !adv_running && active_conn_count() < CONFIG_BT_MAX_CONN) {
+		k_work_reschedule(&adv_restart_work, K_MSEC(100));
+	}
+#else
 	k_work_cancel_delayable(&sec_timeout_work);
 	unencrypted_hold_set(false);
 
@@ -395,13 +600,14 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	k_work_cancel_delayable(&tx_drain_work);
 
 #if IS_ENABLED(CONFIG_BT_GATT_SERVICE_CHANGED)
-	ble_gatt_layout_disconnected();
+	ble_gatt_layout_disconnected(conn);  /* ZTC */
 #endif
 
 	/* Notify main of BLE disconnection */
 	if (ble_cbs && ble_cbs->link.on_disconnected) {
 		ble_cbs->link.on_disconnected();
 	}
+#endif
 }
 
 static void recycled(void)
@@ -410,6 +616,11 @@ static void recycled(void)
 		adv_stop_for_interval_change = false;
 		return;
 	}
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	if (!ble_enabled || adv_running || active_conn_count() >= CONFIG_BT_MAX_CONN) {
+		return;
+	}
+#endif
 	LOG_DBG("restart advertising");
 	start_fast_adv();
 }
@@ -426,17 +637,24 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 
 	/* Paired (or bonded reconnect) — the connection has earned its slot,
 	 * so stand the unpaired-connection timeout down. */
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	sync_unencrypted_hold();
+	if (!any_unencrypted_conn()) {
+		k_work_cancel_delayable(&sec_timeout_work);
+	}
+#else
 	if (level >= BT_SECURITY_L2) {
 		k_work_cancel_delayable(&sec_timeout_work);
 		unencrypted_hold_set(false);
 	}
+#endif
 
 	/* Enable TX when we have sufficient security (level 2+ = encrypted).
 	 * This is the ONLY place that sets ble_tx_ready — security_changed is
 	 * the authority.  CCC subscription (secure_nus_ccc_changed) only kicks
 	 * the TX drain; it never sets ble_tx_ready.
 	 */
-	if (level >= BT_SECURITY_L2 && !ble_tx_ready) {
+	if (level >= BT_SECURITY_L2 && conn == current_conn && !ble_tx_ready) {  /* ZTC */
 		LOG_INF("security established, enabling TX");
 		ble_tx_ready = true;
 
@@ -448,6 +666,12 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 			kick_tx_drain();
 		}
 	}
+
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	if (level >= BT_SECURITY_L2 && find_bbs_subscribed_conn() != NULL) {
+		k_work_schedule(&bbs_tx_drain_work, K_NO_WAIT);
+	}
+#endif
 
 	if (level >= BT_SECURITY_L2) {
 #if IS_ENABLED(CONFIG_BT_GATT_SERVICE_CHANGED)
@@ -467,8 +691,10 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 		 * Requesting a param change now would disrupt BLE throughput
 		 * during the sync burst.  CompanionMesh calls
 		 * zephcore_ble_conn_params_ready() when sync is done. */
-		conn_params_pending = true;
-		LOG_INF("conn param update deferred until post-sync");
+		if (conn == current_conn) {  /* ZTC */
+			conn_params_pending = true;
+			LOG_INF("conn param update deferred until post-sync");
+		}
 	}
 }
 
@@ -739,6 +965,27 @@ static void secure_nus_ccc_changed(const struct bt_gatt_attr *attr, uint16_t val
 	ARG_UNUSED(attr);
 	bool enabled = (value == BT_GATT_CCC_NOTIFY);
 	LOG_INF("CCCD notif %s (value=0x%04x)", enabled ? "enabled" : "disabled", value);
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	if (enabled && (!current_conn || !nus_tx_attr ||
+	    !bt_gatt_is_subscribed(current_conn, nus_tx_attr, BT_GATT_CCC_NOTIFY))) {
+		for (size_t i = 0; i < ARRAY_SIZE(active_conns); i++) {
+			struct bt_conn *c = active_conns[i];
+			if (c && nus_tx_attr &&
+			    bt_gatt_is_subscribed(c, nus_tx_attr, BT_GATT_CCC_NOTIFY)) {
+				if (current_conn != c) {
+					current_conn = c;
+					dle_requested = false;
+					ble_tx_ready = (bt_conn_get_security(c) >= BT_SECURITY_L2);
+					conn_params_pending = ble_tx_ready;
+					if (ble_cbs && ble_cbs->link.on_connected) {
+						ble_cbs->link.on_connected();
+					}
+				}
+				break;
+			}
+		}
+	}
+#endif
 	nus_notif_enabled = enabled;
 	if (enabled) {
 		/* Kick TX drain — if security_changed already set ble_tx_ready,
@@ -752,10 +999,21 @@ static void secure_nus_ccc_changed(const struct bt_gatt_attr *attr, uint16_t val
 static ssize_t secure_nus_rx_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 				   const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
 {
-	ARG_UNUSED(conn);
 	ARG_UNUSED(attr);
 	ARG_UNUSED(offset);
 	ARG_UNUSED(flags);
+
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	if (conn != current_conn && is_active_conn(conn)) {
+		current_conn = conn;
+		dle_requested = false;
+		ble_tx_ready = (bt_conn_get_security(conn) >= BT_SECURITY_L2);
+		nus_notif_enabled = nus_tx_attr &&
+			bt_gatt_is_subscribed(conn, nus_tx_attr, BT_GATT_CCC_NOTIFY);
+	}
+#else
+	ARG_UNUSED(conn);
+#endif
 
 	if (len == 0 || len > MAX_FRAME_SIZE) {
 		return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
@@ -780,6 +1038,138 @@ static ssize_t secure_nus_rx_write(struct bt_conn *conn, const struct bt_gatt_at
 
 	return len;
 }
+
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+static void bbs_tx_complete_cb(struct bt_conn *conn, void *user_data)
+{
+	ARG_UNUSED(conn);
+	ARG_UNUSED(user_data);
+
+	bbs_tx_in_progress = false;
+	k_work_schedule(&bbs_tx_drain_work, K_NO_WAIT);
+}
+
+static void bbs_tx_drain_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	struct frame f;
+
+	struct bt_conn *raw_conn = find_bbs_subscribed_conn();
+	if (!raw_conn) {
+		return;
+	}
+	struct bt_conn *conn = bt_conn_ref(raw_conn);
+	if (!conn) {
+		return;
+	}
+
+	if (bbs_tx_in_progress) {
+		if ((k_uptime_get() - bbs_tx_start_time) > BLE_TX_TIMEOUT_MS) {
+			LOG_WRN("tx_drain[BBS]: TX timeout, resetting");
+			bbs_tx_in_progress = false;
+		} else {
+			bt_conn_unref(conn);
+			return;
+		}
+	}
+
+	if (bbs_tx_retry_pending) {
+		struct bt_gatt_notify_params params = {
+			.attr = bbs_tx_attr,
+			.data = bbs_tx_retry_frame.buf,
+			.len = bbs_tx_retry_frame.len,
+			.func = bbs_tx_complete_cb,
+			.user_data = NULL,
+		};
+		bbs_tx_in_progress = true;
+		bbs_tx_start_time = k_uptime_get();
+		int err = bt_gatt_notify_cb(conn, &params);
+		if (err == 0) {
+			bbs_tx_retry_pending = false;
+			bt_conn_unref(conn);
+			return;
+		} else if (err == -EAGAIN || err == -ENOMEM) {
+			bbs_tx_in_progress = false;
+			k_work_schedule(&bbs_tx_drain_work, K_MSEC(BLE_TX_RETRY_MS));
+			bt_conn_unref(conn);
+			return;
+		}
+		bbs_tx_in_progress = false;
+		bbs_tx_retry_pending = false;
+	}
+
+	if (k_msgq_get(&ble_bbs_send_queue, &f, K_NO_WAIT) != 0) {
+		bt_conn_unref(conn);
+		return;
+	}
+
+	struct bt_gatt_notify_params params = {
+		.attr = bbs_tx_attr,
+		.data = f.buf,
+		.len = f.len,
+		.func = bbs_tx_complete_cb,
+		.user_data = NULL,
+	};
+	bbs_tx_in_progress = true;
+	bbs_tx_start_time = k_uptime_get();
+	int err = bt_gatt_notify_cb(conn, &params);
+	if (err == 0) {
+		bt_conn_unref(conn);
+		return;
+	} else if (err == -EAGAIN || err == -ENOMEM) {
+		bbs_tx_in_progress = false;
+		bbs_tx_retry_frame = f;
+		bbs_tx_retry_pending = true;
+		k_work_schedule(&bbs_tx_drain_work, K_MSEC(BLE_TX_RETRY_MS));
+		bt_conn_unref(conn);
+		return;
+	}
+
+	bbs_tx_in_progress = false;
+	LOG_WRN("tx_drain[BBS]: send failed err=%d", err);
+	k_work_schedule(&bbs_tx_drain_work, K_NO_WAIT);
+	bt_conn_unref(conn);
+}
+
+static void bbs_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
+{
+	ARG_UNUSED(attr);
+	bbs_notif_enabled = (value == BT_GATT_CCC_NOTIFY);
+	LOG_INF("BBS CCCD notif %s (value=0x%04x)",
+		bbs_notif_enabled ? "enabled" : "disabled", value);
+	if (bbs_notif_enabled) {
+		k_work_schedule(&bbs_tx_drain_work, K_NO_WAIT);
+	}
+}
+
+static ssize_t bbs_rx_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+			    const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
+{
+	ARG_UNUSED(attr);
+	ARG_UNUSED(offset);
+	ARG_UNUSED(flags);
+
+	if (len == 0 || len > MAX_FRAME_SIZE) {
+		return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+	}
+
+	if (is_active_conn(conn)) {
+		bbs_conn = conn;
+	}
+
+	struct frame f;
+	f.len = len;
+	memcpy(f.buf, buf, len);
+	if (k_msgq_put(&ble_bbs_recv_queue, &f, K_NO_WAIT) != 0) {
+		LOG_WRN("BBS recv queue full");
+		return len;
+	}
+	if (ble_cbs && ble_cbs->on_bbs_rx) {
+		ble_cbs->on_bbs_rx();
+	}
+	return len;
+}
+#endif
 
 /* ========== Advertising ========== */
 
@@ -850,6 +1240,9 @@ void zephcore_ble_init(const struct ble_callbacks *cbs)
 	 * (attrs[0]=service, attrs[1]=TX char decl, attrs[2]=TX char value,
 	 * attrs[3]=CCC, attrs[4]=RX char decl, attrs[5]=RX char value). */
 	nus_tx_attr = &secure_nus_svc.attrs[2];
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	bbs_tx_attr = &bbs_modem_svc.attrs[2];
+#endif
 
 	bt_conn_auth_cb_register(&auth_cb);
 	bt_conn_auth_info_cb_register(&auth_info_cb);
@@ -905,11 +1298,21 @@ void zephcore_ble_set_enabled(bool enable)
 		return;  /* zephcore_ble_start() honours it */
 	}
 	if (!enable) {
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+		k_work_cancel_delayable(&adv_restart_work);
+		for (size_t i = 0; i < ARRAY_SIZE(active_conns); i++) {
+			if (active_conns[i]) {
+				bt_conn_disconnect(active_conns[i],
+						   BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+			}
+		}
+#else
 		/* Disconnect current connection if any */
 		if (current_conn) {
 			bt_conn_disconnect(current_conn,
 					   BT_HCI_ERR_REMOTE_USER_TERM_CONN);
 		}
+#endif
 		/* Stop advertising */
 		bt_le_adv_stop();
 		adv_running = false;
@@ -937,7 +1340,11 @@ bool zephcore_ble_is_active(void)
 
 bool zephcore_ble_is_connected(void)
 {
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+	return active_conn_count() > 0;
+#else
 	return current_conn != NULL;
+#endif
 }
 
 bool zephcore_ble_is_write_busy(void)
@@ -1017,3 +1424,42 @@ void zephcore_ble_conn_params_ready(void)
 			BLE_DEFAULT_LATENCY);
 	}
 }
+
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+bool zephcore_ble_bbs_is_active(void)
+{
+	return find_bbs_subscribed_conn() != NULL;
+}
+
+bool zephcore_ble_bbs_send(const uint8_t *data, size_t len)
+{
+	if (!data || len == 0 || len > MAX_FRAME_SIZE) {
+		return false;
+	}
+	if (!find_bbs_subscribed_conn()) {
+		return false;
+	}
+	struct frame f;
+	f.len = (uint16_t)len;
+	memcpy(f.buf, data, len);
+	if (k_msgq_put(&ble_bbs_send_queue, &f, K_NO_WAIT) != 0) {
+		LOG_WRN("BBS send queue full");
+		return false;
+	}
+	k_work_schedule(&bbs_tx_drain_work, K_NO_WAIT);
+	return true;
+}
+
+size_t zephcore_ble_bbs_recv(uint8_t *dest)
+{
+	if (!dest) {
+		return 0;
+	}
+	struct frame f;
+	if (k_msgq_get(&ble_bbs_recv_queue, &f, K_NO_WAIT) != 0) {
+		return 0;
+	}
+	memcpy(dest, f.buf, f.len);
+	return f.len;
+}
+#endif

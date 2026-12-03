@@ -12,7 +12,7 @@
  * CONFIG_BT_GATT_SERVICE_CHANGED). */
 void ble_gatt_layout_check_after_settings_load(void);
 void ble_gatt_layout_security_ready(struct bt_conn *conn);
-void ble_gatt_layout_disconnected(void);
+void ble_gatt_layout_disconnected(struct bt_conn *conn);  /* ZTC */
 void ble_gatt_layout_paired(const bt_addr_le_t *addr);
 void ble_gatt_layout_bond_deleted(const bt_addr_le_t *addr);
 

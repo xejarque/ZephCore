@@ -8,6 +8,8 @@
 #pragma once
 
 #include "BbsTypes.h"
+#include "BbsChess.h"
+#include "BbsCheckers.h"
 
 namespace bbs {
 
@@ -124,6 +126,26 @@ public:
 	const BulletinRecord* getBulletin(uint8_t id_or_1based) const;
 	const BulletinRecord* getBulletinByKey(const char* key) const;
 
+	/* Games & Hall of Fame (Phase 2) */
+	uint32_t createChessMatch(const uint8_t* white_pub, const char* white_name,
+				  const uint8_t* black_pub, const char* black_name,
+				  bool vs_bot, uint32_t now);
+	bool getChessMatch(uint32_t match_id, ChessMatch& out);
+	bool saveChessMatch(const ChessMatch& m);
+	int listChessMatches(const uint8_t* pubkey, ChessMatch* out, int max_out);
+
+	uint32_t createCheckersMatch(const uint8_t* white_pub, const char* white_name,
+				     const uint8_t* black_pub, const char* black_name,
+				     bool vs_bot, uint32_t now);
+	bool getCheckersMatch(uint32_t match_id, CheckersMatch& out);
+	bool saveCheckersMatch(const CheckersMatch& m);
+	int listCheckersMatches(const uint8_t* pubkey, CheckersMatch* out, int max_out);
+
+	uint16_t countPendingTurns(const uint8_t* pubkey);
+	void updateMatchElo(const uint8_t* white_pub, const uint8_t* black_pub, bool is_chess, uint8_t status);
+	void addDoorsScore(int user_idx, uint16_t pts);
+	int listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) const;
+
 	/* Stats */
 	void getStats(BbsStats& out) const;
 
@@ -157,6 +179,7 @@ private:
 	/* Both create an absent file and never rewrite one that exists. */
 	bool readBoardHeader(uint8_t board_id, FileHeader& hdr);
 	bool ensureMailHeader(FileHeader& hdr);
+	bool ensureGameHeader(const char* path, size_t record_size, FileHeader& hdr);
 	static uint32_t pubkeyHash32(const uint8_t* pubkey);
 	static void sanitizeHandle(const char* in, char* out, size_t cap);
 	static void safeCopy(char* dst, size_t cap, const char* src);

@@ -78,6 +78,12 @@ Load loadArrayFile(Backend* b, const char* path, T* arr, int cap, uint32_t& next
 	return Load::Ok;
 }
 
+bool readGameHeader(Backend* b, const char* path, size_t record_size, FileHeader& hdr)
+{
+	size_t n = 0;
+	return b->readFile(path, 0, &hdr, sizeof(hdr), &n) && n == sizeof(hdr) && headerValid(hdr, record_size);
+}
+
 template <typename T>
 bool saveArrayFile(Backend* b, const char* path, const T* arr, int cap, uint32_t next_id)
 {
@@ -179,7 +185,7 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	if (!_backend) {
 		return false;
 	}
-	if (!_backend->ensureDir("boards")) {
+	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games")) {
 		return false;
 	}
 
@@ -204,6 +210,14 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 		return false;
 	}
 	_next_mail_id = hdr.next_id ? hdr.next_id : 1;
+	if (!ensureGameHeader("games/chess.dat", sizeof(ChessMatch), hdr)) {
+		_failed_file = "games/chess.dat";
+		return false;
+	}
+	if (!ensureGameHeader("games/checkers.dat", sizeof(CheckersMatch), hdr)) {
+		_failed_file = "games/checkers.dat";
+		return false;
+	}
 
 	seedDefaults(default_lang);
 	return true;
@@ -1276,8 +1290,341 @@ void BbsStore::getStats(BbsStats& out) const
 				}
 			}
 		}
+		if (readGameHeader(_backend, "games/chess.dat", sizeof(ChessMatch), hdr)) {
+			int slots = (hdr.count < MAX_CHESS_MATCHES) ? (int)hdr.count : MAX_CHESS_MATCHES;
+			ChessMatch cm;
+			for (int i = 0; i < slots; i++) {
+				uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(ChessMatch));
+				size_t got = 0;
+				if (_backend->readFile("games/chess.dat", ofs, &cm, sizeof(cm), &got) &&
+				    got == sizeof(cm) && cm.valid && cm.status == GAME_ACTIVE) {
+					out.active_games++;
+				}
+			}
+		}
+		if (readGameHeader(_backend, "games/checkers.dat", sizeof(CheckersMatch), hdr)) {
+			int slots = (hdr.count < MAX_CHECKERS_MATCHES) ? (int)hdr.count : MAX_CHECKERS_MATCHES;
+			CheckersMatch km;
+			for (int i = 0; i < slots; i++) {
+				uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(CheckersMatch));
+				size_t got = 0;
+				if (_backend->readFile("games/checkers.dat", ofs, &km, sizeof(km), &got) &&
+				    got == sizeof(km) && km.valid && km.status == GAME_ACTIVE) {
+					out.active_games++;
+				}
+			}
+		}
 		_backend->getUsage(out.fs_used_bytes, out.fs_total_bytes);
 	}
+}
+
+/* ── Games & Hall of Fame (Phase 2) ─────────────────────────────────── */
+
+bool BbsStore::ensureGameHeader(const char* path, size_t record_size, FileHeader& hdr)
+{
+	if (!_backend) return false;
+	if (!_backend->exists(path)) {
+		hdr = emptyHeader(record_size);
+		return _backend->replaceFile(path, &hdr, sizeof(hdr), nullptr, 0);
+	}
+	return readGameHeader(_backend, path, record_size, hdr);
+}
+
+template <typename MatchT, int MaxSlots>
+static uint32_t createMatchFile(Backend* b, const char* path, FileHeader hdr, const uint8_t* white_pub,
+				const char* white_name, const uint8_t* black_pub,
+				const char* black_name, bool vs_bot, uint32_t now,
+				void (*initFn)(MatchT&, uint32_t, const uint8_t*, const char*,
+					       const uint8_t*, const char*, bool, uint32_t))
+{
+	int slots = (hdr.count < MaxSlots) ? (int)hdr.count : MaxSlots;
+	int target_slot = -1;
+	int oldest_done = -1;
+	uint32_t oldest_done_ts = 0xFFFFFFFFu;
+	int oldest_any = -1;
+	uint32_t oldest_any_ts = 0xFFFFFFFFu;
+
+	MatchT tmp;
+	for (int i = 0; i < slots; i++) {
+		uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(MatchT));
+		size_t got = 0;
+		if (!b->readFile(path, ofs, &tmp, sizeof(tmp), &got) || got != sizeof(tmp) || !tmp.valid) {
+			target_slot = i;
+			break;
+		}
+		if (tmp.status != GAME_ACTIVE && tmp.updated_at <= oldest_done_ts) {
+			oldest_done_ts = tmp.updated_at;
+			oldest_done = i;
+		}
+		if (tmp.updated_at <= oldest_any_ts) {
+			oldest_any_ts = tmp.updated_at;
+			oldest_any = i;
+		}
+	}
+	if (target_slot < 0) {
+		if (slots < MaxSlots) {
+			target_slot = slots;
+			hdr.count = (uint16_t)(slots + 1);
+		} else {
+			target_slot = (oldest_done >= 0) ? oldest_done : oldest_any;
+		}
+	}
+	if (target_slot < 0) return 0;
+
+	uint32_t id = hdr.next_id ? hdr.next_id : 1;
+	hdr.next_id = id + 1;
+
+	MatchT rec;
+	initFn(rec, id, white_pub, white_name, black_pub, black_name, vs_bot, now);
+	uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)target_slot * sizeof(MatchT));
+	if (!b->writeFileAt(path, ofs, &rec, sizeof(rec)) ||
+	    !b->writeFileAt(path, 0, &hdr, sizeof(hdr))) {
+		return 0;
+	}
+	return id;
+}
+
+template <typename MatchT, int MaxSlots>
+static bool findMatchFile(Backend* b, const char* path, uint32_t id, MatchT& out, uint32_t* ofs_out = nullptr)
+{
+	FileHeader hdr{};
+	if (!readGameHeader(b, path, sizeof(MatchT), hdr)) {
+		return false;
+	}
+	int slots = (hdr.count < MaxSlots) ? (int)hdr.count : MaxSlots;
+	for (int i = 0; i < slots; i++) {
+		uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(MatchT));
+		size_t got = 0;
+		if (b->readFile(path, ofs, &out, sizeof(out), &got) && got == sizeof(out) &&
+		    out.valid && out.id == id) {
+			if (ofs_out) *ofs_out = ofs;
+			return true;
+		}
+	}
+	return false;
+}
+
+template <typename MatchT, int MaxSlots>
+static int listMatchesFile(Backend* b, const char* path, const uint8_t* pubkey, MatchT* out, int max_out)
+{
+	FileHeader hdr{};
+	if (!readGameHeader(b, path, sizeof(MatchT), hdr)) {
+		return 0;
+	}
+	int slots = (hdr.count < MaxSlots) ? (int)hdr.count : MaxSlots;
+	int count = 0;
+	MatchT tmp;
+	for (int i = 0; i < slots && count < max_out; i++) {
+		uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(MatchT));
+		size_t got = 0;
+		if (!b->readFile(path, ofs, &tmp, sizeof(tmp), &got) || got != sizeof(tmp) || !tmp.valid) {
+			continue;
+		}
+		if (!pubkey ||
+		    memcmp(tmp.white_pub, pubkey, PUBKEY_LEN) == 0 ||
+		    (!tmp.vs_bot && memcmp(tmp.black_pub, pubkey, PUBKEY_LEN) == 0)) {
+			out[count++] = tmp;
+		}
+	}
+	/* Active matches first, then most recently updated. */
+	for (int i = 1; i < count; i++) {
+		MatchT k = out[i];
+		int j = i - 1;
+		while (j >= 0 &&
+		       ((out[j].status != GAME_ACTIVE && k.status == GAME_ACTIVE) ||
+			((out[j].status == GAME_ACTIVE) == (k.status == GAME_ACTIVE) &&
+			 out[j].updated_at < k.updated_at))) {
+			out[j + 1] = out[j];
+			j--;
+		}
+		out[j + 1] = k;
+	}
+	return count;
+}
+
+uint32_t BbsStore::createChessMatch(const uint8_t* white_pub, const char* white_name,
+				    const uint8_t* black_pub, const char* black_name,
+				    bool vs_bot, uint32_t now)
+{
+	FileHeader hdr{};
+	if (!ensureGameHeader("games/chess.dat", sizeof(ChessMatch), hdr)) return 0;
+	return createMatchFile<ChessMatch, MAX_CHESS_MATCHES>(
+		_backend, "games/chess.dat", hdr, white_pub, white_name, black_pub, black_name,
+		vs_bot, now, chessInit);
+}
+
+bool BbsStore::getChessMatch(uint32_t match_id, ChessMatch& out)
+{
+	if (!_backend) return false;
+	return findMatchFile<ChessMatch, MAX_CHESS_MATCHES>(_backend, "games/chess.dat", match_id, out);
+}
+
+bool BbsStore::saveChessMatch(const ChessMatch& m)
+{
+	if (!_backend || !m.valid) return false;
+	ChessMatch dummy;
+	uint32_t ofs = 0;
+	if (!findMatchFile<ChessMatch, MAX_CHESS_MATCHES>(_backend, "games/chess.dat", m.id, dummy, &ofs)) {
+		return false;
+	}
+	return _backend->writeFileAt("games/chess.dat", ofs, &m, sizeof(m));
+}
+
+int BbsStore::listChessMatches(const uint8_t* pubkey, ChessMatch* out, int max_out)
+{
+	if (!_backend || max_out <= 0) return 0;
+	return listMatchesFile<ChessMatch, MAX_CHESS_MATCHES>(_backend, "games/chess.dat", pubkey, out, max_out);
+}
+
+uint32_t BbsStore::createCheckersMatch(const uint8_t* white_pub, const char* white_name,
+				       const uint8_t* black_pub, const char* black_name,
+				       bool vs_bot, uint32_t now)
+{
+	FileHeader hdr{};
+	if (!ensureGameHeader("games/checkers.dat", sizeof(CheckersMatch), hdr)) return 0;
+	return createMatchFile<CheckersMatch, MAX_CHECKERS_MATCHES>(
+		_backend, "games/checkers.dat", hdr, white_pub, white_name, black_pub, black_name,
+		vs_bot, now, checkersInit);
+}
+
+bool BbsStore::getCheckersMatch(uint32_t match_id, CheckersMatch& out)
+{
+	if (!_backend) return false;
+	return findMatchFile<CheckersMatch, MAX_CHECKERS_MATCHES>(_backend, "games/checkers.dat", match_id, out);
+}
+
+bool BbsStore::saveCheckersMatch(const CheckersMatch& m)
+{
+	if (!_backend || !m.valid) return false;
+	CheckersMatch dummy;
+	uint32_t ofs = 0;
+	if (!findMatchFile<CheckersMatch, MAX_CHECKERS_MATCHES>(_backend, "games/checkers.dat", m.id, dummy, &ofs)) {
+		return false;
+	}
+	return _backend->writeFileAt("games/checkers.dat", ofs, &m, sizeof(m));
+}
+
+int BbsStore::listCheckersMatches(const uint8_t* pubkey, CheckersMatch* out, int max_out)
+{
+	if (!_backend || max_out <= 0) return 0;
+	return listMatchesFile<CheckersMatch, MAX_CHECKERS_MATCHES>(_backend, "games/checkers.dat", pubkey, out, max_out);
+}
+
+uint16_t BbsStore::countPendingTurns(const uint8_t* pubkey)
+{
+	if (!pubkey || !_backend) return 0;
+	uint16_t turns = 0;
+	FileHeader hdr{};
+	if (readGameHeader(_backend, "games/chess.dat", sizeof(ChessMatch), hdr)) {
+		int slots = (hdr.count < MAX_CHESS_MATCHES) ? (int)hdr.count : MAX_CHESS_MATCHES;
+		ChessMatch cm;
+		for (int i = 0; i < slots; i++) {
+			uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(ChessMatch));
+			size_t got = 0;
+			if (!_backend->readFile("games/chess.dat", ofs, &cm, sizeof(cm), &got) ||
+			    got != sizeof(cm) || !cm.valid || cm.status != GAME_ACTIVE) {
+				continue;
+			}
+			bool is_w = (memcmp(cm.white_pub, pubkey, PUBKEY_LEN) == 0);
+			bool is_b = (!cm.vs_bot && memcmp(cm.black_pub, pubkey, PUBKEY_LEN) == 0);
+			if ((is_w && cm.turn == 0) || (is_b && cm.turn == 1)) {
+				turns++;
+			}
+		}
+	}
+	if (readGameHeader(_backend, "games/checkers.dat", sizeof(CheckersMatch), hdr)) {
+		int slots = (hdr.count < MAX_CHECKERS_MATCHES) ? (int)hdr.count : MAX_CHECKERS_MATCHES;
+		CheckersMatch km;
+		for (int i = 0; i < slots; i++) {
+			uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(CheckersMatch));
+			size_t got = 0;
+			if (!_backend->readFile("games/checkers.dat", ofs, &km, sizeof(km), &got) ||
+			    got != sizeof(km) || !km.valid || km.status != GAME_ACTIVE) {
+				continue;
+			}
+			bool is_w = (memcmp(km.white_pub, pubkey, PUBKEY_LEN) == 0);
+			bool is_b = (!km.vs_bot && memcmp(km.black_pub, pubkey, PUBKEY_LEN) == 0);
+			if ((is_w && km.turn == 0) || (is_b && km.turn == 1)) {
+				turns++;
+			}
+		}
+	}
+	return turns;
+}
+
+void BbsStore::updateMatchElo(const uint8_t* white_pub, const uint8_t* black_pub,
+			      bool is_chess, uint8_t status)
+{
+	if (status == GAME_ACTIVE) return;
+	int wi = findUserByPubKey(white_pub);
+	int bi = findUserByPubKey(black_pub);
+	if (wi < 0 && bi < 0) return;
+
+	int rw = (wi >= 0) ? (is_chess ? _users[wi].chess_elo : _users[wi].checkers_elo) : DEFAULT_ELO;
+	int rb = (bi >= 0) ? (is_chess ? _users[bi].chess_elo : _users[bi].checkers_elo) : DEFAULT_ELO;
+
+	/* Integer approximation of Elo expected score (K=32, 400-point scale). */
+	int diff = rb - rw;
+	if (diff > 400) diff = 400;
+	if (diff < -400) diff = -400;
+	int exp_w_pct = 50 + (diff * -38) / 400;  // 12%..88%
+	int actual_w_pct = (status == GAME_WHITE_WIN) ? 100 : (status == GAME_DRAW ? 50 : 0);
+	int delta = (32 * (actual_w_pct - exp_w_pct)) / 100;
+
+	int n_rw = rw + delta;
+	int n_rb = rb - delta;
+	if (n_rw < 400) n_rw = 400;
+	if (n_rb < 400) n_rb = 400;
+
+	if (wi >= 0) {
+		if (is_chess) _users[wi].chess_elo = (uint16_t)n_rw;
+		else _users[wi].checkers_elo = (uint16_t)n_rw;
+		_users_dirty = true;
+	}
+	if (bi >= 0) {
+		if (is_chess) _users[bi].chess_elo = (uint16_t)n_rb;
+		else _users[bi].checkers_elo = (uint16_t)n_rb;
+		_users_dirty = true;
+	}
+}
+
+void BbsStore::addDoorsScore(int user_idx, uint16_t pts)
+{
+	UserRecord* u = getUserMut(user_idx);
+	if (!u || pts == 0) return;
+	if (u->doors_score <= (uint16_t)(65535u - pts)) {
+		u->doors_score = (uint16_t)(u->doors_score + pts);
+	} else {
+		u->doors_score = 65535u;
+	}
+	_users_dirty = true;
+}
+
+int BbsStore::listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) const
+{
+	if (!out_indices || max_out <= 0) return 0;
+	int all[MAX_USERS];
+	int total = 0;
+	for (int i = 0; i < MAX_USERS; i++) {
+		if (_users[i].valid) all[total++] = i;
+	}
+	auto metric = [&](int idx) -> uint16_t {
+		if (sort_by == 0) return _users[idx].chess_elo;
+		if (sort_by == 1) return _users[idx].checkers_elo;
+		return _users[idx].doors_score;
+	};
+	for (int i = 1; i < total; i++) {
+		int k = all[i];
+		int j = i - 1;
+		while (j >= 0 && metric(all[j]) < metric(k)) {
+			all[j + 1] = all[j];
+			j--;
+		}
+		all[j + 1] = k;
+	}
+	int n = total < max_out ? total : max_out;
+	for (int i = 0; i < n; i++) out_indices[i] = all[i];
+	return n;
 }
 
 }  // namespace bbs
