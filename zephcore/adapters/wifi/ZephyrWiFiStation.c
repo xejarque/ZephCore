@@ -269,6 +269,12 @@ void zc_wifi_station_session_up(bool up)
 	sleep_block_update();
 }
 
+/* ZTC: BBS feeds share the station */
+bool zc_wifi_station_is_started(void)
+{
+	return s_started;
+}
+
 bool zc_wifi_station_is_connected(void)
 {
 	return s_wifi_ready;

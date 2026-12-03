@@ -771,6 +771,13 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		case MENU_WHO:
 			renderWho(s, u, pg, reply, cap);
 			return;
+		case MENU_NEWS: {
+			int tot = 1;
+			formatNewsText(_store->feeds().rss, u.lang, now_secs, pg, reply, cap, tot);
+			if (pg > (uint16_t)tot) pg = (uint16_t)tot;
+			s.page = pg;
+			return;
+		}
 		default:
 			renderMainMenu(s, u, reply, cap);
 			return;
@@ -807,7 +814,10 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		case 4: renderWall(s, u, 1, reply, cap); return;
 		case 5: renderGamesSummary(u, reply, cap); return;
 		case 6: renderBulletins(s, u, reply, cap); return;
-		case 7: safeFormat(reply, cap, tr(u.lang, STR_FEEDS_MSG)); return;
+		case 7:
+			s.menu_state = MENU_ROOT;
+			formatFeedsSummaryText(_store->feeds(), u.lang, now_secs, reply, cap);
+			return;
 		case 0: renderWho(s, u, 1, reply, cap); return;
 		default: break;
 		}
@@ -1072,9 +1082,30 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		renderHallOfFame(u, kind, reply, cap);
 		return;
 	}
-	if (startsWithCi(input, "/feeds") || startsWithCi(input, "/wx") ||
-	    startsWithCi(input, "/solar")) {
-		safeFormat(reply, cap, tr(u.lang, STR_FEEDS_MSG));
+	if (startsWithCi(input, "/feeds")) {
+		s.menu_state = MENU_ROOT;
+		formatFeedsSummaryText(_store->feeds(), u.lang, now_secs, reply, cap);
+		return;
+	}
+	if (startsWithCi(input, "/weather") || startsWithCi(input, "/meteo") ||
+	    startsWithCi(input, "/wx")) {
+		s.menu_state = MENU_ROOT;
+		formatWeatherText(_store->feeds().weather, u.lang, now_secs, reply, cap);
+		return;
+	}
+	if (startsWithCi(input, "/solar") || startsWithCi(input, "/prop")) {
+		s.menu_state = MENU_ROOT;
+		formatSolarText(_store->feeds().solar, u.lang, now_secs, reply, cap);
+		return;
+	}
+	if (startsWithCi(input, "/news") || startsWithCi(input, "/rss")) {
+		const char* arg = strchr(input, ' ');
+		uint32_t pg = 1;
+		if (arg) parseU32(skipSpaces(arg + 1), pg);
+		int tot = 1;
+		s.menu_state = MENU_NEWS;
+		formatNewsText(_store->feeds().rss, u.lang, now_secs, (uint16_t)pg, reply, cap, tot);
+		s.page = (pg < 1) ? 1 : (pg > (uint32_t)tot ? (uint16_t)tot : (uint16_t)pg);
 		return;
 	}
 	if (startsWithCi(input, "/sys ")) {
@@ -1992,7 +2023,41 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		return;
 	}
 
-	if (strcmp(cmd, "FEEDS") == 0 || strncmp(cmd, "MEDIA_", 6) == 0) {
+	if (strcmp(cmd, "FEEDS") == 0) {
+		char what[16], pg_tok[12];
+		p = nextColonField(p, what, sizeof(what));
+		nextColonField(p, pg_tok, sizeof(pg_tok));
+		char payload[136] = "";
+		if (!what[0] || strcmp(what, "summary") == 0) {
+			formatFeedsSummaryB1(_store->feeds(), now_secs, payload, sizeof(payload));
+			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+			return;
+		}
+		if (strcmp(what, "weather") == 0 || strcmp(what, "wx") == 0 ||
+		    strcmp(what, "meteo") == 0) {
+			formatWeatherB1(_store->feeds().weather, now_secs, payload, sizeof(payload));
+			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+			return;
+		}
+		if (strcmp(what, "solar") == 0 || strcmp(what, "prop") == 0) {
+			formatSolarB1(_store->feeds().solar, now_secs, payload, sizeof(payload));
+			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+			return;
+		}
+		if (strcmp(what, "news") == 0 || strcmp(what, "rss") == 0) {
+			uint32_t pg = 1;
+			if (pg_tok[0]) parseU32(pg_tok, pg);
+			int tot = 1;
+			formatNewsB1(_store->feeds().rss, now_secs, (uint16_t)pg,
+				     payload, sizeof(payload), tot);
+			formatB1Reply(reply, cap, "OK", seq, (int)pg, tot, payload);
+			return;
+		}
+		formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_FEED");
+		return;
+	}
+
+	if (strncmp(cmd, "MEDIA_", 6) == 0) {
 		formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_READY");
 		return;
 	}

@@ -198,7 +198,8 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	if (!_backend) {
 		return false;
 	}
-	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games")) {
+	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games") ||
+	    !_backend->ensureDir("feeds")) {
 		return false;
 	}
 
@@ -231,6 +232,8 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 		_failed_file = "games/checkers.dat";
 		return false;
 	}
+
+	loadFeeds();
 
 	seedDefaults(default_lang);
 	return true;
@@ -1680,6 +1683,48 @@ int BbsStore::listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) con
 	int n = total < max_out ? total : max_out;
 	for (int i = 0; i < n; i++) out_indices[i] = all[i];
 	return n;
+}
+
+/* The cache is rebuilt by the next poll, so one that cannot be read back is dropped. */
+void BbsStore::loadFeeds()
+{
+	_feeds.clear();
+	FileHeader hdr{};
+	size_t n = 0;
+	if (!_backend->readFile(FEEDS_PATH, 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr) ||
+	    !headerValid(hdr, sizeof(FeedCache)) || hdr.count != 1) {
+		return;
+	}
+	FeedCache tmp;
+	if (_backend->readFile(FEEDS_PATH, sizeof(hdr), &tmp, sizeof(tmp), &n) && n == sizeof(tmp)) {
+		_feeds = tmp;
+	}
+}
+
+bool BbsStore::saveFeeds()
+{
+	if (!_backend) return false;
+	FileHeader hdr = emptyHeader(sizeof(FeedCache));
+	hdr.count = 1;
+	return _backend->replaceFile(FEEDS_PATH, &hdr, sizeof(hdr), &_feeds, sizeof(_feeds));
+}
+
+bool BbsStore::setWeatherFeed(const WeatherFeed& w)
+{
+	_feeds.weather = w;
+	return saveFeeds();
+}
+
+bool BbsStore::setSolarFeed(const SolarFeed& s)
+{
+	_feeds.solar = s;
+	return saveFeeds();
+}
+
+bool BbsStore::setRssFeed(const RssFeed& r)
+{
+	_feeds.rss = r;
+	return saveFeeds();
 }
 
 }  // namespace bbs

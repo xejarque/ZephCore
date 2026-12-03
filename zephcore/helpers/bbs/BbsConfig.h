@@ -32,8 +32,13 @@ struct Config {
 	uint8_t enabled;
 	uint8_t access;
 	uint8_t default_lang;
+	uint8_t feeds_enabled;
+	uint16_t feed_interval_min;
 	char password[16];
 	char motd[96];
+	char feed_wifi_ssid[33];
+	char feed_wifi_psk[65];
+	char feed_rss_url[96];
 };
 
 inline void init(Config& c)
@@ -41,8 +46,13 @@ inline void init(Config& c)
 	c.enabled = 0;
 	c.access = ACCESS_OPEN;
 	c.default_lang = LANG_ES;
+	c.feeds_enabled = 0;
+	c.feed_interval_min = 60;
 	memset(c.password, 0, sizeof(c.password));
 	memset(c.motd, 0, sizeof(c.motd));
+	memset(c.feed_wifi_ssid, 0, sizeof(c.feed_wifi_ssid));
+	memset(c.feed_wifi_psk, 0, sizeof(c.feed_wifi_psk));
+	memset(c.feed_rss_url, 0, sizeof(c.feed_rss_url));
 }
 
 inline void sanitize(Config& c)
@@ -56,8 +66,19 @@ inline void sanitize(Config& c)
 	if (c.default_lang > LANG_EN) {
 		c.default_lang = LANG_ES;
 	}
+	if (c.feeds_enabled > 1) {
+		c.feeds_enabled = 0;
+	}
+	if (c.feed_interval_min < 10) {
+		c.feed_interval_min = 60;
+	} else if (c.feed_interval_min > 1440) {
+		c.feed_interval_min = 1440;
+	}
 	c.password[sizeof(c.password) - 1] = '\0';
 	c.motd[sizeof(c.motd) - 1] = '\0';
+	c.feed_wifi_ssid[sizeof(c.feed_wifi_ssid) - 1] = '\0';
+	c.feed_wifi_psk[sizeof(c.feed_wifi_psk) - 1] = '\0';
+	c.feed_rss_url[sizeof(c.feed_rss_url) - 1] = '\0';
 }
 
 inline bool parseAccess(const char* s, uint8_t& out)

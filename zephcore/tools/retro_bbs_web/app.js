@@ -521,6 +521,17 @@
     } else if (cmd === 'DOOR') {
       demoDb.doorsScore += 5;
       demoReply(seq, `Demo ${parts[2]} ok (score=${demoDb.doorsScore})`);
+    } else if (cmd === 'FEEDS') {
+      const what = parts[2] || 'summary';
+      if (what === 'weather' || what === 'wx') {
+        demoReply(seq, 'valid=1;old=0;t=214;hum=58;wind=125;wmo=1;prec=10;ts=1796256000;loc=V43-Hill');
+      } else if (what === 'solar') {
+        demoReply(seq, 'valid=1;old=0;sfi=168;sn=142;a=8;k=2;x=C1.4;b80=Good;b20=Fair;b15=Good;ts=1796256000');
+      } else if (what === 'news') {
+        demoReply(seq, 'src=LoRaMesh;old=0;1:ZephCore BBS Phase 3 WiFi Feeds live|2:868 MHz Solar Node propagation');
+      } else {
+        demoReply(seq, 'wx=1;wx_old=0;sol=1;sol_old=0;rss=1;rss_n=2;rss_old=0');
+      }
     } else {
       demoReply(seq, 'OK');
     }
@@ -968,4 +979,29 @@
     const kv = parseKvPayload(res.payload);
     el('node-stats').textContent = JSON.stringify(kv, null, 2);
   };
+
+  let newsPage = 1;
+  async function loadFeeds() {
+    const wx = await sendB1('FEEDS:weather');
+    if (wx.ok) {
+      const kv = parseKvPayload(wx.payload);
+      el('feeds-weather').textContent = kv.valid === '1'
+        ? `${kv.loc}: ${(Number(kv.t) / 10).toFixed(1)} C | Hum ${kv.hum}% | Wind ${(Number(kv.wind) / 10).toFixed(1)} km/h | WMO ${kv.wmo} | Precip ${kv.prec}%${kv.old === '1' ? ' [STALE]' : ''}`
+        : 'No weather data.';
+    }
+    const sol = await sendB1('FEEDS:solar');
+    if (sol.ok) {
+      const kv = parseKvPayload(sol.payload);
+      el('feeds-solar').textContent = kv.valid === '1'
+        ? `SFI ${kv.sfi} | SN ${kv.sn} | A=${kv.a} K=${kv.k} X=${kv.x}\n80-40m: ${kv.b80} | 20-17m: ${kv.b20} | 15-10m: ${kv.b15}${kv.old === '1' ? ' [STALE]' : ''}`
+        : 'No solar data.';
+    }
+    const nw = await sendB1(`FEEDS:news:${newsPage}`);
+    if (nw.ok) {
+      el('feeds-news').textContent = nw.payload;
+    }
+  }
+  el('btn-load-feeds').onclick = () => loadFeeds().catch((e) => appendLog('line-err', e.message));
+  el('btn-news-prev').onclick = () => { if (newsPage > 1) { newsPage--; loadFeeds().catch(() => {}); } };
+  el('btn-news-next').onclick = () => { newsPage++; loadFeeds().catch(() => {}); };
 })();

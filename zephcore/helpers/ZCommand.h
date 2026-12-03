@@ -168,6 +168,13 @@ inline constexpr Help kHelp[] = {
 	{"mc.bbs.advert", "Send a flood advert for the BBS.", Mode::Action, "bbs.advert", "flood"},
 	{"mc.bbs.advert.zerohop", "Send a direct advert for the BBS.", Mode::Action, "bbs.advert"},
 	{"mc.bbs.stats", "BBS storage and usage statistics.", Mode::Report},
+	{"mc.bbs.feeds", "on|off. Enable WiFi BBS feeds.", Mode::Setting},
+	{"mc.bbs.feed.interval", "<10-1440> min. Feed poll interval.", Mode::Setting},
+	{"mc.bbs.feed.ssid", "<ssid>|clear. WiFi SSID for BBS feeds.", Mode::Setting},
+	{"mc.bbs.feed.psk", "<psk>|clear. WiFi PSK for BBS feeds.", Mode::Setting},
+	{"mc.bbs.feed.rss", "<url>|clear. RSS/Atom feed URL.", Mode::Setting},
+	{"mc.bbs.feed.sync", "Trigger WiFi feed refresh.", Mode::Action},
+	{"mc.bbs.feed.status", "Show WiFi feed cache status.", Mode::Report},
 #endif
 };
 

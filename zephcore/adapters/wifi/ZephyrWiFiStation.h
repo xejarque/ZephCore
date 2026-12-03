@@ -58,6 +58,9 @@ void zc_wifi_station_session_up(bool up);
  */
 void zc_wifi_station_reconnect(void);
 
+/* ZTC: Returns true when WiFi STA has been started. */
+bool zc_wifi_station_is_started(void);
+
 /* Returns true when WiFi is connected AND DHCP+SNTP have completed. */
 bool zc_wifi_station_is_connected(void);
 

@@ -10,6 +10,7 @@
 #include "BbsTypes.h"
 #include "BbsChess.h"
 #include "BbsCheckers.h"
+#include "BbsFeeds.h"
 
 namespace bbs {
 
@@ -46,6 +47,7 @@ public:
 	static constexpr uint16_t SCHEMA_VERSION = 3;
 	/* Oldest version still loaded; an array file from it with a shorter record is migrated. */
 	static constexpr uint16_t MIN_SCHEMA_VERSION = 2;
+	static constexpr const char* FEEDS_PATH = "feeds/cache.dat";
 
 	BbsStore();
 
@@ -153,6 +155,13 @@ public:
 	uint16_t addDoorsScore(int user_idx, uint16_t pts, uint32_t now);
 	int listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) const;
 
+	/* WiFi Feeds Cache (Phase 3) */
+	const FeedCache& feeds() const { return _feeds; }
+	bool setWeatherFeed(const WeatherFeed& w);
+	bool setSolarFeed(const SolarFeed& s);
+	bool setRssFeed(const RssFeed& r);
+	bool saveFeeds();
+
 	/* Stats */
 	void getStats(BbsStats& out) const;
 
@@ -173,6 +182,7 @@ private:
 	WallEntry _wall[MAX_WALL];
 	PollRecord _polls[MAX_POLLS];
 	BulletinRecord _bulletins[MAX_BULLETINS];
+	FeedCache _feeds;
 
 	template <typename T>
 	bool loadOrCreate(const char* path, T* arr, int cap, uint32_t& next_id, bool create);
@@ -181,6 +191,7 @@ private:
 	bool saveWall();
 	bool savePolls();
 	bool saveBulletins();
+	void loadFeeds();
 
 	static void boardPath(uint8_t board_id, char* out, size_t cap);
 	/* Both create an absent file and never rewrite one that exists. */

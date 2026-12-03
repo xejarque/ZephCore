@@ -275,9 +275,9 @@ Built as a static single-page PWA with **zero backend**:
 - The Retro CRT Web PWA in `zephcore/tools/retro_bbs_web/` (Web Bluetooth BLE Modem + NUS fallback, Web Serial, Offline `@B1:` Demo, graphical Chess/Checkers boards, Door games).
 - **Verification**: host unit tests `ZTC-BBS-021`..`037`; builds of the Heltec V4.3 repeater with the BBS, the Heltec V4.3 companion with the modem and the RAK4631 companion without it. Dual-BLE and end-to-end LoRa runs on hardware are pending.
 
-### Phase 3 — Autonomous WiFi Feeds
-- Implement `BbsFeedWorker` on `ZephyrWiFiStation` (Open-Meteo JSON, HamQSL/NOAA solar XML/text, lightweight RSS XML) caching into `/bbs/feeds/` with off-grid stale-cache fallback.
-- **Verification**: host parser tests with fixture payloads + live WiFi pull on Heltec V4.3.
+### Phase 3 — Autonomous WiFi Feeds *(Implemented)*
+- Implement `BbsFeeds` (zero-heap Open-Meteo JSON, HamQSL solar XML, RSS/Atom XML parsers & ES/EN formatters) + `RepeaterBbsFeeds.cpp` background worker on `ZephyrWiFiStation` (`CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS`, `boards/common/bbs_feeds.conf`) caching atomically into `/bbs/feeds/cache.dat` with off-grid stale-cache fallback (`>= 6 h`), exposed via `TEXT` (`/feeds`, `/weather`, `/solar`, `/news`), `@B1:FEEDS`, `mc.bbs.feed*` CLI, and the Retro CRT Web PWA Feeds tab.
+- **Verification**: host parser/formatter/engine/CLI unit tests (`ZTC-BBS-038`..`041`) + `heltec_wifi_lora32_v43` `repeater.conf;bbs_feeds.conf` firmware build; live WiFi pull pending on Heltec V4.3 hardware.
 
 ### Phase 4 — Rich Media & Dedicated Mobile App
 - Add `/bbs/media/` chunked transfer hooks (`ANSI`/ASCII art, ultra-compressed thumbnails, Codec2 voice clips) over `@B1:` / MeshCore multipart packets.

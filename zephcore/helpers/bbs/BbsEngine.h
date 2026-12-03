@@ -27,6 +27,7 @@ enum MenuState : uint8_t {
 	MENU_POLLS,
 	MENU_INFO,
 	MENU_WHO,
+	MENU_NEWS,
 };
 
 struct Session {

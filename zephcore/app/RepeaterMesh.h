@@ -347,6 +347,10 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   bool bbsOnPeerPathRecv(mesh::Packet* packet, int sender_idx, const uint8_t* secret, uint8_t* path, uint8_t path_len, uint8_t extra_type, uint8_t* extra, uint8_t extra_len);
   bool bbsHandleCommand(uint32_t sender_timestamp, const char* command, char* reply);
   void bbsSendDirectNotify(const bbs::NotifyEvent& ev);
+  void bbsFeedsBegin();
+  void bbsFeedsDrain();
+  bool bbsFeedsTriggerSync();
+  void bbsFeedsFormatStatus(char* out, size_t cap) const;
 #endif
 
   void putNeighbour(const mesh::Identity& id, uint32_t timestamp, float snr);

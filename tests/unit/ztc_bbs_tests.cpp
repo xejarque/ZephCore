@@ -6,6 +6,7 @@
 #include "bbs/BbsChess.h"
 #include "bbs/BbsCheckers.h"
 #include "bbs/BbsDoors.h"
+#include "bbs/BbsFeeds.h"
 #include "bbs/BbsModemFraming.h"
 #include "bbs/BbsLocation.h"
 #include "bbs/BbsText.h"
@@ -497,8 +498,8 @@ TEST(bbs_engine_client_b1_and_notify, "ZTC-BBS-005", "BbsEngine @B1: client prot
 	eng.handleMessage(alice, "alice", 1070, "@B1:READ:15:board:1:1", sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply).find("Client post") != std::string::npos);
 
-	// Phase 3 FEEDS cleanly reports NOT_READY
-	eng.handleMessage(alice, "alice", 1075, "@B1:FEEDS:16:1", sampleNode(), false, reply, sizeof(reply), nev);
+	// Phase 4 MEDIA_GET cleanly reports NOT_READY
+	eng.handleMessage(alice, "alice", 1075, "@B1:MEDIA_GET:16:1", sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply) == "@B1:ERR:16:0/0:NOT_READY");
 }
 
@@ -1675,4 +1676,225 @@ TEST(bbs_game_draw_rules, "ZTC-BBS-037", "Chess draws on bare material and 50 qu
 		plies++;
 	}
 	CHECK(k.status == bbs::GAME_DRAW && plies == bbs::CHECKERS_DRAW_QUIET_PLIES);
+}
+
+TEST(bbs_feeds_parsers, "ZTC-BBS-038", "BbsFeeds parses URLs, Open-Meteo JSON, HamQSL XML, and RSS/Atom XML cleanly and safely")
+{
+	bbs::ParsedUrl pu;
+	CHECK(bbs::parseHttpUrl("https://api.open-meteo.com/v1/forecast?lat=41", pu));
+	CHECK(pu.tls && pu.port == 443 && std::string(pu.host) == "api.open-meteo.com");
+	CHECK(bbs::parseHttpUrl("http://192.168.1.50:8080/feed.xml", pu));
+	CHECK(!pu.tls && pu.port == 8080 && std::string(pu.path) == "/feed.xml");
+	CHECK(!bbs::parseHttpUrl("ftp://invalid/file", pu));
+	CHECK(!bbs::parseHttpUrl("http://bad host/x", pu));
+
+	// Open-Meteo JSON (negative temp & rounding check)
+	const char *om_json =
+		"{\"latitude\":41.38,\"current\":{\"temperature_2m\":-2.46,"
+		"\"relative_humidity_2m\":78,\"wind_speed_10m\":14.3,"
+		"\"weather_code\":61,\"precipitation_probability\":65}}";
+	bbs::WeatherFeed wf{};
+	CHECK(bbs::parseOpenMeteoJson(om_json, strlen(om_json), 1000, wf));
+	CHECK(wf.valid && wf.temp_c_x10 == -25 && wf.humidity_pct == 78 &&
+	      wf.wind_kmh_x10 == 143 && wf.weather_code == 61 && wf.precip_prob == 65);
+	bbs::WeatherFeed bad_wf{};
+	CHECK(!bbs::parseOpenMeteoJson("{\"other\":1}", 11, 1000, bad_wf));
+
+	// HamQSL XML
+	const char *ham_xml =
+		"<solar><solardata><solarflux>172</solarflux><aindex>9</aindex>"
+		"<kindex>3</kindex><xray>C2.1</xray><sunspots>148</sunspots>"
+		"<calculatedconditions>"
+		"<band name=\"80m-40m\" time=\"day\">Good</band>"
+		"<band name=\"20m-17m\" time=\"day\">Fair</band>"
+		"<band name=\"15m-10m\" time=\"day\">Poor</band>"
+		"</calculatedconditions></solardata></solar>";
+	bbs::SolarFeed sf{};
+	CHECK(bbs::parseHamQslXml(ham_xml, strlen(ham_xml), 2000, sf));
+	CHECK(sf.valid && sf.sfi == 172 && sf.a_index == 9 && sf.k_index == 3 &&
+	      sf.sunspots == 148 && std::string(sf.xray) == "C2.1" &&
+	      std::string(sf.band_80m_40m) == "Good" &&
+	      std::string(sf.band_20m_17m) == "Fair" &&
+	      std::string(sf.band_15m_10m) == "Poor");
+
+	// RSS 2.0 XML + CDATA + XML entity decode
+	const char *rss_xml =
+		"<rss version=\"2.0\"><channel><title>MeshWire &amp; Radio</title>"
+		"<item><title><![CDATA[Repeater 1: Solar &amp; LoRa]]></title><pubDate>Thu, 03 Dec</pubDate></item>"
+		"<item><title>Test &lt;2&gt; Release</title><pubDate>Wed, 02 Dec</pubDate></item>"
+		"</channel></rss>";
+	bbs::RssFeed rf{};
+	CHECK(bbs::parseRssXml(rss_xml, strlen(rss_xml), 3000, rf));
+	CHECK(rf.valid && rf.count == 2);
+	CHECK(std::string(rf.source) == "MeshWire & Radio");
+	CHECK(std::string(rf.items[0].title) == "Repeater 1- Solar & LoRa");
+	CHECK(std::string(rf.items[1].title) == "Test <2> Release");
+
+	// Atom XML
+	const char *atom_xml =
+		"<feed><title>HamFeed</title>"
+		"<entry><title>DX Spot 20m</title><updated>2026-12-03T10:00Z</updated></entry>"
+		"</feed>";
+	bbs::RssFeed af{};
+	CHECK(bbs::parseRssXml(atom_xml, strlen(atom_xml), 4000, af));
+	CHECK(af.valid && af.count == 1 && std::string(af.items[0].title) == "DX Spot 20m");
+}
+
+TEST(bbs_feeds_format_and_persistence, "ZTC-BBS-039", "BbsFeeds formats ES/EN <=150B with stale flag and BbsStore persists feeds/cache.dat")
+{
+	MemBackend backend;
+	bbs::WeatherFeed wf{};
+	wf.valid = 1;
+	wf.temp_c_x10 = 185;
+	wf.humidity_pct = 55;
+	wf.wind_kmh_x10 = 92;
+	wf.weather_code = 0;
+	wf.precip_prob = 5;
+	wf.updated_at = 1000;
+	snprintf(wf.location, sizeof(wf.location), "Hill-V43");
+
+	bbs::SolarFeed sf{};
+	sf.valid = 1;
+	sf.sfi = 160;
+	sf.sunspots = 120;
+	sf.a_index = 6;
+	sf.k_index = 2;
+	sf.updated_at = 1000;
+	strcpy(sf.xray, "B8.1");
+	strcpy(sf.band_80m_40m, "Good");
+	strcpy(sf.band_20m_17m, "Good");
+	strcpy(sf.band_15m_10m, "Fair");
+
+	bbs::RssFeed rf{};
+	rf.valid = 1;
+	rf.count = 3;
+	rf.updated_at = 1000;
+	strcpy(rf.source, "MeshNews");
+	strcpy(rf.items[0].title, "Headline One");
+	strcpy(rf.items[1].title, "Headline Two");
+	strcpy(rf.items[2].title, "Headline Three");
+
+	{
+		bbs::BbsStore store;
+		CHECK(store.begin(&backend, bbs::LANG_ES));
+		CHECK(store.setWeatherFeed(wf));
+		CHECK(store.setSolarFeed(sf));
+		CHECK(store.setRssFeed(rf));
+	}
+
+	bbs::BbsStore reloaded;
+	CHECK(reloaded.begin(&backend, bbs::LANG_ES));
+	const bbs::FeedCache &fc = reloaded.feeds();
+	CHECK(fc.weather.valid && fc.weather.temp_c_x10 == 185);
+	CHECK(fc.solar.valid && fc.solar.sfi == 160);
+	CHECK(fc.rss.valid && fc.rss.count == 3);
+
+	char out[160] = "";
+	int tot = 0;
+	bbs::formatFeedsSummaryText(fc, bbs::LANG_ES, 1500, out, sizeof(out));
+	CHECK(strlen(out) > 0 && strlen(out) <= 150);
+	CHECK(std::string(out).find("18.5C") != std::string::npos);
+
+	// Past 6h triggers stale indicator
+	bbs::formatWeatherText(fc.weather, bbs::LANG_EN, 1000 + bbs::FEED_STALE_SECS + 10, out, sizeof(out));
+	CHECK(strlen(out) <= 150 && std::string(out).find("[OLD]") != std::string::npos);
+
+	bbs::formatSolarText(fc.solar, bbs::LANG_EN, 1500, out, sizeof(out));
+	CHECK(strlen(out) <= 150 && std::string(out).find("SFI:160") != std::string::npos);
+
+	bbs::formatNewsText(fc.rss, bbs::LANG_EN, 1500, 2, out, sizeof(out), tot);
+	CHECK(tot == 2 && strlen(out) <= 150);
+	CHECK(std::string(out).find("Headline Three") != std::string::npos);
+}
+
+TEST(bbs_engine_feeds_e2e, "ZTC-BBS-040", "BbsEngine serves TEXT /feeds|/weather|/solar|/news pagination and @B1:FEEDS queries")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+
+	bbs::WeatherFeed wf{};
+	wf.valid = 1; wf.temp_c_x10 = 224; wf.humidity_pct = 50; wf.wind_kmh_x10 = 80;
+	wf.weather_code = 1; wf.precip_prob = 10; wf.updated_at = 1000;
+	strcpy(wf.location, "V43-Node");
+	store.setWeatherFeed(wf);
+
+	bbs::SolarFeed sf{};
+	sf.valid = 1; sf.sfi = 180; sf.sunspots = 155; sf.a_index = 5; sf.k_index = 1;
+	sf.updated_at = 1000; strcpy(sf.xray, "C1.0");
+	strcpy(sf.band_80m_40m, "Good"); strcpy(sf.band_20m_17m, "Good"); strcpy(sf.band_15m_10m, "Good");
+	store.setSolarFeed(sf);
+
+	bbs::RssFeed rf{};
+	rf.valid = 1; rf.count = 3; rf.updated_at = 1000; strcpy(rf.source, "LoRaNet");
+	strcpy(rf.items[0].title, "Item A");
+	strcpy(rf.items[1].title, "Item B");
+	strcpy(rf.items[2].title, "Item C");
+	store.setRssFeed(rf);
+
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+
+	uint8_t alice[32];
+	makePub(0x81, alice);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+
+	eng.handleMessage(alice, "alice", 1100, "/feeds", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(strlen(reply) <= 150 && std::string(reply).find("SFI:180") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1105, "/weather", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(strlen(reply) <= 150 && std::string(reply).find("22.4C") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1110, "/solar", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(strlen(reply) <= 150 && std::string(reply).find("SN:155") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1115, "/news", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(strlen(reply) <= 150 && std::string(reply).find("Item A") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1120, "n", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(strlen(reply) <= 150 && std::string(reply).find("Item C") != std::string::npos);
+
+	eng.handleMessage(alice, "alice", 1125, "@B1:FEEDS:1:weather", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("valid=1;old=0;t=224") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1130, "@B1:FEEDS:2:solar", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("sfi=180;sn=155") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1135, "@B1:FEEDS:3:news:2", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("@B1:OK:3:2/2:", 0) == 0 && std::string(reply).find("Item C") != std::string::npos);
+}
+
+TEST(bbs_feeds_prefs_and_cli, "ZTC-BBS-041", "prefs.json round-trips bbs feed settings and mc.bbs.feed* CLI keys route cleanly")
+{
+	NodePrefs src;
+	initNodePrefs(&src);
+	src.bbs.enabled = 1;
+	src.bbs.feeds_enabled = 1;
+	src.bbs.feed_interval_min = 30;
+	strcpy(src.bbs.feed_wifi_ssid, "MountainAP");
+	strcpy(src.bbs.feed_wifi_psk, "secretpsk");
+	strcpy(src.bbs.feed_rss_url, "https://example.org/rss.xml");
+
+	MemStream ms;
+	CHECK(serverPrefsToJson(src, ms));
+
+	NodePrefs dst;
+	initNodePrefs(&dst);
+	CHECK(serverPrefsFromJson(dst, ms));
+	CHECK(dst.bbs.feeds_enabled == 1);
+	CHECK(dst.bbs.feed_interval_min == 30);
+	CHECK(std::string(dst.bbs.feed_wifi_ssid) == "MountainAP");
+	CHECK(std::string(dst.bbs.feed_wifi_psk) == "secretpsk");
+	CHECK(std::string(dst.bbs.feed_rss_url) == "https://example.org/rss.xml");
+
+	char out[161] = "";
+	char routed[64] = "";
+	CHECK(zcmd::route("mc.bbs.feeds on", true, false, true, routed, sizeof(routed)) == zcmd::Route::Ready);
+	CHECK(std::string(routed) == "set z.bbs.feeds on");
+	CHECK(zcmd::parse(routed).ok && strcmp(zcmd::parse(routed).key, "bbs.feeds on") == 0);
+	CHECK(zcmd::route("mc.bbs.feed.sync", true, false, true, routed, sizeof(routed)) == zcmd::Route::Ready);
+	CHECK(std::string(routed) == "set z.bbs.feed.sync");
+	CHECK(zcmd::route("mc.bbs.feed.status", true, false, true, routed, sizeof(routed)) == zcmd::Route::Ready);
+	CHECK(std::string(routed) == "get z.bbs.feed.status");
+
+	CHECK(zcmd::helpReply("help mc.bbs.feeds", true, out, sizeof(out), false));
+	CHECK(strlen(out) < 158);
 }

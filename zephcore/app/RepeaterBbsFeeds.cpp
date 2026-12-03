@@ -1,0 +1,393 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * RepeaterBbsFeeds - autonomous low-priority WiFi HTTP/HTTPS feeds worker
+ * (Open-Meteo weather, HamQSL solar, RSS/Atom) for Repeater-native BBS.
+ */
+
+#include "RepeaterMesh.h"
+
+#if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS) && IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS)
+
+#include <ZephyrWiFiStation.h>
+#include <helpers/bbs/BbsFeeds.h>
+#include <helpers/bbs/BbsText.h>
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+#include <zephyr/net/net_ip.h>
+#include <zephyr/net/socket.h>
+#include <zephyr/sys/timeutil.h>
+#include <stdio.h>
+#include <string.h>
+
+LOG_MODULE_REGISTER(zephcore_bbs_feeds, CONFIG_ZEPHCORE_MAIN_LOG_LEVEL);
+
+#define FEEDS_STACK_SIZE 4096
+#define FEEDS_HTTP_BUF_SIZE 4096
+#define FEEDS_SOCK_TIMEOUT_SEC 10
+
+namespace {
+
+K_THREAD_STACK_DEFINE(s_feeds_stack, FEEDS_STACK_SIZE);
+static struct k_thread s_feeds_thread;
+static K_SEM_DEFINE(s_feeds_sync_sem, 0, 1);
+static K_MUTEX_DEFINE(s_feeds_lock);
+
+static bool s_worker_started;
+static RepeaterMesh *s_feeds_mesh;
+static bool s_feeds_enabled;
+static uint16_t s_interval_min = 60;
+static double s_lat;
+static double s_lon;
+static char s_ssid[33];
+static char s_psk[65];
+static char s_rss_url[96];
+
+static bool s_pending_wx_valid;
+static bbs::WeatherFeed s_pending_wx;
+static bool s_pending_sol_valid;
+static bbs::SolarFeed s_pending_sol;
+static bool s_pending_rss_valid;
+static bbs::RssFeed s_pending_rss;
+static uint32_t s_pending_time;
+static uint32_t s_last_sync_ts;
+static int s_last_err;
+
+/* Single static HTTP response buffer in BSS — zero heap allocation. */
+static char s_http_buf[FEEDS_HTTP_BUF_SIZE];
+
+static void feeds_sntp_cb(uint32_t unix_ts)
+{
+	k_mutex_lock(&s_feeds_lock, K_FOREVER);
+	if (unix_ts > s_pending_time) {
+		s_pending_time = unix_ts;
+	}
+	k_mutex_unlock(&s_feeds_lock);
+	if (s_feeds_mesh) {
+		s_feeds_mesh->notifyWake();
+	}
+}
+
+static bool httpGetBody(const char *url, char *body_out, size_t body_cap, size_t &body_len)
+{
+	body_len = 0;
+	if (!url || !url[0] || !body_out || body_cap < 2) {
+		return false;
+	}
+
+	bbs::ParsedUrl pu;
+	if (!bbs::parseHttpUrl(url, pu)) {
+		return false;
+	}
+
+	char port_str[8];
+	snprintf(port_str, sizeof(port_str), "%u", (unsigned)pu.port);
+
+	struct zsock_addrinfo hints{};
+	hints.ai_family = NET_AF_INET;
+	hints.ai_socktype = NET_SOCK_STREAM;
+	struct zsock_addrinfo *res = nullptr;
+	int rc = zsock_getaddrinfo(pu.host, port_str, &hints, &res);
+	if (rc != 0 || !res) {
+		LOG_WRN("feeds: DNS failed for %s (%d)", pu.host, rc);
+		return false;
+	}
+
+	int proto = (pu.tls && IS_ENABLED(CONFIG_NET_SOCKETS_SOCKOPT_TLS))
+		? NET_IPPROTO_TLS_1_2 : NET_IPPROTO_TCP;
+	int sock = zsock_socket(res->ai_family, res->ai_socktype, proto);
+	if (sock < 0) {
+		zsock_freeaddrinfo(res);
+		return false;
+	}
+
+	struct timeval tv{};
+	tv.tv_sec = FEEDS_SOCK_TIMEOUT_SEC;
+	zsock_setsockopt(sock, ZSOCK_SOL_SOCKET, ZSOCK_SO_RCVTIMEO, &tv, sizeof(tv));
+	zsock_setsockopt(sock, ZSOCK_SOL_SOCKET, ZSOCK_SO_SNDTIMEO, &tv, sizeof(tv));
+
+	if (proto == NET_IPPROTO_TLS_1_2) {
+		int verify = ZSOCK_TLS_PEER_VERIFY_NONE;
+		zsock_setsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_PEER_VERIFY, &verify, sizeof(verify));
+		zsock_setsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_HOSTNAME, pu.host, strlen(pu.host));
+	}
+
+	rc = zsock_connect(sock, res->ai_addr, res->ai_addrlen);
+	zsock_freeaddrinfo(res);
+	if (rc < 0) {
+		LOG_WRN("feeds: connect %s failed (%d)", pu.host, rc);
+		zsock_close(sock);
+		return false;
+	}
+
+	char req[256];
+	int rlen = snprintf(req, sizeof(req),
+			    "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: ZephCore-BBS/1.0\r\nConnection: close\r\n\r\n",
+			    pu.path, pu.host);
+	if (rlen <= 0 || (size_t)rlen >= sizeof(req)) {
+		zsock_close(sock);
+		return false;
+	}
+
+	size_t sent = 0;
+	while (sent < (size_t)rlen) {
+		ssize_t w = zsock_send(sock, req + sent, (size_t)rlen - sent, 0);
+		if (w <= 0) {
+			zsock_close(sock);
+			return false;
+		}
+		sent += (size_t)w;
+	}
+
+	size_t total = 0;
+	while (total + 1 < body_cap) {
+		ssize_t n = zsock_recv(sock, body_out + total, body_cap - 1 - total, 0);
+		if (n <= 0) {
+			break;
+		}
+		total += (size_t)n;
+	}
+	zsock_close(sock);
+	body_out[total] = '\0';
+
+	char *sep = strstr(body_out, "\r\n\r\n");
+	size_t hdr_skip = 4;
+	if (!sep) {
+		sep = strstr(body_out, "\n\n");
+		hdr_skip = 2;
+	}
+	if (!sep) {
+		return false;
+	}
+	char *body_start = sep + hdr_skip;
+	size_t blen = total - (size_t)(body_start - body_out);
+	if (blen == 0) {
+		return false;
+	}
+	memmove(body_out, body_start, blen);
+	body_out[blen] = '\0';
+	body_len = blen;
+	return true;
+}
+
+static void pollOnce()
+{
+	k_mutex_lock(&s_feeds_lock, K_FOREVER);
+	bool enabled = s_feeds_enabled;
+	double lat = s_lat;
+	double lon = s_lon;
+	char rss_url[96];
+	snprintf(rss_url, sizeof(rss_url), "%s", s_rss_url);
+	uint32_t now_ts = s_pending_time;
+	k_mutex_unlock(&s_feeds_lock);
+
+	if (!enabled || !zc_wifi_station_is_connected()) {
+		return;
+	}
+
+	zc_wifi_station_session_up(true);
+	uint32_t stamp = now_ts ? now_ts : (uint32_t)(k_uptime_get() / 1000);
+	int errs = 0;
+	bool any = false;
+
+	if (lat != 0.0 || lon != 0.0) {
+		char wx_url[192];
+		snprintf(wx_url, sizeof(wx_url),
+			 "%s://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
+			 "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code,precipitation_probability",
+			 IS_ENABLED(CONFIG_NET_SOCKETS_SOCKOPT_TLS) ? "https" : "http",
+			 lat, lon);
+		size_t blen = 0;
+		bbs::WeatherFeed wf{};
+		if (httpGetBody(wx_url, s_http_buf, sizeof(s_http_buf), blen) &&
+		    bbs::parseOpenMeteoJson(s_http_buf, blen, stamp, wf)) {
+			k_mutex_lock(&s_feeds_lock, K_FOREVER);
+			s_pending_wx = wf;
+			s_pending_wx_valid = true;
+			k_mutex_unlock(&s_feeds_lock);
+			any = true;
+		} else {
+			errs++;
+		}
+	}
+
+	{
+		const char *sol_url = IS_ENABLED(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
+			? "https://www.hamqsl.com/solarxml.php"
+			: "http://www.hamqsl.com/solarxml.php";
+		size_t blen = 0;
+		bbs::SolarFeed sf{};
+		if (httpGetBody(sol_url, s_http_buf, sizeof(s_http_buf), blen) &&
+		    bbs::parseHamQslXml(s_http_buf, blen, stamp, sf)) {
+			k_mutex_lock(&s_feeds_lock, K_FOREVER);
+			s_pending_sol = sf;
+			s_pending_sol_valid = true;
+			k_mutex_unlock(&s_feeds_lock);
+			any = true;
+		} else {
+			errs++;
+		}
+	}
+
+	if (rss_url[0]) {
+		size_t blen = 0;
+		bbs::RssFeed rf{};
+		if (httpGetBody(rss_url, s_http_buf, sizeof(s_http_buf), blen) &&
+		    bbs::parseRssXml(s_http_buf, blen, stamp, rf)) {
+			k_mutex_lock(&s_feeds_lock, K_FOREVER);
+			s_pending_rss = rf;
+			s_pending_rss_valid = true;
+			k_mutex_unlock(&s_feeds_lock);
+			any = true;
+		} else {
+			errs++;
+		}
+	}
+
+	k_mutex_lock(&s_feeds_lock, K_FOREVER);
+	s_last_sync_ts = stamp;
+	s_last_err = errs;
+	k_mutex_unlock(&s_feeds_lock);
+
+	if (any && s_feeds_mesh) {
+		s_feeds_mesh->notifyWake();
+	}
+}
+
+static void feedsWorkerFn(void *p1, void *p2, void *p3)
+{
+	ARG_UNUSED(p1);
+	ARG_UNUSED(p2);
+	ARG_UNUSED(p3);
+
+	for (;;) {
+		k_event_wait(&g_wifi_events, WIFI_READY_BIT, false, K_SECONDS(30));
+		if (zc_wifi_station_is_connected()) {
+			pollOnce();
+		}
+		k_mutex_lock(&s_feeds_lock, K_FOREVER);
+		uint32_t wait_min = s_interval_min ? s_interval_min : 60;
+		k_mutex_unlock(&s_feeds_lock);
+		k_sem_take(&s_feeds_sync_sem, K_SECONDS(wait_min * 60U));
+	}
+}
+
+}  // namespace
+
+void RepeaterMesh::bbsFeedsBegin()
+{
+	k_mutex_lock(&s_feeds_lock, K_FOREVER);
+	s_feeds_mesh = this;
+	s_feeds_enabled = (_prefs.bbs.enabled != 0 && _prefs.bbs.feeds_enabled != 0);
+	s_interval_min = _prefs.bbs.feed_interval_min;
+	s_lat = _prefs.node_lat;
+	s_lon = _prefs.node_lon;
+	snprintf(s_ssid, sizeof(s_ssid), "%s", _prefs.bbs.feed_wifi_ssid);
+	snprintf(s_psk, sizeof(s_psk), "%s", _prefs.bbs.feed_wifi_psk);
+	snprintf(s_rss_url, sizeof(s_rss_url), "%s", _prefs.bbs.feed_rss_url);
+	k_mutex_unlock(&s_feeds_lock);
+
+	if (!s_feeds_enabled || !s_ssid[0]) {
+		return;
+	}
+
+	if (!zc_wifi_station_is_started()) {
+		zc_wifi_station_start(s_ssid, s_psk, feeds_sntp_cb, true);
+	} else {
+		zc_wifi_station_reconnect();
+	}
+
+	if (!s_worker_started) {
+		s_worker_started = true;
+		k_thread_create(&s_feeds_thread, s_feeds_stack,
+				K_THREAD_STACK_SIZEOF(s_feeds_stack),
+				feedsWorkerFn, NULL, NULL, NULL,
+				K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
+		k_thread_name_set(&s_feeds_thread, "bbs_feeds");
+	} else {
+		k_sem_give(&s_feeds_sync_sem);
+	}
+}
+
+void RepeaterMesh::bbsFeedsDrain()
+{
+	uint32_t new_time = 0;
+	bool do_wx = false, do_sol = false, do_rss = false;
+	bbs::WeatherFeed wf{};
+	bbs::SolarFeed sf{};
+	bbs::RssFeed rf{};
+
+	k_mutex_lock(&s_feeds_lock, K_FOREVER);
+	if (s_pending_time > 0) {
+		new_time = s_pending_time;
+		s_pending_time = 0;
+	}
+	if (s_pending_wx_valid) {
+		wf = s_pending_wx;
+		s_pending_wx_valid = false;
+		do_wx = true;
+	}
+	if (s_pending_sol_valid) {
+		sf = s_pending_sol;
+		s_pending_sol_valid = false;
+		do_sol = true;
+	}
+	if (s_pending_rss_valid) {
+		rf = s_pending_rss;
+		s_pending_rss_valid = false;
+		do_rss = true;
+	}
+	k_mutex_unlock(&s_feeds_lock);
+
+	if (new_time > getRTCClock()->getCurrentTime()) {
+		getRTCClock()->setCurrentTime(new_time);
+	}
+	if (do_wx) {
+		bbs::copyField(_prefs.node_name, wf.location, sizeof(wf.location));
+		_bbs_store.setWeatherFeed(wf);
+	}
+	if (do_sol) {
+		_bbs_store.setSolarFeed(sf);
+	}
+	if (do_rss) {
+		_bbs_store.setRssFeed(rf);
+	}
+}
+
+bool RepeaterMesh::bbsFeedsTriggerSync()
+{
+	if (!s_worker_started || !_prefs.bbs.feeds_enabled) {
+		return false;
+	}
+	k_sem_give(&s_feeds_sync_sem);
+	return true;
+}
+
+void RepeaterMesh::bbsFeedsFormatStatus(char *out, size_t cap) const
+{
+	const bbs::FeedCache &fc = _bbs_store.feeds();
+	snprintf(out, cap, "> feeds=%s wifi=%s wx=%u sol=%u rss=%u last=%u err=%d",
+		 _prefs.bbs.feeds_enabled ? "on" : "off",
+		 zc_wifi_station_is_connected() ? "up" : "down",
+		 (unsigned)fc.weather.valid,
+		 (unsigned)fc.solar.valid,
+		 (unsigned)fc.rss.count,
+		 (unsigned)s_last_sync_ts,
+		 s_last_err);
+}
+
+#else
+
+void RepeaterMesh::bbsFeedsBegin() {}
+void RepeaterMesh::bbsFeedsDrain() {}
+bool RepeaterMesh::bbsFeedsTriggerSync() { return false; }
+void RepeaterMesh::bbsFeedsFormatStatus(char *out, size_t cap) const
+{
+	const bbs::FeedCache &fc = _bbs_store.feeds();
+	snprintf(out, cap, "> feeds=%s worker=off wx=%u sol=%u rss=%u",
+		 _prefs.bbs.feeds_enabled ? "on" : "off",
+		 (unsigned)fc.weather.valid,
+		 (unsigned)fc.solar.valid,
+		 (unsigned)fc.rss.count);
+}
+
+#endif
