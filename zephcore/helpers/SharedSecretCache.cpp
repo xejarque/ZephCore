@@ -6,6 +6,13 @@
 #define CONFIG_ZEPHCORE_SECRET_CACHE_SIZE 16
 #endif
 
+/* Beside the contacts table: in PSRAM on a WiFi companion that has it. */
+#if defined(CONFIG_ZEPHCORE_COMPANION_WIFI) && defined(CONFIG_ESP_SPIRAM)
+#define SECRET_CACHE_SECTION __attribute__((section(".ext_ram.bss.secret_cache")))
+#else
+#define SECRET_CACHE_SECTION
+#endif
+
 namespace {
 
 struct Entry {
@@ -14,8 +21,8 @@ struct Entry {
 	uint32_t used;  /* 0 = empty */
 };
 
-Entry entries[CONFIG_ZEPHCORE_SECRET_CACHE_SIZE];
-uint8_t owner_pub_key[PUB_KEY_SIZE];
+Entry entries[CONFIG_ZEPHCORE_SECRET_CACHE_SIZE] SECRET_CACHE_SECTION;
+uint8_t owner_pub_key[PUB_KEY_SIZE] SECRET_CACHE_SECTION;
 uint32_t clock;
 uint32_t computations;
 

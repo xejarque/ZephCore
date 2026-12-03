@@ -463,7 +463,7 @@
       "source": "tests/unit/chat_contacts_tests.cpp"
     },
     {
-      "id": "UNIT-CHAT-007",
+      "id": "UNIT-CHAT-008",
       "name": "A contact's shared secret comes from the LRU cache: equal to X25519, kept while used, recomputed after eviction or a new own key",
       "source": "tests/unit/chat_contacts_tests.cpp"
     },

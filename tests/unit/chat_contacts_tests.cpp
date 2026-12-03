@@ -151,7 +151,7 @@ TEST(direct_zero_hops, "UNIT-CHAT-006", "A direct packet with no recorded hops i
     CHECK(f.pool.getOutboundTotal() == 0 && f.radio.attempts == 0 && f.pool.getFreeCount() == 32);
 }
 
-TEST(secret_cache, "UNIT-CHAT-007", "A contact's shared secret comes from the LRU cache: equal to X25519, kept while used, recomputed after eviction or a new own key") {
+TEST(secret_cache, "UNIT-CHAT-008", "A contact's shared secret comes from the LRU cache: equal to X25519, kept while used, recomputed after eviction or a new own key") {
     uint8_t seed[SEED_SIZE];
     mesh::LocalIdentity self, other_self, peers[CONFIG_ZEPHCORE_SECRET_CACHE_SIZE + 1];
     memset(seed, 1, sizeof(seed)); self.fromSeed(seed);
