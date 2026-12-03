@@ -631,6 +631,7 @@ mesh::Mesh
 
 Handles the binary BLE protocol with ~50 command opcodes. Key features:
 - **Offline queue** (`helpers/OfflineQueue.h`, pure code, host tested): frames packed in a byte budget, each one length byte plus its bytes (at most `MAX_FRAME_SIZE`, 176), with a peek/confirm pattern (survives BLE drops); `CONFIG_ZEPHCORE_OFFLINE_QUEUE_BYTES`, default 22656 B, at least 128 frames (lowered on RAM-bound boards, ADR 0030). A confirmed frame only moves the start; the frames are moved down when a new one needs the room at the end or one in the middle is dropped. When the queue is full the oldest channel messages are dropped until the new frame fits, as upstream drops its oldest channel message; when all of them would not make room, the new frame is discarded and never one that has not been sent, so a full queue can cost the newcomer but not the head of a running sync.
+- **Shared secrets** (`helpers/SharedSecretCache`, host tested): a contact slot holds no secret; the last `CONFIG_ZEPHCORE_SECRET_CACHE_SIZE` (16) peers' X25519 secrets are cached by public key, least recently used replaced, emptied when our key changes (ADR 0032)
 - **ACK tracking**: 8-slot table, computes expected ACK = SHA256(secret + hash)[0:4]
 - **Contact iteration**: Streaming protocol with `lastmod` filtering for incremental sync. The dump advances only
   while a client is connected and every connected transport has room; it is cancelled when the last client leaves

@@ -463,6 +463,11 @@
       "source": "tests/unit/chat_contacts_tests.cpp"
     },
     {
+      "id": "UNIT-CHAT-008",
+      "name": "A contact's shared secret comes from the LRU cache: equal to X25519, kept while used, recomputed after eviction or a new own key",
+      "source": "tests/unit/chat_contacts_tests.cpp"
+    },
+    {
       "id": "UNIT-OFFGRID-001",
       "name": "Off-grid frequency: the three allowed, nearest per band, none above sub-GHz",
       "source": "tests/unit/policy_tests.cpp"

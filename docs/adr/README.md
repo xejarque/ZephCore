@@ -33,3 +33,4 @@ restructure; most describe decisions taken earlier. The system view is in [../DE
 | [0027](0027-meshtastic-traceroute-of-our-own.md) | Zephtacore: `mt.trace` starts a Meshtastic traceroute, as Meshtastic's TraceRouteModule::startTraceRoute |
 | [0028](0028-meshtastic-origin-window-from-channel-utilisation.md) | Zephtacore: the window of our own Meshtastic frames follows Meshtastic's channel utilisation, MeshCore frames not counted |
 | [0030](0030-offline-queue-in-bytes.md) | The companion's offline queue is sized in bytes, 128 full frames by default |
+| [0032](0032-contact-shared-secrets-in-a-cache.md) | Contact shared secrets live in a 16-entry LRU cache, not in every contact slot |

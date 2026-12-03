@@ -692,6 +692,7 @@ else()
     adapters/datastore/ZephyrDataStore.cpp
     adapters/datastore/MtKeyFile.cpp
     helpers/BaseChatMesh.cpp
+    helpers/SharedSecretCache.cpp
     helpers/TransportKeyStore.cpp
     helpers/compat/SHA256.cpp
     helpers/compat/ZephyrFS.cpp

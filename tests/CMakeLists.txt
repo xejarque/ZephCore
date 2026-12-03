@@ -47,6 +47,7 @@ add_executable(zephcore_unit
   ${PRODUCTION}/src/StaticPoolPacketManager.cpp
   ${PRODUCTION}/src/Mesh.cpp
   ${PRODUCTION}/helpers/BaseChatMesh.cpp
+  ${PRODUCTION}/helpers/SharedSecretCache.cpp
   ${PRODUCTION}/src/ContentionTracker.cpp
   ${PRODUCTION}/helpers/AdvertDataHelpers.cpp
   ${PRODUCTION}/helpers/MeshTimeSync.cpp
@@ -67,7 +68,7 @@ add_executable(zephcore_unit
 target_compile_features(zephcore_unit PRIVATE cxx_std_17)
 target_compile_definitions(zephcore_unit PRIVATE CONFIG_ZEPHCORE_PACKET_LOGGING=0 CONFIG_ZEPHTACORE_MESHTASTIC=1 CONFIG_ZEPHTACORE_FOREIGN_TAIL_SLOTS=4
   CONFIG_ZEPHCORE_AUTO_SHUTDOWN_MILLIVOLTS=3200 CONFIG_ZEPHCORE_UI_DESIGN_JOYSTICK=1 CONFIG_ZEPHCORE_UI_DESIGN_BUTTON=0
-  CONFIG_ZEPHCORE_REPEATER_ROOM=1)
+  CONFIG_ZEPHCORE_REPEATER_ROOM=1 CONFIG_ZEPHCORE_SECRET_CACHE_SIZE=16)
 target_include_directories(zephcore_unit PRIVATE
   support unit ${PRODUCTION} ${PRODUCTION}/include ${PRODUCTION}/helpers ${PRODUCTION}/helpers/compat ${PRODUCTION}/helpers/meshtastic ${PRODUCTION}/helpers/ui ${PRODUCTION}/helpers
   ${PRODUCTION}/lib/monocypher
