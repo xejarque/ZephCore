@@ -2424,7 +2424,6 @@ bool CompanionMesh::handleCmdAddUpdateContact(const uint8_t *data, size_t len)
 			}
 		}
 		c.sync_since = 0;
-		c.shared_secret_valid = false;
 #if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
 		uint32_t mt_node = 0;
 		bool mt_known = existing && mtNodeOf(*existing, mt_node);

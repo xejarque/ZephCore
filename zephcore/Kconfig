@@ -364,6 +364,14 @@ config ZEPHCORE_MAX_CONTACTS
 	help
 	  Maximum number of contacts that can be stored.
 
+config ZEPHCORE_SECRET_CACHE_SIZE
+	int "Shared secrets kept in RAM"
+	default 16
+	range 1 255
+	help
+	  Peers whose X25519 shared secret is kept, least recently used
+	  replaced. A miss recomputes it. 64 bytes each.
+
 config ZEPHCORE_MAX_CHANNELS
 	int "Maximum number of channels"
 	default 40
