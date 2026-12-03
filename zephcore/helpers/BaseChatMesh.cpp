@@ -1,5 +1,6 @@
 #include "BaseChatMesh.h"
 #include <mesh/Utils.h>
+#include "ContactEviction.h"  // ZEPHCORE: ADR 0031
 
 // ZEPHCORE: libc headers that Arduino.h pulls in upstream, and the log module
 // backing MESH_DEBUG_PRINTLN (see MeshCore.h).
@@ -77,7 +78,7 @@ void BaseChatMesh::bootstrapRTCfromContacts() {
   }
 }
 
-ContactInfo* BaseChatMesh::allocateContactSlot(bool transient_only) {
+ContactInfo* BaseChatMesh::allocateContactSlot(bool transient_only, bool foreign) {  // ZEPHCORE: foreign
   // ZEPHCORE: anon (ADV_TYPE_NONE) slots are interspersed with real contacts
   // instead of reserved at the front (upstream 07648e33's restructure was not
   // adopted, see devdocs/UPSTREAM_TRACKER.md); eviction never takes a
@@ -85,6 +86,17 @@ ContactInfo* BaseChatMesh::allocateContactSlot(bool transient_only) {
   int max_slots = transient_only ? (MAX_CONTACTS + MAX_ANON_CONTACTS) : MAX_CONTACTS;
   if (num_contacts < max_slots) {
     return &contacts[num_contacts++];
+  // ZEPHCORE: a full table makes room as ADR 0031 says, overwrite off included.
+  } else if (!transient_only) {
+    int idx = contact_eviction::pick(contacts, num_contacts, getRTCClock()->getCurrentTime(), isClockValid(),
+                                     foreign, shouldOverwriteWhenFull(),
+                                     [this](const ContactInfo& c) { return isForeignContact(c); });
+    if (idx >= 0) {
+      onContactOverwrite(contacts[idx].id.pub_key);
+      return &contacts[idx];
+    }
+    return NULL;
+  // ZEPHCORE: end
   } else if (transient_only || shouldOverwriteWhenFull()) {
     int oldest_idx = -1;
     uint32_t oldest_lastmod = 0xFFFFFFFF;
@@ -928,7 +940,7 @@ ContactInfo* BaseChatMesh::lookupContactByPubKey(const uint8_t* pub_key, int pre
 }
 
 bool BaseChatMesh::addContact(const ContactInfo& contact) {
-  ContactInfo* dest = allocateContactSlot(contact.type == ADV_TYPE_NONE);
+  ContactInfo* dest = allocateContactSlot(contact.type == ADV_TYPE_NONE, isForeignContact(contact));  // ZEPHCORE: foreign
   if (dest) {
     *dest = contact;
     dest->shared_secret_valid = false; // mark shared_secret as needing calculation

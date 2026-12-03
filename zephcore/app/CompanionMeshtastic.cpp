@@ -65,6 +65,15 @@ static bool mtContactBase(const char *contact, char *out, size_t cap)
 	return false;
 }
 
+/* A Meshtastic node's contact: a chat contact with its node number and the suffix. */
+bool CompanionMesh::isForeignContact(const ContactInfo &contact) const
+{
+	char base[32];
+
+	return contact.type == ADV_TYPE_CHAT && contact.sync_since != 0 &&
+	       mtContactBase(contact.name, base, sizeof(base));
+}
+
 static const char *const kMcHashtagDefaults[] = {"#test", "#bot"};
 
 void CompanionMesh::mtAddDefaultChannels()

@@ -112,7 +112,7 @@ protected:
     num_contacts = 0;  // ZEPHCORE: anon slots are interspersed, none reserved at the front
   }
   void populateContactFromAdvert(ContactInfo& ci, const mesh::Identity& id, const AdvertDataParser& parser, uint32_t timestamp);
-  ContactInfo* allocateContactSlot(bool transient_only=false); // helper to find slot for new contact
+  ContactInfo* allocateContactSlot(bool transient_only=false, bool foreign=false); // helper to find slot for new contact  // ZEPHCORE: foreign
 
   // 'UI' concepts, for sub-classes to implement
   virtual bool isAutoAddEnabled() const { return true; }
@@ -121,6 +121,10 @@ protected:
   virtual bool shouldOverwriteWhenFull() const { return false; }
   virtual uint8_t getAutoAddMaxHops() const { return 0; }  // 0 = no limit, 1 = direct (0 hops), N = up to N-1 hops
   virtual void onContactOverwrite(const uint8_t* pub_key) {};
+  // ZEPHCORE: a contact another protocol's bridge added (a Meshtastic node); the first to make room.
+  virtual bool isForeignContact(const ContactInfo& contact) const { return false; }
+  // ZEPHCORE: the clock, and every contact's lastmod, can be trusted to judge a contact dead.
+  virtual bool isClockValid() { return false; }
   virtual void onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) = 0;
   virtual ContactInfo* processAck(const uint8_t *data) = 0;
   virtual void onContactPathUpdated(const ContactInfo& contact) = 0;

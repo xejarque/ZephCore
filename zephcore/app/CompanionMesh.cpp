@@ -119,6 +119,7 @@ void CompanionMesh::begin()
 	if (vcontactClockValid()) {
 		_vcontact_lastmod = (uint32_t)getRTCClock()->getCurrentTime();
 	}
+	_contacts_clock_ok = vcontactClockValid();
 }
 
 bool CompanionMesh::allowPacketForward(const mesh::Packet *packet)
@@ -648,7 +649,33 @@ int CompanionMesh::findAndRemoveAck(uint32_t ack, uint32_t *out_sent_time)
 /* DataStoreHost interface */
 bool CompanionMesh::onContactLoaded(const ContactInfo &c)
 {
+	/* A full table stops the load: no contact leaves for a stored one. */
+	if (getNumContacts() >= MAX_CONTACTS) {
+		return false;
+	}
 	return addContact(c);
+}
+
+void CompanionMesh::contactsClockSynced()
+{
+	if (_contacts_clock_ok || !vcontactClockValid()) {
+		return;
+	}
+	const uint32_t now = (uint32_t)getRTCClock()->getCurrentTime();
+	ContactInfo ci;
+
+	_contacts_clock_ok = true;
+	for (int i = 0; i < getNumContacts(); i++) {
+		if (!getContactByIdx((uint32_t)i, ci) || ci.lastmod >= (uint32_t)FIRMWARE_BUILD_EPOCH) {
+			continue;
+		}
+		ContactInfo *c = lookupContactByPubKey(ci.id.pub_key, PUB_KEY_SIZE);
+
+		if (c) {
+			c->lastmod = now;
+		}
+	}
+	markContactsDirty();
 }
 
 bool CompanionMesh::getContactForSave(uint32_t idx, ContactInfo &c)
@@ -1749,6 +1776,19 @@ void CompanionMesh::onContactsFull()
 
 void CompanionMesh::onContactOverwrite(const uint8_t *pub_key)
 {
+	/* The slot is about to hold another contact: an ACK still awaited for it is dropped. */
+	ContactInfo ci;
+
+	for (int i = 0; i < getNumContacts(); i++) {
+		if (getContactByIdx((uint32_t)i, ci) && memcmp(ci.id.pub_key, pub_key, PUB_KEY_SIZE) == 0) {
+			for (auto &e : _ack_table) {
+				if (e.active && e.contact_idx == i) {
+					e.active = false;
+				}
+			}
+			break;
+		}
+	}
 	_store->deleteBlobByKey(pub_key, PUB_KEY_SIZE);
 	sendPush(PUSH_CODE_CONTACT_DELETED, pub_key, PUB_KEY_SIZE);
 }
@@ -1972,6 +2012,7 @@ bool CompanionMesh::handleCmdAppStart(const uint8_t *data, size_t len)
 	/* If a time source already ran (hardware RTC, GPS), activate the
 	 * deferred v-contact and flush buffered notices for this session. */
 	vcontactClockSynced();
+	contactsClockSynced();
 
 	/* Re-stamp the v-contact once per app session, before the CMD_GET_CONTACTS
 	 * that follows, so every sync carries it with a current timestamp. No push. */
@@ -2345,6 +2386,7 @@ bool CompanionMesh::handleCmdSetDeviceTime(const uint8_t *data, size_t len)
 			LOG_DBG("Ignoring phone time sync - GPS time sync active");
 			writeOKFrame();
 			vcontactClockSynced();  /* GPS time counts as valid too */
+			contactsClockSynced();
 			return true;
 		}
 
@@ -2359,6 +2401,7 @@ bool CompanionMesh::handleCmdSetDeviceTime(const uint8_t *data, size_t len)
 			/* App just gave us wall time — activate the deferred
 			 * v-contact and flush buffered notices. */
 			vcontactClockSynced();
+			contactsClockSynced();
 		} else {
 			writeErrFrame(ERR_ILLEGAL_ARG);
 		}
@@ -2425,6 +2468,10 @@ bool CompanionMesh::handleCmdAddUpdateContact(const uint8_t *data, size_t len)
 		}
 		c.sync_since = 0;
 		c.shared_secret_valid = false;
+		if (!existing) {
+			/* Added now: an exported lastmod would let the next contact take its place (ADR 0031). */
+			c.lastmod = (uint32_t)getRTCClock()->getCurrentTime();
+		}
 #if IS_ENABLED(CONFIG_ZEPHTACORE_MESHTASTIC)
 		uint32_t mt_node = 0;
 		bool mt_known = existing && mtNodeOf(*existing, mt_node);
