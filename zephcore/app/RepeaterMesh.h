@@ -317,6 +317,7 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   };
   mesh::LocalIdentity _bbs_id;
   bool _bbs_id_loaded;
+  bool _bbs_running;  // identity loaded and store readable
   BbsPeer _bbs_peers[bbs::MAX_USERS];
   int _bbs_matching_peers[bbs::MAX_USERS];
   bbs::BbsStore _bbs_store;
@@ -325,7 +326,7 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   unsigned long _bbs_next_local_advert;
   unsigned long _bbs_next_flood_advert;
 
-  void bbsBegin();
+  bool bbsBegin();
   bool bbsEnsureIdentity();
   void bbsSyncPeersFromStore();
   int bbsUpsertPeer(const mesh::Identity& id);
@@ -535,7 +536,7 @@ public:
     }
 #endif
 #if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS)
-    if (_prefs.bbs.enabled && _bbs_id_loaded) {
+    if (_bbs_running) {
       bbsSendSelfAdvert(4000, true);
     }
 #endif

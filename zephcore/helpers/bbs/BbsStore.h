@@ -15,30 +15,38 @@ class Backend {
 public:
 	virtual ~Backend() = default;
 	virtual bool ensureDir(const char* rel_dir) = 0;
+	virtual bool exists(const char* rel_path) = 0;
 	virtual bool readFile(const char* rel_path, uint32_t offset, void* out, size_t len,
 			      size_t* actual_read = nullptr) = 0;
-	virtual bool writeFile(const char* rel_path, const void* data, size_t len) = 0;
+	/* Replaces the whole file with head then body in one power-safe write. */
+	virtual bool replaceFile(const char* rel_path, const void* head, size_t head_len,
+				 const void* body, size_t body_len) = 0;
 	virtual bool writeFileAt(const char* rel_path, uint32_t offset, const void* data, size_t len) = 0;
 	virtual bool removeFile(const char* rel_path) = 0;
 	virtual uint32_t fileSize(const char* rel_path) = 0;
 	virtual void getUsage(uint32_t& used_bytes, uint32_t& total_bytes) = 0;
 };
 
+/* record_size is sizeof the record type that wrote the file; a file with another size is not loaded. */
 struct FileHeader {
 	uint32_t magic;
 	uint16_t version;
+	uint16_t record_size;
 	uint16_t count;
+	uint16_t reserved;
 	uint32_t next_id;
 };
 
 class BbsStore {
 public:
 	static constexpr uint32_t FILE_MAGIC = 0x5A424253;  // "ZBBS"
-	static constexpr uint16_t SCHEMA_VERSION = 1;
+	static constexpr uint16_t SCHEMA_VERSION = 2;
 
 	BbsStore();
 
+	/* False when a file exists but cannot be read back; nothing is written then. */
 	bool begin(Backend* backend, uint8_t default_lang);
+	const char* failedFile() const { return _failed_file; }
 	void seedDefaults(uint8_t default_lang);
 	void flushIfDirty();
 
@@ -106,6 +114,7 @@ public:
 
 private:
 	Backend* _backend;
+	const char* _failed_file;
 	bool _users_dirty;
 	uint32_t _next_mail_id;
 	uint32_t _next_wall_id;
@@ -117,15 +126,12 @@ private:
 	PollRecord _polls[MAX_POLLS];
 	BulletinRecord _bulletins[MAX_BULLETINS];
 
-	bool loadUsers();
+	template <typename T>
+	bool loadOrCreate(const char* path, T* arr, int cap, uint32_t& next_id, bool create);
 	bool saveUsers();
-	bool loadBoards();
 	bool saveBoards();
-	bool loadWall();
 	bool saveWall();
-	bool loadPolls();
 	bool savePolls();
-	bool loadBulletins();
 	bool saveBulletins();
 
 	static void boardPath(uint8_t board_id, char* out, size_t cap);

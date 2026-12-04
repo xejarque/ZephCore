@@ -1198,7 +1198,7 @@ void RepeaterMesh::onControlDataRecv(mesh::Packet* packet) {
 #endif
 #if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS)
     // ZTC: BBS discovery response, staggered behind the virtual room's
-    if (_prefs.bbs.enabled && _bbs_id_loaded &&
+    if (_bbs_running &&
         (filter & (1 << ADV_TYPE_CHAT)) != 0 && _prefs.discovery_mod_timestamp >= since) {
       bool prefix_only = packet->payload[0] & 1;
       uint8_t data[6 + PUB_KEY_SIZE];
@@ -1333,6 +1333,7 @@ RepeaterMesh::RepeaterMesh(mesh::MainBoard& board, mesh::Radio& radio, mesh::Mil
 #if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS)
   // ZTC: BBS state init
   _bbs_id_loaded = false;
+  _bbs_running = false;
   _bbs_dirty_expiry = 0;
   _bbs_next_local_advert = 0;
   _bbs_next_flood_advert = 0;

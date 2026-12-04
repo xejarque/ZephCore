@@ -21,6 +21,8 @@ public:
 
 	bool ensureDir(const char *) override { return true; }
 
+	bool exists(const char *rel_path) override { return files.count(rel_path) > 0; }
+
 	bool readFile(const char *rel_path, uint32_t offset, void *out, size_t len,
 		      size_t *actual_read) override
 	{
@@ -34,10 +36,11 @@ public:
 		return true;
 	}
 
-	bool writeFile(const char *rel_path, const void *data, size_t len) override
+	bool replaceFile(const char *rel_path, const void *head, size_t head_len,
+			 const void *body, size_t body_len) override
 	{
-		std::vector<uint8_t> buf(len);
-		if (len > 0) memcpy(buf.data(), data, len);
+		std::vector<uint8_t> buf((const uint8_t *)head, (const uint8_t *)head + head_len);
+		if (body_len > 0) buf.insert(buf.end(), (const uint8_t *)body, (const uint8_t *)body + body_len);
 		files[rel_path] = std::move(buf);
 		return true;
 	}
@@ -565,4 +568,40 @@ TEST(bbs_secondary_mac_fail_once, "ZTC-BBS-007", "A packet that self, the room a
 	radio.incoming.push_back(packet(0x77));
 	mesh.loop();
 	CHECK(calls == 3 * mesh::MacFailThrottle::BUDGET);
+}
+
+TEST(bbs_store_unreadable_kept, "ZTC-BBS-008", "A truncated or foreign-sized store file stops the store and is never overwritten")
+{
+	MemBackend backend;
+	uint8_t alice[32];
+	makePub(0xAA, alice);
+	{
+		bbs::BbsStore store;
+		CHECK(store.begin(&backend, bbs::LANG_ES));
+		CHECK(store.upsertUser(alice, "Alice", bbs::LANG_ES, 100) >= 0);
+		store.flushIfDirty();
+	}
+	const size_t full = sizeof(bbs::FileHeader) + bbs::MAX_USERS * sizeof(bbs::UserRecord);
+	CHECK(backend.files["users.dat"].size() == full);
+
+	backend.files["users.dat"].resize(full - 7);
+	const std::vector<uint8_t> truncated = backend.files["users.dat"];
+	{
+		bbs::BbsStore store;
+		CHECK(!store.begin(&backend, bbs::LANG_ES));
+		CHECK(std::string(store.failedFile()) == "users.dat");
+		CHECK(backend.files["users.dat"] == truncated);
+	}
+
+	backend.files["users.dat"].resize(full);
+	bbs::FileHeader hdr;
+	memcpy(&hdr, backend.files["users.dat"].data(), sizeof(hdr));
+	hdr.record_size++;
+	memcpy(backend.files["users.dat"].data(), &hdr, sizeof(hdr));
+	const std::vector<uint8_t> resized = backend.files["users.dat"];
+	{
+		bbs::BbsStore store;
+		CHECK(!store.begin(&backend, bbs::LANG_ES));
+		CHECK(backend.files["users.dat"] == resized);
+	}
 }

@@ -60,6 +60,13 @@ public:
 		return true;
 	}
 
+	bool exists(const char *rel_path) override
+	{
+		char full[96];
+		snprintf(full, sizeof(full), "%s/%s", BBS_ROOT, rel_path);
+		return zephcore_fs_exists(full);
+	}
+
 	bool readFile(const char *rel_path, uint32_t offset, void *out, size_t len,
 		      size_t *actual_read) override
 	{
@@ -95,11 +102,13 @@ public:
 		return ok;
 	}
 
-	bool writeFile(const char *rel_path, const void *data, size_t len) override
+	bool replaceFile(const char *rel_path, const void *head, size_t head_len,
+			 const void *body, size_t body_len) override
 	{
 		char full[96];
 		snprintf(full, sizeof(full), "%s/%s", BBS_ROOT, rel_path);
-		return zephcore_fs_atomic_replace(full, (const uint8_t *)data, len, "bbs");
+		Parts parts = {{head, body}, {head_len, body_len}};
+		return zephcore_fs_atomic_write(full, writeParts, &parts, "bbs");
 	}
 
 	bool writeFileAt(const char *rel_path, uint32_t offset, const void *data, size_t len) override
@@ -166,6 +175,25 @@ public:
 			used_bytes = (total_bytes >= free_bytes) ? (total_bytes - free_bytes) : 0;
 		}
 	}
+
+private:
+	struct Parts {
+		const void *data[2];
+		size_t len[2];
+	};
+
+	static bool writeParts(struct fs_file_t *file, void *ctx)
+	{
+		const Parts *parts = (const Parts *)ctx;
+
+		for (int i = 0; i < 2; i++) {
+			if (parts->len[i] > 0 &&
+			    fs_write(file, parts->data[i], parts->len[i]) != (ssize_t)parts->len[i]) {
+				return false;
+			}
+		}
+		return true;
+	}
 };
 
 ZephyrBbsBackend s_bbs_backend;
@@ -185,7 +213,7 @@ static inline bool bbsMillisPassed(unsigned long target)
 const mesh::LocalIdentity *RepeaterMesh::getSecondaryIdentity(int slot) const
 {
 	if (slot == BBS_SEC_SLOT) {
-		return (_prefs.bbs.enabled && _bbs_id_loaded) ? &_bbs_id : nullptr;
+		return _bbs_running ? &_bbs_id : nullptr;
 	}
 #if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_ROOM)
 	if (slot == 0) {
@@ -262,8 +290,9 @@ void RepeaterMesh::onSecondaryAnonDataRecv(int slot, mesh::Packet *packet, const
 #endif
 }
 
-void RepeaterMesh::bbsBegin()
+bool RepeaterMesh::bbsBegin()
 {
+	_bbs_running = false;
 	_bbs_id_loaded = false;
 	_bbs_dirty_expiry = 0;
 	_bbs_next_local_advert = 0;
@@ -276,21 +305,25 @@ void RepeaterMesh::bbsBegin()
 	}
 
 	if (!_prefs.bbs.enabled || !_store) {
-		return;
+		return false;
 	}
 	if (!bbsEnsureIdentity()) {
 		LOG_ERR("BBS: failed to initialize secondary identity");
-		return;
+		return false;
 	}
 	if (!_bbs_store.begin(&s_bbs_backend, _prefs.bbs.default_lang)) {
-		LOG_ERR("BBS: failed to mount/init store on %s", BBS_ROOT);
-		return;
+		const char *bad = _bbs_store.failedFile();
+		LOG_ERR("BBS: not started, %s/%s cannot be read back and is left as it is",
+			BBS_ROOT, bad ? bad : "?");
+		return false;
 	}
 	_bbs_engine.begin(&_bbs_store, &_prefs.bbs);
 	bbsSyncPeersFromStore();
+	_bbs_running = true;
 	LOG_INF("Repeater BBS active on %s (%s, lang=%s)",
 		BBS_ROOT, bbs::accessName(_prefs.bbs.access),
 		bbs::langName(_prefs.bbs.default_lang));
+	return true;
 }
 
 bool RepeaterMesh::bbsEnsureIdentity()
@@ -381,7 +414,7 @@ void RepeaterMesh::bbsSyncPeersFromStore()
 
 void RepeaterMesh::bbsOnChatAdvert(const mesh::Identity &id, const char *name, uint32_t timestamp)
 {
-	if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+	if (!_bbs_running) {
 		return;
 	}
 	if (id.matches(self_id) || id.matches(_bbs_id)) {
@@ -421,7 +454,7 @@ mesh::Packet *RepeaterMesh::bbsCreateSelfAdvert()
 
 void RepeaterMesh::bbsSendSelfAdvert(int delay_millis, bool flood)
 {
-	if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+	if (!_bbs_running) {
 		return;
 	}
 	mesh::Packet *pkt = bbsCreateSelfAdvert();
@@ -436,7 +469,7 @@ void RepeaterMesh::bbsSendSelfAdvert(int delay_millis, bool flood)
 
 void RepeaterMesh::bbsScheduleStaggeredAdvert(bool flood)
 {
-	if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+	if (!_bbs_running) {
 		return;
 	}
 	if (flood) {
@@ -467,7 +500,7 @@ void RepeaterMesh::bbsGetPeerSharedSecret(uint8_t *dest_secret, int peer_idx)
 
 void RepeaterMesh::bbsSendDirectNotify(const bbs::NotifyEvent &ev)
 {
-	if (!ev.valid || !_prefs.bbs.enabled || !_bbs_id_loaded) {
+	if (!ev.valid || !_bbs_running) {
 		return;
 	}
 	int pidx = bbsFindPeer(ev.to_pub);
@@ -492,7 +525,7 @@ void RepeaterMesh::bbsSendDirectNotify(const bbs::NotifyEvent &ev)
 void RepeaterMesh::bbsOnPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx,
 				     const uint8_t *secret, uint8_t *data, size_t len)
 {
-	if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+	if (!_bbs_running) {
 		return;
 	}
 	int i = _bbs_matching_peers[sender_idx];
@@ -647,7 +680,7 @@ bool RepeaterMesh::bbsOnPeerPathRecv(mesh::Packet *packet, int sender_idx, const
 
 void RepeaterMesh::bbsLoop()
 {
-	if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+	if (!_bbs_running) {
 		return;
 	}
 	if (_bbs_next_flood_advert && bbsMillisPassed(_bbs_next_flood_advert)) {
@@ -665,7 +698,7 @@ void RepeaterMesh::bbsLoop()
 
 uint32_t RepeaterMesh::bbsMsUntilNextMaintenance()
 {
-	if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+	if (!_bbs_running) {
 		return mesh::MAINTENANCE_IDLE;
 	}
 	uint32_t now = (uint32_t)k_uptime_get();
@@ -742,8 +775,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 		}
 		if (en) {
 			_prefs.bbs.enabled = 1;
-			bbsBegin();
-			if (!_bbs_id_loaded) {
+			if (!bbsBegin()) {
 				_prefs.bbs.enabled = 0;
 				snprintf(reply, cap, "Error: failed to start BBS");
 				return true;
@@ -759,6 +791,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 		} else {
 			_bbs_store.flushIfDirty();
 			_prefs.bbs.enabled = 0;
+			_bbs_running = false;
 			_bbs_dirty_expiry = 0;
 			_bbs_next_local_advert = 0;
 			_bbs_next_flood_advert = 0;
@@ -782,7 +815,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 			snprintf(reply, cap, "Error: failed to save prefs");
 			return true;
 		}
-		if (_prefs.bbs.enabled && _bbs_id_loaded) {
+		if (_bbs_running) {
 			bbsSendSelfAdvert(2000, true);
 		}
 		snprintf(reply, cap, "OK - bbs access=%s", bbs::accessName(_prefs.bbs.access));
@@ -842,7 +875,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 	}
 
 	if (strcmp(name, "board.add") == 0) {
-		if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+		if (!_bbs_running) {
 			snprintf(reply, cap, "Error: bbs is off");
 			return true;
 		}
@@ -852,7 +885,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 	}
 
 	if (strcmp(name, "post") == 0) {
-		if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+		if (!_bbs_running) {
 			snprintf(reply, cap, "Error: bbs is off");
 			return true;
 		}
@@ -867,7 +900,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 	}
 
 	if (strcmp(name, "ban") == 0 || strcmp(name, "unban") == 0) {
-		if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+		if (!_bbs_running) {
 			snprintf(reply, cap, "Error: bbs is off");
 			return true;
 		}
@@ -884,7 +917,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 	}
 
 	if (strcmp(name, "del") == 0) {
-		if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+		if (!_bbs_running) {
 			snprintf(reply, cap, "Error: bbs is off");
 			return true;
 		}
@@ -898,7 +931,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 	}
 
 	if (strcmp(name, "advert") == 0) {
-		if (!_prefs.bbs.enabled || !_bbs_id_loaded) {
+		if (!_bbs_running) {
 			snprintf(reply, cap, "Error: bbs is off");
 		} else if (*val == '\0') {
 			bbsSendSelfAdvert(500, false);

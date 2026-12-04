@@ -33,60 +33,65 @@ int hexVal(char c)
 	return -1;
 }
 
-template <typename T>
-bool loadArrayFile(Backend* b, const char* path, T* arr, int cap, uint32_t& next_id_out)
+enum class Load { Ok, Absent, Bad };
+
+FileHeader emptyHeader(size_t record_size)
 {
 	FileHeader hdr{};
+	hdr.magic = BbsStore::FILE_MAGIC;
+	hdr.version = BbsStore::SCHEMA_VERSION;
+	hdr.record_size = (uint16_t)record_size;
+	hdr.next_id = 1;
+	return hdr;
+}
+
+bool headerValid(const FileHeader& hdr, size_t record_size)
+{
+	return hdr.magic == BbsStore::FILE_MAGIC && hdr.version == BbsStore::SCHEMA_VERSION &&
+	       hdr.record_size == record_size;
+}
+
+template <typename T>
+Load loadArrayFile(Backend* b, const char* path, T* arr, int cap, uint32_t& next_id_out)
+{
+	if (!b->exists(path)) {
+		return Load::Absent;
+	}
+	FileHeader hdr{};
 	size_t n = 0;
-	if (!b->readFile(path, 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr)) {
-		return false;
+	if (!b->readFile(path, 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr) || !headerValid(hdr, sizeof(T))) {
+		return Load::Bad;
 	}
-	if (hdr.magic != BbsStore::FILE_MAGIC || hdr.version != BbsStore::SCHEMA_VERSION) {
-		return false;
-	}
-	int count = (hdr.count < cap) ? (int)hdr.count : cap;
-	next_id_out = hdr.next_id;
 	for (int i = 0; i < cap; i++) {
 		arr[i].clear();
 	}
-	if (count > 0) {
-		size_t bytes = (size_t)count * sizeof(T);
-		size_t got = 0;
-		if (!b->readFile(path, sizeof(hdr), arr, bytes, &got) || got != bytes) {
-			return false;
+	const int count = (hdr.count < cap) ? (int)hdr.count : cap;
+	const size_t bytes = (size_t)count * sizeof(T);
+	size_t got = 0;
+	if (count > 0 && (!b->readFile(path, sizeof(hdr), arr, bytes, &got) || got != bytes)) {
+		for (int i = 0; i < cap; i++) {
+			arr[i].clear();
 		}
+		return Load::Bad;
 	}
-	return true;
+	next_id_out = hdr.next_id;
+	return Load::Ok;
 }
 
 template <typename T>
 bool saveArrayFile(Backend* b, const char* path, const T* arr, int cap, uint32_t next_id)
 {
-	/* Pack header + array into a static scratch? Avoid large stack frames: write
-	 * header first with writeFile and append records, or write full buffer when
-	 * small. Writing header via writeFile(sizeof(hdr)) then writeFileAt per
-	 * valid count keeps stack usage tiny on embedded targets. */
-	FileHeader hdr{};
-	hdr.magic = BbsStore::FILE_MAGIC;
-	hdr.version = BbsStore::SCHEMA_VERSION;
+	FileHeader hdr = emptyHeader(sizeof(T));
 	hdr.count = (uint16_t)cap;
 	hdr.next_id = next_id;
-	if (!b->writeFile(path, &hdr, sizeof(hdr))) {
-		return false;
-	}
-	for (int i = 0; i < cap; i++) {
-		uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(T));
-		if (!b->writeFileAt(path, ofs, &arr[i], sizeof(T))) {
-			return false;
-		}
-	}
-	return true;
+	return b->replaceFile(path, &hdr, sizeof(hdr), arr, (size_t)cap * sizeof(T));
 }
 
 }  // namespace
 
 BbsStore::BbsStore()
 	: _backend(nullptr),
+	  _failed_file(nullptr),
 	  _users_dirty(false),
 	  _next_mail_id(1),
 	  _next_wall_id(1),
@@ -145,34 +150,41 @@ void BbsStore::boardPath(uint8_t board_id, char* out, size_t cap)
 	snprintf(out, cap, "boards/b%u.dat", (unsigned)board_id);
 }
 
+template <typename T>
+bool BbsStore::loadOrCreate(const char* path, T* arr, int cap, uint32_t& next_id, bool create)
+{
+	switch (loadArrayFile(_backend, path, arr, cap, next_id)) {
+	case Load::Ok:
+		return true;
+	case Load::Absent:
+		for (int i = 0; i < cap; i++) {
+			arr[i].clear();
+		}
+		next_id = 1;
+		return !create || saveArrayFile(_backend, path, arr, cap, next_id);
+	default:
+		_failed_file = path;
+		return false;
+	}
+}
+
 bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 {
 	_backend = backend;
+	_failed_file = nullptr;
 	_users_dirty = false;
 	if (!_backend) {
 		return false;
 	}
 	_backend->ensureDir("boards");
 
-	if (!loadUsers()) {
-		for (int i = 0; i < MAX_USERS; i++) _users[i].clear();
-		saveUsers();
-	}
-	if (!loadBoards()) {
-		for (int i = 0; i < MAX_BOARDS; i++) _boards[i].clear();
-	}
-	if (!loadWall()) {
-		for (int i = 0; i < MAX_WALL; i++) _wall[i].clear();
-		_next_wall_id = 1;
-		saveWall();
-	}
-	if (!loadPolls()) {
-		for (int i = 0; i < MAX_POLLS; i++) _polls[i].clear();
-		_next_poll_id = 1;
-		savePolls();
-	}
-	if (!loadBulletins()) {
-		for (int i = 0; i < MAX_BULLETINS; i++) _bulletins[i].clear();
+	uint32_t unused = 0;
+	if (!loadOrCreate("users.dat", _users, MAX_USERS, unused, true) ||
+	    !loadOrCreate("boards.dat", _boards, MAX_BOARDS, unused, false) ||
+	    !loadOrCreate("wall.dat", _wall, MAX_WALL, _next_wall_id, true) ||
+	    !loadOrCreate("polls.dat", _polls, MAX_POLLS, _next_poll_id, true) ||
+	    !loadOrCreate("bulletins.dat", _bulletins, MAX_BULLETINS, unused, false)) {
+		return false;
 	}
 	FileHeader mhdr{};
 	ensureMailHeader(mhdr);
@@ -229,21 +241,9 @@ void BbsStore::flushIfDirty()
 	}
 }
 
-bool BbsStore::loadUsers()
-{
-	uint32_t dummy = 0;
-	return loadArrayFile(_backend, "users.dat", _users, MAX_USERS, dummy);
-}
-
 bool BbsStore::saveUsers()
 {
 	return saveArrayFile(_backend, "users.dat", _users, MAX_USERS, 0);
-}
-
-bool BbsStore::loadBoards()
-{
-	uint32_t dummy = 0;
-	return loadArrayFile(_backend, "boards.dat", _boards, MAX_BOARDS, dummy);
 }
 
 bool BbsStore::saveBoards()
@@ -251,30 +251,14 @@ bool BbsStore::saveBoards()
 	return saveArrayFile(_backend, "boards.dat", _boards, MAX_BOARDS, 0);
 }
 
-bool BbsStore::loadWall()
-{
-	return loadArrayFile(_backend, "wall.dat", _wall, MAX_WALL, _next_wall_id);
-}
-
 bool BbsStore::saveWall()
 {
 	return saveArrayFile(_backend, "wall.dat", _wall, MAX_WALL, _next_wall_id);
 }
 
-bool BbsStore::loadPolls()
-{
-	return loadArrayFile(_backend, "polls.dat", _polls, MAX_POLLS, _next_poll_id);
-}
-
 bool BbsStore::savePolls()
 {
 	return saveArrayFile(_backend, "polls.dat", _polls, MAX_POLLS, _next_poll_id);
-}
-
-bool BbsStore::loadBulletins()
-{
-	uint32_t dummy = 0;
-	return loadArrayFile(_backend, "bulletins.dat", _bulletins, MAX_BULLETINS, dummy);
 }
 
 bool BbsStore::saveBulletins()
@@ -568,8 +552,8 @@ int BbsStore::addBoard(const char* name)
 
 	char path[32];
 	boardPath(b.id, path, sizeof(path));
-	FileHeader hdr{FILE_MAGIC, SCHEMA_VERSION, 0, 1};
-	_backend->writeFile(path, &hdr, sizeof(hdr));
+	const FileHeader hdr = emptyHeader(sizeof(BoardPost));
+	_backend->replaceFile(path, &hdr, sizeof(hdr), nullptr, 0);
 	saveBoards();
 	return b.id;
 }
@@ -581,9 +565,9 @@ bool BbsStore::readBoardHeader(uint8_t board_id, FileHeader& hdr)
 	boardPath(board_id, path, sizeof(path));
 	size_t n = 0;
 	if (!_backend->readFile(path, 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr) ||
-	    hdr.magic != FILE_MAGIC || hdr.version != SCHEMA_VERSION) {
-		hdr = FileHeader{FILE_MAGIC, SCHEMA_VERSION, 0, 1};
-		return _backend->writeFile(path, &hdr, sizeof(hdr));
+	    !headerValid(hdr, sizeof(BoardPost))) {
+		hdr = emptyHeader(sizeof(BoardPost));
+		return _backend->replaceFile(path, &hdr, sizeof(hdr), nullptr, 0);
 	}
 	return true;
 }
@@ -808,9 +792,9 @@ bool BbsStore::ensureMailHeader(FileHeader& hdr)
 	if (!_backend) return false;
 	size_t n = 0;
 	if (!_backend->readFile("mail.dat", 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr) ||
-	    hdr.magic != FILE_MAGIC || hdr.version != SCHEMA_VERSION) {
-		hdr = FileHeader{FILE_MAGIC, SCHEMA_VERSION, 0, 1};
-		return _backend->writeFile("mail.dat", &hdr, sizeof(hdr));
+	    !headerValid(hdr, sizeof(MailRecord))) {
+		hdr = emptyHeader(sizeof(MailRecord));
+		return _backend->replaceFile("mail.dat", &hdr, sizeof(hdr), nullptr, 0);
 	}
 	return true;
 }
@@ -1245,7 +1229,7 @@ void BbsStore::getStats(BbsStats& out) const
 		FileHeader hdr{};
 		size_t n = 0;
 		if (_backend->readFile("mail.dat", 0, &hdr, sizeof(hdr), &n) && n == sizeof(hdr) &&
-		    hdr.magic == FILE_MAGIC) {
+		    headerValid(hdr, sizeof(MailRecord))) {
 			int slots = (hdr.count < MAX_MAIL) ? (int)hdr.count : MAX_MAIL;
 			MailRecord tmp;
 			for (int i = 0; i < slots; i++) {
