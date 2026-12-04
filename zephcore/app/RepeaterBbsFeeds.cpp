@@ -185,7 +185,6 @@ static void pollOnce()
 		return;
 	}
 
-	zc_wifi_station_session_up(true);
 	int errs = 0;
 	bool any = false;
 
@@ -279,6 +278,8 @@ void applyStation()
 
 	if (use == bbs::StationUse::Start) {
 		zc_wifi_station_start(s_ssid, s_psk, feeds_sntp_cb, true);
+		/* The feeds keep no session open: the link alone gates light sleep. */
+		zc_wifi_station_session_up(true);
 		s_own_station = true;
 	} else if (use == bbs::StationUse::Owned && s_creds_changed) {
 		zc_wifi_station_reconnect();
