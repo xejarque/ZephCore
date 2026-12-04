@@ -1884,7 +1884,7 @@ int BbsStore::beginMediaUpload(const uint8_t* author_pub, const char* author_nam
 
 	char tmp[32];
 	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
-	if (!_backend->replaceFile(tmp, nullptr, 0, nullptr, 0)) return -1;
+	_backend->removeFile(tmp);
 
 	MediaUploadSlot& u = _uploads[slot];
 	u.clear();
@@ -1977,23 +1977,10 @@ uint32_t BbsStore::commitMediaUpload(int slot, const uint8_t* author_pub, uint32
 	uint32_t new_id = _next_media_id++;
 	char final_path[32];
 	snprintf(final_path, sizeof(final_path), "media/m_%u.bin", (unsigned)new_id);
-	if (!_backend->replaceFile(final_path, nullptr, 0, nullptr, 0)) {
+	if (!_backend->renameFile(tmp, final_path)) {
 		err_code = -1;
 		return 0;
 	}
-	for (uint16_t c = 0; c < u.chunk_count; c++) {
-		uint32_t ofs = (uint32_t)c * (uint32_t)MEDIA_CHUNK_BYTES;
-		size_t remain = u.expected_size - ofs;
-		size_t want = (remain > MEDIA_CHUNK_BYTES) ? MEDIA_CHUNK_BYTES : remain;
-		size_t got = 0;
-		if (!_backend->readFile(tmp, ofs, chunk, want, &got) || got != want ||
-		    !_backend->writeFileAt(final_path, ofs, chunk, want)) {
-			_backend->removeFile(final_path);
-			err_code = -1;
-			return 0;
-		}
-	}
-	_backend->removeFile(tmp);
 
 	MediaRecord& rec = _media[dst_slot];
 	rec.clear();

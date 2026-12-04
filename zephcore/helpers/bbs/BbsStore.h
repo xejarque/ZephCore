@@ -29,6 +29,8 @@ public:
 				 const void* body, size_t body_len) = 0;
 	virtual bool writeFileAt(const char* rel_path, uint32_t offset, const void* data, size_t len) = 0;
 	virtual bool removeFile(const char* rel_path) = 0;
+	/* Moves a file in one step, replacing to when it exists. */
+	virtual bool renameFile(const char* from, const char* to) = 0;
 	virtual uint32_t fileSize(const char* rel_path) = 0;
 	virtual void getUsage(uint32_t& used_bytes, uint32_t& total_bytes) = 0;
 };

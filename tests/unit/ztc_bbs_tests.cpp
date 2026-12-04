@@ -59,8 +59,11 @@ public:
 		return true;
 	}
 
+	std::map<std::string, int> writes_at;
+
 	bool writeFileAt(const char *rel_path, uint32_t offset, const void *data, size_t len) override
 	{
+		writes_at[rel_path]++;
 		auto &buf = files[rel_path];
 		if ((size_t)offset + len > buf.size()) {
 			buf.resize((size_t)offset + len, 0);
@@ -73,6 +76,18 @@ public:
 	{
 		return files.erase(rel_path) > 0;
 	}
+
+	bool renameFile(const char *from, const char *to) override
+	{
+		auto it = files.find(from);
+		if (it == files.end()) return false;
+		renames++;
+		files[to] = std::move(it->second);
+		files.erase(from);
+		return true;
+	}
+
+	int renames = 0;
 
 	uint32_t fileSize(const char *rel_path) override
 	{
@@ -2458,4 +2473,37 @@ TEST(bbs_media_banner_once, "ZTC-BBS-060", "The media banner is seeded only into
 	CHECK(reloaded.begin(&backend, bbs::LANG_EN));
 	CHECK(reloaded.countMedia() == 0);
 	CHECK(!backend.exists("media/m_2.bin"));
+}
+
+TEST(bbs_media_commit_rename, "ZTC-BBS-061", "A finished upload is moved into place with one rename: no copy of the chunks, no temporary left behind")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	uint8_t alice[32];
+	makePub(0x96, alice);
+
+	uint8_t payload[140];
+	for (size_t i = 0; i < sizeof(payload); i++) payload[i] = (uint8_t)(i * 5 + 1);
+	const int renames = backend.renames;
+	int slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(payload),
+					  bbs::crc16Ccitt(payload, sizeof(payload)), "Pic", 100);
+	CHECK(slot >= 0);
+	CHECK(store.putMediaChunk(slot, alice, 0, payload, 64));
+	CHECK(store.putMediaChunk(slot, alice, 1, payload + 64, 64));
+	CHECK(store.putMediaChunk(slot, alice, 2, payload + 128, 12));
+	int ec = 0;
+	const uint32_t id = store.commitMediaUpload(slot, alice, 101, ec);
+	CHECK(id == 2 && ec == 0);
+	CHECK(backend.renames == renames + 1);
+	CHECK(backend.writes_at["media/m_2.bin"] == 0);
+	char tmp[32];
+	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
+	CHECK(!backend.exists(tmp));
+	CHECK(backend.files["media/m_2.bin"] == std::vector<uint8_t>(payload, payload + sizeof(payload)));
+
+	slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, 4, bbs::crc16Ccitt(payload, 4), "Small", 102);
+	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
+	CHECK(store.putMediaChunk(slot, alice, 0, payload, 4));
+	CHECK(backend.fileSize(tmp) == 4);
 }

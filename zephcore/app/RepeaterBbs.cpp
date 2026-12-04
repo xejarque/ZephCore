@@ -146,6 +146,15 @@ public:
 		return zephcore_fs_remove(full);
 	}
 
+	bool renameFile(const char *from, const char *to) override
+	{
+		char full_from[96];
+		char full_to[96];
+		snprintf(full_from, sizeof(full_from), "%s/%s", BBS_ROOT, from);
+		snprintf(full_to, sizeof(full_to), "%s/%s", BBS_ROOT, to);
+		return fs_rename(full_from, full_to) == 0;
+	}
+
 	uint32_t fileSize(const char *rel_path) override
 	{
 		char full[96];
