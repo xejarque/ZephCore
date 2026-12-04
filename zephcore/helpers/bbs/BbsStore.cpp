@@ -821,51 +821,57 @@ bool BbsStore::ensureMailHeader(FileHeader& hdr)
 }
 
 uint32_t BbsStore::sendMail(const uint8_t* from_pub, const char* from_name,
-			    const uint8_t* to_pub, const char* text, uint32_t now)
+			    const uint8_t* to_pub, const char* text, uint32_t now, MailError* err)
 {
+	MailError dummy;
+	MailError& e = err ? *err : dummy;
+	e = MailError::Io;
 	if (!from_pub || !to_pub || !text || !text[0] || !_backend) return 0;
 	FileHeader hdr{};
 	if (!ensureMailHeader(hdr)) return 0;
 
 	int slots = (hdr.count < MAX_MAIL) ? (int)hdr.count : MAX_MAIL;
-	int target_slot = -1;
+	int free_slot = -1;
 	int oldest_read_slot = -1;
 	uint32_t oldest_read_id = 0xFFFFFFFFu;
-	int oldest_any_slot = -1;
-	uint32_t oldest_any_id = 0xFFFFFFFFu;
+	int unread_from_sender = 0;
 
 	MailRecord tmp;
 	for (int i = 0; i < slots; i++) {
 		uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(MailRecord));
 		size_t got = 0;
-		if (!_backend->readFile("mail.dat", ofs, &tmp, sizeof(tmp), &got) ||
-		    got != sizeof(tmp) || !tmp.valid) {
-			target_slot = i;
-			break;
+		if (!_backend->readFile("mail.dat", ofs, &tmp, sizeof(tmp), &got) || got != sizeof(tmp)) {
+			return 0;
 		}
-		if (!tmp.unread && tmp.id < oldest_read_id) {
+		if (!tmp.valid) {
+			if (free_slot < 0) free_slot = i;
+			continue;
+		}
+		if (tmp.unread) {
+			if (memcmp(tmp.from_pub, from_pub, PUBKEY_LEN) == 0) unread_from_sender++;
+		} else if (tmp.id < oldest_read_id) {
 			oldest_read_id = tmp.id;
 			oldest_read_slot = i;
 		}
-		if (tmp.id < oldest_any_id) {
-			oldest_any_id = tmp.id;
-			oldest_any_slot = i;
-		}
 	}
 
-	if (target_slot < 0) {
-		if (slots < MAX_MAIL) {
-			target_slot = slots;
-			hdr.count = (uint16_t)(slots + 1);
-		} else {
-			target_slot = (oldest_read_slot >= 0) ? oldest_read_slot : oldest_any_slot;
-		}
+	if (unread_from_sender >= MAIL_UNREAD_PER_SENDER) {
+		e = MailError::Quota;
+		return 0;
 	}
-	if (target_slot < 0) return 0;
+	int target_slot = free_slot;
+	if (target_slot < 0 && slots < MAX_MAIL) {
+		target_slot = slots;
+		hdr.count = (uint16_t)(slots + 1);
+	}
+	if (target_slot < 0) target_slot = oldest_read_slot;
+	if (target_slot < 0) {
+		e = MailError::Full;
+		return 0;
+	}
 
 	uint32_t id = hdr.next_id ? hdr.next_id : 1;
 	hdr.next_id = id + 1;
-	_next_mail_id = hdr.next_id;
 
 	MailRecord rec;
 	rec.clear();
@@ -883,6 +889,8 @@ uint32_t BbsStore::sendMail(const uint8_t* from_pub, const char* from_name,
 	    !_backend->writeFileAt("mail.dat", 0, &hdr, sizeof(hdr))) {
 		return 0;
 	}
+	_next_mail_id = hdr.next_id;
+	e = MailError::None;
 	return id;
 }
 

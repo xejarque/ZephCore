@@ -51,6 +51,10 @@ public:
 	static constexpr uint8_t RATE_MAX_REQS = 12;
 	static constexpr uint32_t FAIL_WINDOW_SECS = 180;
 	static constexpr uint8_t FAIL_MAX_ATTEMPTS = 4;
+	/* Shared by every key, so new identities buy no extra airtime or guesses. */
+	static constexpr uint8_t GLOBAL_REPLY_BURST = 16;
+	static constexpr uint32_t GLOBAL_REPLY_REFILL_SECS = 4;
+	static constexpr uint8_t GLOBAL_FAIL_MAX = 16;
 
 	BbsEngine();
 
@@ -63,10 +67,20 @@ public:
 
 	uint16_t activeSessionCount() const;
 
+	/* Takes one token of the global reply bucket; false when the BBS must not answer (not even an ACK). */
+	bool admitMessage(uint32_t now_secs);
+
 private:
 	BbsStore* _store;
 	const Config* _cfg;
 	Session _sessions[MAX_SESSIONS];
+	uint8_t _reply_tokens;
+	uint32_t _reply_refill_at;
+	uint8_t _global_fails;
+	uint32_t _global_fail_start;
+
+	enum class Pass : uint8_t { Ok, Bad, Limited };
+	Pass tryPassword(Session& s, const char* pw, uint32_t now_secs);
 
 	Session* getOrCreateSession(const uint8_t* pubkey, uint32_t now_secs);
 	bool checkRateLimit(Session& s, uint32_t now_secs);

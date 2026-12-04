@@ -37,6 +37,10 @@ static constexpr int MAX_MAIL = CONFIG_ZEPHCORE_BBS_MAX_MAIL;
 #else
 static constexpr int MAX_MAIL = 128;
 #endif
+/* Unread mails one sender may have in the store; only read mail is ever evicted. */
+static constexpr int MAIL_UNREAD_PER_SENDER = MAX_MAIL / 8 > 0 ? MAX_MAIL / 8 : 1;
+
+enum class MailError : uint8_t { None, Full, Quota, Io };
 
 #ifdef CONFIG_ZEPHCORE_BBS_MAX_WALL
 static constexpr int MAX_WALL = CONFIG_ZEPHCORE_BBS_MAX_WALL;

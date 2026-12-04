@@ -90,8 +90,10 @@ public:
 	bool togglePin(uint8_t board_id, uint32_t seq, bool& pinned_out);
 
 	/* Private Mail */
+	/* 0 on failure, with the reason in *err when given. */
 	uint32_t sendMail(const uint8_t* from_pub, const char* from_name,
-			  const uint8_t* to_pub, const char* text, uint32_t now);
+			  const uint8_t* to_pub, const char* text, uint32_t now,
+			  MailError* err = nullptr);
 	uint16_t countUnreadMail(const uint8_t* to_pub);
 	int listInboxPage(const uint8_t* to_pub, int page, int per_page, MailRecord* out_mail,
 			  int& total_mail, int& total_pages);

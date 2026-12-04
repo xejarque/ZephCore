@@ -694,3 +694,72 @@ TEST(bbs_banned_kept, "ZTC-BBS-011", "A banned user is never evicted from a full
 	const bbs::UserRecord *u = store.getUser(store.findUserByPubKey(banned));
 	CHECK(u && u->isBanned());
 }
+
+TEST(bbs_global_limits, "ZTC-BBS-012", "The reply bucket and the password-failure count are shared by every key")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	cfg.access = bbs::ACCESS_PRIVATE;
+	strcpy(cfg.password, "right");
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+
+	for (int i = 0; i < bbs::BbsEngine::GLOBAL_REPLY_BURST; i++) {
+		CHECK(eng.admitMessage(5000));
+	}
+	CHECK(!eng.admitMessage(5000));
+	CHECK(!eng.admitMessage(5000 + bbs::BbsEngine::GLOBAL_REPLY_REFILL_SECS - 1));
+	CHECK(eng.admitMessage(5000 + bbs::BbsEngine::GLOBAL_REPLY_REFILL_SECS));
+	CHECK(!eng.admitMessage(5000 + bbs::BbsEngine::GLOBAL_REPLY_REFILL_SECS));
+
+	char reply[256];
+	bbs::NotifyEvent nev;
+	uint8_t key[32] = {};
+	for (int i = 0; i < bbs::BbsEngine::GLOBAL_FAIL_MAX; i++) {
+		key[0] = 0x40;
+		key[1] = (uint8_t)i;
+		eng.handleMessage(key, nullptr, 6000, "/pass wrong", sampleNode(), false, reply, sizeof(reply), nev);
+		CHECK(std::string(reply) == bbs::tr(bbs::LANG_ES, bbs::STR_PASS_BAD));
+	}
+	key[1] = 0xEE;
+	eng.handleMessage(key, nullptr, 6001, "@B1:PASS:1:right", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:ERR:1:0/0:RATE_LIMIT");
+	eng.handleMessage(key, nullptr, 6000 + bbs::BbsEngine::FAIL_WINDOW_SECS, "@B1:PASS:2:right", sampleNode(), false,
+			  reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:2:1/1:authed=1");
+}
+
+TEST(bbs_mail_quota, "ZTC-BBS-013", "Unread mail is never evicted: a sender hits its quota, a full store refuses, read mail makes room")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	uint8_t rcpt[32];
+	makePub(0x77, rcpt);
+	uint8_t from[32] = {};
+	bbs::MailError err;
+	from[0] = 0x50;
+	for (int i = 0; i < bbs::MAIL_UNREAD_PER_SENDER; i++) {
+		CHECK(store.sendMail(from, "f", rcpt, "x", 100, &err) != 0 && err == bbs::MailError::None);
+	}
+	CHECK(store.sendMail(from, "f", rcpt, "x", 100, &err) == 0 && err == bbs::MailError::Quota);
+
+	for (int i = bbs::MAIL_UNREAD_PER_SENDER; i < bbs::MAX_MAIL; i++) {
+		from[1] = (uint8_t)(1 + i / bbs::MAIL_UNREAD_PER_SENDER);
+		CHECK(store.sendMail(from, "f", rcpt, "x", 100, &err) != 0);
+	}
+	from[1] = 0xFF;
+	CHECK(store.sendMail(from, "f", rcpt, "x", 100, &err) == 0 && err == bbs::MailError::Full);
+	CHECK(store.countUnreadMail(rcpt) == bbs::MAX_MAIL);
+
+	bbs::MailRecord m;
+	CHECK(store.readMail(rcpt, 5, m));
+	const uint32_t id = store.sendMail(from, "f", rcpt, "y", 101, &err);
+	CHECK(id != 0 && err == bbs::MailError::None);
+	CHECK(!store.readMail(rcpt, 5, m));
+	CHECK(store.countUnreadMail(rcpt) == bbs::MAX_MAIL);
+}

@@ -46,6 +46,8 @@ enum StrId : uint8_t {
 	STR_FEEDS_MSG,
 	STR_SYSOP_ONLY,
 	STR_SYSOP_OK,
+	STR_MAIL_FULL,
+	STR_MAIL_QUOTA,
 	STR_COUNT
 };
 
@@ -86,6 +88,8 @@ inline const char* tr(uint8_t lang, StrId id)
 		"Feeds WiFi (Clima/Solar/RSS) disponibles en Fase 3.",
 		"Solo SysOp.",
 		"SysOp OK.",
+		"Buzones llenos de correo sin leer; prueba mas tarde.",
+		"Tienes demasiados correos sin leer pendientes.",
 	};
 
 	static constexpr const char* const kEn[STR_COUNT] = {
@@ -123,6 +127,8 @@ inline const char* tr(uint8_t lang, StrId id)
 		"WiFi Feeds (Wx/Solar/RSS) coming in Phase 3.",
 		"SysOp only.",
 		"SysOp OK.",
+		"Mail store full of unread mail; try later.",
+		"Too many of your mails are still unread.",
 	};
 
 	const size_t idx = (size_t)id;

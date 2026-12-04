@@ -108,7 +108,9 @@ void stripNewlinesForField(const char* in, char* out, size_t cap)
 
 }  // namespace
 
-BbsEngine::BbsEngine() : _store(nullptr), _cfg(nullptr)
+BbsEngine::BbsEngine()
+	: _store(nullptr), _cfg(nullptr), _reply_tokens(GLOBAL_REPLY_BURST), _reply_refill_at(0),
+	  _global_fails(0), _global_fail_start(0)
 {
 	for (int i = 0; i < MAX_SESSIONS; i++) {
 		_sessions[i].clear();
@@ -122,6 +124,51 @@ void BbsEngine::begin(BbsStore* store, const Config* cfg)
 	for (int i = 0; i < MAX_SESSIONS; i++) {
 		_sessions[i].clear();
 	}
+	_reply_tokens = GLOBAL_REPLY_BURST;
+	_reply_refill_at = 0;
+	_global_fails = 0;
+	_global_fail_start = 0;
+}
+
+bool BbsEngine::admitMessage(uint32_t now_secs)
+{
+	if (now_secs < _reply_refill_at) {
+		_reply_refill_at = now_secs;
+	}
+	const uint32_t refills = (now_secs - _reply_refill_at) / GLOBAL_REPLY_REFILL_SECS;
+	if (refills > 0) {
+		const uint32_t tokens = _reply_tokens + refills;
+		_reply_tokens = tokens > GLOBAL_REPLY_BURST ? GLOBAL_REPLY_BURST : (uint8_t)tokens;
+		_reply_refill_at = now_secs;
+	}
+	if (_reply_tokens == 0) {
+		return false;
+	}
+	_reply_tokens--;
+	return true;
+}
+
+BbsEngine::Pass BbsEngine::tryPassword(Session& s, const char* pw, uint32_t now_secs)
+{
+	if (now_secs < s.fail_window_start || (now_secs - s.fail_window_start) >= FAIL_WINDOW_SECS) {
+		s.fail_window_start = now_secs;
+		s.fail_count = 0;
+	}
+	if (now_secs < _global_fail_start || (now_secs - _global_fail_start) >= FAIL_WINDOW_SECS) {
+		_global_fail_start = now_secs;
+		_global_fails = 0;
+	}
+	if (s.fail_count >= FAIL_MAX_ATTEMPTS || _global_fails >= GLOBAL_FAIL_MAX) {
+		return Pass::Limited;
+	}
+	if (checkPassword(pw)) {
+		s.authed_private = 1;
+		s.fail_count = 0;
+		return Pass::Ok;
+	}
+	s.fail_count++;
+	_global_fails++;
+	return Pass::Bad;
 }
 
 const char* BbsEngine::skipSpaces(const char* s)
@@ -687,23 +734,16 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 
 	/* /pass <pw> is allowed even when private-locked. */
 	if (startsWithCi(input, "/pass ")) {
-		const char* pw = skipSpaces(input + 6);
-		if (now_secs < s.fail_window_start ||
-		    (now_secs - s.fail_window_start) >= FAIL_WINDOW_SECS) {
-			s.fail_window_start = now_secs;
-			s.fail_count = 0;
-		}
-		if (s.fail_count >= FAIL_MAX_ATTEMPTS) {
-			safeFormat(reply, cap, tr(u.lang, STR_RATE_LIMIT));
-			return;
-		}
-		if (checkPassword(pw)) {
-			s.authed_private = 1;
-			s.fail_count = 0;
+		switch (tryPassword(s, skipSpaces(input + 6), now_secs)) {
+		case Pass::Ok:
 			safeFormat(reply, cap, tr(u.lang, STR_PASS_OK));
-		} else {
-			s.fail_count++;
+			break;
+		case Pass::Bad:
 			safeFormat(reply, cap, tr(u.lang, STR_PASS_BAD));
+			break;
+		default:
+			safeFormat(reply, cap, tr(u.lang, STR_RATE_LIMIT));
+			break;
 		}
 		return;
 	}
@@ -891,9 +931,11 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 			safeFormat(reply, cap, tr(u.lang, STR_USER_NOT_FOUND));
 			return;
 		}
-		uint32_t id = _store->sendMail(u.pubkey, u.handle, rcpt->pubkey, body, now_secs);
+		MailError err;
+		uint32_t id = _store->sendMail(u.pubkey, u.handle, rcpt->pubkey, body, now_secs, &err);
 		if (id == 0) {
-			safeFormat(reply, cap, tr(u.lang, STR_POST_ERR));
+			safeFormat(reply, cap, tr(u.lang, err == MailError::Quota ? STR_MAIL_QUOTA :
+					       err == MailError::Full ? STR_MAIL_FULL : STR_POST_ERR));
 			return;
 		}
 		maybeQueueMailNotify(u, ridx, now_secs, notify_out);
@@ -1046,22 +1088,16 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 	if (strcmp(cmd, "PASS") == 0) {
 		char pw[20];
 		nextColonField(p, pw, sizeof(pw));
-		if (now_secs < s.fail_window_start ||
-		    (now_secs - s.fail_window_start) >= FAIL_WINDOW_SECS) {
-			s.fail_window_start = now_secs;
-			s.fail_count = 0;
-		}
-		if (s.fail_count >= FAIL_MAX_ATTEMPTS) {
-			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "RATE_LIMIT");
-			return;
-		}
-		if (checkPassword(pw)) {
-			s.authed_private = 1;
-			s.fail_count = 0;
+		switch (tryPassword(s, pw, now_secs)) {
+		case Pass::Ok:
 			formatB1Reply(reply, cap, "OK", seq, 1, 1, "authed=1");
-		} else {
-			s.fail_count++;
+			break;
+		case Pass::Bad:
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_PASS");
+			break;
+		default:
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "RATE_LIMIT");
+			break;
 		}
 		return;
 	}
@@ -1337,9 +1373,12 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 			return;
 		}
-		uint32_t mid = _store->sendMail(u.pubkey, u.handle, rcpt->pubkey, text, now_secs);
+		MailError err;
+		uint32_t mid = _store->sendMail(u.pubkey, u.handle, rcpt->pubkey, text, now_secs, &err);
 		if (mid == 0) {
-			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "MAIL_ERR");
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0,
+				      err == MailError::Quota ? "MAIL_QUOTA" :
+				      err == MailError::Full ? "MAIL_FULL" : "MAIL_ERR");
 			return;
 		}
 		maybeQueueMailNotify(u, ridx, now_secs, notify_out);

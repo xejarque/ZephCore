@@ -550,14 +550,21 @@ void RepeaterMesh::bbsOnPeerDataRecv(mesh::Packet *packet, uint8_t type, int sen
 		return;
 	}
 
-	bool is_retry = (sender_timestamp == peer.last_timestamp);
+	ClientInfo *admin_ci = acl.getClient(peer.id.pub_key, PUB_KEY_SIZE);
+	const bool is_admin = admin_ci && admin_ci->isAdmin();
 	uint32_t rtc_now = getRTCClock()->getCurrentTime();
+	if (!is_admin && !_bbs_engine.admitMessage(rtc_now)) {
+		LOG_DBG("BBS: global reply budget spent, message left unanswered");
+		return;
+	}
+
+	bool is_retry = (sender_timestamp == peer.last_timestamp);
 	peer.last_timestamp = sender_timestamp;
 	peer.last_activity = rtc_now;
 
 	data[len] = 0;
 
-	/* Always ACK so sender app stops retrying. */
+	/* ACK every admitted message so the sender app stops retrying. */
 	uint32_t ack_hash;
 	mesh::Utils::sha256((uint8_t *)&ack_hash, 4, data, 5 + strlen((char *)&data[5]),
 			    peer.id.pub_key, PUB_KEY_SIZE);
@@ -626,9 +633,6 @@ void RepeaterMesh::bbsOnPeerDataRecv(mesh::Packet *packet, uint8_t type, int sen
 	snap.caller_snr_x4 = packet->_snr;
 	snap.caller_rssi = (int16_t)_radio->getLastRSSI();
 	snap.caller_hops = packet->getPathHashCount();
-
-	ClientInfo *admin_ci = acl.getClient(peer.id.pub_key, PUB_KEY_SIZE);
-	bool is_admin = admin_ci && admin_ci->isAdmin();
 
 	uint8_t temp[5 + bbs::MAX_REPLY_BYTES + 1];
 	char *reply_text = (char *)&temp[5];
