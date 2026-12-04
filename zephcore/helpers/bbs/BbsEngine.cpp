@@ -1781,12 +1781,17 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 				return;
 			}
-			char fen[96];
-			chessToFen(m, fen, sizeof(fen));
-			if (botToMove(m) && matchSideOf(m, u.pubkey) >= 0) {
+			const int side = matchSideOf(m, u.pubkey);
+			if (side < 0) {
+				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_PLAYER");
+				return;
+			}
+			if (botToMove(m)) {
 				queueBotTurn(bot_task_out, GAME_KIND_CHESS, m.id, u.pubkey, seq);
 			}
-			const bool is_w = (matchSideOf(m, u.pubkey) == 0);
+			const bool is_w = (side == 0);
+			char fen[96];
+			chessToFen(m, fen, sizeof(fen));
 			char payload[136];
 			snprintf(payload, sizeof(payload), "c;%u;%u;%c;%s;%s",
 				 (unsigned)m.id, (unsigned)m.status,
@@ -1800,12 +1805,17 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 				return;
 			}
-			char board[36];
-			checkersToCompactBoard(m, board, sizeof(board));
-			if (botToMove(m) && matchSideOf(m, u.pubkey) >= 0) {
+			const int side = matchSideOf(m, u.pubkey);
+			if (side < 0) {
+				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_PLAYER");
+				return;
+			}
+			if (botToMove(m)) {
 				queueBotTurn(bot_task_out, GAME_KIND_CHECKERS, m.id, u.pubkey, seq);
 			}
-			const bool is_w = (matchSideOf(m, u.pubkey) == 0);
+			const bool is_w = (side == 0);
+			char board[36];
+			checkersToCompactBoard(m, board, sizeof(board));
 			char payload[136];
 			snprintf(payload, sizeof(payload), "k;%u;%u;%c;%c;%s;%s",
 				 (unsigned)m.id, (unsigned)m.status,

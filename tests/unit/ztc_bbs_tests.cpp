@@ -1510,3 +1510,29 @@ TEST(bbs_modem_contacts_chunks, "ZTC-BBS-031", "The modem lists every contact on
 	CHECK(n == 3 && buf[1] == 1 && buf[2] == 0 && next == 0);
 	CHECK(bbs::buildContactsChunk(buf, bbs::CONTACTS_CHUNK_MIN_CAP - 1, 0, 5, 4, get, next) == 0);
 }
+
+TEST(bbs_game_state_players_only, "ZTC-BBS-032", "GAME_STATE answers only the players of a match")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t alice[32], eve[32];
+	makePub(0x74, alice);
+	makePub(0x75, eve);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+	bbs::PendingBotTask bot{};
+	eng.handleMessage(alice, "alice", 1000, "@B1:GAME_NEW:1:chess:bot:w", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	eng.handleMessage(eve, "eve", 1001, "@B1:GAME_STATE:2:chess:1", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply) == "@B1:ERR:2:0/0:NOT_PLAYER");
+	eng.handleMessage(alice, "alice", 1002, "@B1:GAME_STATE:3:chess:1", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).rfind("@B1:OK:3:1/1:c;1;0;w;", 0) == 0);
+}
