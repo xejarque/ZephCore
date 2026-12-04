@@ -135,6 +135,7 @@ public:
 				 uint32_t sender_timestamp, const char *text);
 	/* Continues a contact listing; run on every BBS modem event. */
 	void bbsModemPump();
+	int contactIndexOf(const ContactInfo &contact);
 #endif
 
 	/* As upstream: every frame to and from the app goes through `serial` */

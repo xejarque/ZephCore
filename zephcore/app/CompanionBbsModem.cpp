@@ -29,6 +29,18 @@ bool CompanionMesh::bbsModemTakeMessage(const ContactInfo &contact, mesh::Packet
 	return n > 0 && zephcore_ble_bbs_send(frame, n);
 }
 
+/* The contact's index in the table, as CMD_SEND_TXT_MSG gives addPendingAck(); -1 if gone. */
+int CompanionMesh::contactIndexOf(const ContactInfo &contact)
+{
+	ContactInfo ci;
+	for (int k = 0; k < getNumContacts(); k++) {
+		if (getContactByIdx(k, ci) && ci.id.matches(contact.id)) {
+			return k;
+		}
+	}
+	return -1;
+}
+
 /* Queues contact chunks while the modem's TX queue takes them; the cursor
  * moves only past a chunk the queue accepted. A full queue resumes on the
  * next modem event (TX complete); a lost client ends the listing. */
@@ -107,6 +119,9 @@ void CompanionMesh::handleBbsModemFrame(const uint8_t *data, size_t len)
 		uint32_t ts = getRTCClock()->getCurrentTimeUnique();
 		uint32_t expected_ack = 0, est_timeout = 0;
 		int result = sendMessage(*contact, ts, 0, text, expected_ack, est_timeout);
+		if (result != MSG_SEND_FAILED && expected_ack) {
+			addPendingAck(expected_ack, contactIndexOf(*contact));
+		}
 		uint8_t st = (result != MSG_SEND_FAILED) ? 0 : 2;
 		size_t n = bbs::encodeSendAck(ack_rsp, sizeof(ack_rsp), st, expected_ack, est_timeout);
 		zephcore_ble_bbs_send(ack_rsp, n);
