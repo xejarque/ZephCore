@@ -3,6 +3,7 @@
 #include "bbs/BbsConfig.h"
 #include "bbs/BbsStore.h"
 #include "bbs/BbsEngine.h"
+#include "bbs/BbsLocation.h"
 #include "PrefsJson.h"
 #include "ZCommand.h"
 #include <mesh/Mesh.h>
@@ -783,4 +784,18 @@ TEST(bbs_poll_full, "ZTC-BBS-014", "A vote beyond the voter list is refused and 
 	bbs::PollRecord polls[bbs::MAX_POLLS];
 	CHECK(store.listPolls(polls, bbs::MAX_POLLS) >= 1);
 	CHECK(polls[0].options[0].votes == bbs::POLL_MAX_VOTERS);
+}
+
+TEST(bbs_snapshot_location, "ZTC-BBS-015", "/node shows the location the adverts carry, following advert_loc_policy")
+{
+	bbs::NodeSnapshot snap;
+	snap.clear();
+	bbs::setSnapshotLocation(snap, ADVERT_LOC_NONE, 41.5, 2.1, 40.0, 3.0);
+	CHECK(!snap.has_gps && snap.lat == 0.0 && snap.lon == 0.0);
+	bbs::setSnapshotLocation(snap, ADVERT_LOC_PREFS, 41.5, 2.1, 40.0, 3.0);
+	CHECK(snap.has_gps && snap.lat == 41.5 && snap.lon == 2.1);
+	bbs::setSnapshotLocation(snap, ADVERT_LOC_SHARE, 41.5, 2.1, 40.0, 3.0);
+	CHECK(snap.has_gps && snap.lat == 40.0 && snap.lon == 3.0);
+	bbs::setSnapshotLocation(snap, ADVERT_LOC_SHARE, 41.5, 2.1, 0.0, 0.0);
+	CHECK(!snap.has_gps);
 }

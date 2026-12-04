@@ -12,6 +12,7 @@
 #include <adapters/sensors/ZephyrSensorManager.h>
 #include <helpers/AdvertDataHelpers.h>
 #include <helpers/TxtDataHelpers.h>
+#include <helpers/bbs/BbsLocation.h>
 #include <math.h>
 #include <mesh/Utils.h>
 #include <stdio.h>
@@ -620,11 +621,8 @@ void RepeaterMesh::bbsOnPeerDataRecv(mesh::Packet *packet, uint8_t type, int sen
 			snap.pressure_hpa = (uint16_t)env.pressure_hpa;
 		}
 	}
-	if (_prefs.node_lat != 0.0 || _prefs.node_lon != 0.0) {
-		snap.has_gps = true;
-		snap.lat = _prefs.node_lat;
-		snap.lon = _prefs.node_lon;
-	}
+	bbs::setSnapshotLocation(snap, _prefs.advert_loc_policy, _prefs.node_lat, _prefs.node_lon,
+				 sensors.node_lat, sensors.node_lon);
 	int nb = 0;
 	for (int k = 0; k < MAX_NEIGHBOURS; k++) {
 		if (neighbours[k].heard_timestamp != 0) nb++;
