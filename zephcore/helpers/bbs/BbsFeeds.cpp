@@ -5,6 +5,7 @@
 
 #include "BbsFeeds.h"
 #include "BbsConfig.h"
+#include "BbsText.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -132,6 +133,7 @@ void copyTrimmedClean(const char* src, size_t src_len, char* dst, size_t cap)
 		}
 		dst[w++] = ch;
 	}
+	w = utf8Whole(dst, w);
 	while (w > 0 && dst[w - 1] == ' ') w--;
 	dst[w] = '\0';
 }
@@ -170,7 +172,7 @@ void stripTextBbs(char* out, size_t cap, int n)
 	if (n < 0) n = 0;
 	size_t len = ((size_t)n >= cap) ? (cap - 1) : (size_t)n;
 	if (len > 150) len = 150;
-	out[len] = '\0';
+	out[utf8Whole(out, len)] = '\0';
 }
 
 template <size_t N>
@@ -465,9 +467,9 @@ void formatFeedsSummaryText(const FeedCache& c, uint8_t lang, uint32_t now,
 	}
 
 	if (c.rss.valid && c.rss.count > 0) {
-		snprintf(rss, sizeof(rss), "%.28s%s",
-			 c.rss.items[0].title,
-			 isStale(c.rss.updated_at, now) ? "*" : "");
+		char title[29];
+		copyText(c.rss.items[0].title, title, sizeof(title));
+		snprintf(rss, sizeof(rss), "%s%s", title, isStale(c.rss.updated_at, now) ? "*" : "");
 	} else {
 		snprintf(rss, sizeof(rss), en ? "none" : "n/d");
 	}
@@ -546,10 +548,12 @@ int formatNewsText(const RssFeed& r, uint8_t lang, uint32_t now, uint32_t req_pa
 	const int page = newsPage(r, req_page, total_pages);
 
 	int start = (page - 1) * 2;
-	char l1[52] = "", l2[52] = "";
-	snprintf(l1, sizeof(l1), "%d. %.44s", start + 1, r.items[start].title);
+	char l1[52] = "", l2[52] = "", title[45];
+	copyText(r.items[start].title, title, sizeof(title));
+	snprintf(l1, sizeof(l1), "%d. %s", start + 1, title);
 	if (start + 1 < r.count) {
-		snprintf(l2, sizeof(l2), "\n%d. %.44s", start + 2, r.items[start + 1].title);
+		copyText(r.items[start + 1].title, title, sizeof(title));
+		snprintf(l2, sizeof(l2), "\n%d. %s", start + 2, title);
 	}
 	int n = snprintf(out, cap, "[%s %d/%d%s]\n%s%s",
 			 r.source[0] ? r.source : "News",
@@ -627,9 +631,9 @@ int formatNewsB1(const RssFeed& r, uint32_t now, uint32_t req_page,
 			 (unsigned)isStale(r.updated_at, now));
 	if (n > 0) used = (size_t)n;
 	for (int i = 0; i < 2 && (start + i) < r.count; i++) {
-		char item[64];
-		int l = snprintf(item, sizeof(item), "%s%d:%.40s",
-				 i ? "|" : "", start + i + 1, r.items[start + i].title);
+		char item[64], title[41];
+		copyText(r.items[start + i].title, title, sizeof(title));
+		int l = snprintf(item, sizeof(item), "%s%d:%s", i ? "|" : "", start + i + 1, title);
 		if (l > 0 && used + (size_t)l < cap) {
 			memcpy(out + used, item, (size_t)l);
 			used += (size_t)l;

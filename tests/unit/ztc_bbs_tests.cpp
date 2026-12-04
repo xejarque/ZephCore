@@ -2036,3 +2036,52 @@ TEST(bbs_feeds_news_page_bounds, "ZTC-BBS-047", "A news page past the end or pas
 	CHECK(std::string(reply).find("1/2") != std::string::npos);
 	CHECK(std::string(reply).find("Item A") != std::string::npos);
 }
+
+static bool validUtf8(const char *s)
+{
+	const uint8_t *p = (const uint8_t *)s;
+	while (*p) {
+		size_t need = *p < 0x80 ? 0 : (*p & 0xE0) == 0xC0 ? 1 : (*p & 0xF0) == 0xE0 ? 2 : (*p & 0xF8) == 0xF0 ? 3 : 9;
+		if (need == 9) return false;
+		p++;
+		for (size_t k = 0; k < need; k++, p++) {
+			if ((*p & 0xC0) != 0x80) return false;
+		}
+	}
+	return true;
+}
+
+TEST(bbs_feeds_utf8_cuts, "ZTC-BBS-048", "Feed text cut to a field or to 150 bytes never ends in half a UTF-8 character")
+{
+	for (int shift = 0; shift < 3; shift++) {
+		std::string title(shift, 'x');
+		while (title.size() < 120) title += "\xC3\xA9\xE2\x82\xAC";  // e-acute, euro sign
+		std::string xml = "<rss><channel><title>" + title + "</title><item><title>" + title +
+				  "</title></item><item><title>" + title + "</title></item><item><title>" + title +
+				  "</title></item></channel></rss>";
+		bbs::RssFeed rf{};
+		CHECK(bbs::parseRssXml(xml.c_str(), xml.size(), 1000, rf));
+		CHECK(validUtf8(rf.source) && validUtf8(rf.items[0].title));
+		CHECK(strlen(rf.items[0].title) < sizeof(rf.items[0].title));
+
+		bbs::FeedCache c;
+		c.clear();
+		c.rss = rf;
+		c.weather.valid = 1;
+		bbs::copyField(title.c_str(), c.weather.location, sizeof(c.weather.location));
+		char out[160] = "";
+		int tot = 0;
+		bbs::formatFeedsSummaryText(c, bbs::LANG_EN, 1000, out, sizeof(out));
+		CHECK(validUtf8(out) && strlen(out) <= 150);
+		bbs::formatNewsText(c.rss, bbs::LANG_EN, 1000, 1, out, sizeof(out), tot);
+		CHECK(validUtf8(out) && strlen(out) <= 150);
+		bbs::formatNewsB1(c.rss, 1000, 2, out, 136, tot);
+		CHECK(validUtf8(out));
+		bbs::formatWeatherText(c.weather, bbs::LANG_EN, 1000, out, sizeof(out));
+		CHECK(validUtf8(out) && strlen(out) <= 150);
+	}
+	const char cut[] = "ab\xE2\x82";
+	CHECK(bbs::utf8Whole(cut, 4) == 2);
+	CHECK(bbs::utf8Whole("ab\xC3\xA9", 4) == 4);
+	CHECK(bbs::utf8Whole("ab\xC3", 3) == 2);
+}
