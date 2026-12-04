@@ -59,8 +59,9 @@ Two existing mechanisms shape the design:
   `GAME_MOVE`, so a busy bot or a reboot never leaves a match stuck. When `ZephyrWiFiStation` is available, an optional
   background worker polls Open-Meteo, NOAA/HamQSL solar data, and RSS feeds into `/bbs/feeds/`, degrading cleanly to
   cached or off-grid operation.
-- **Companion dual-BLE modem channel**: An opt-in companion Kconfig raises `CONFIG_BT_MAX_CONN` to `2` and adds a
-  secondary GATT BBS-modem service (bumping `ZEPHCORE_GATT_LAYOUT_VERSION` for automatic Service Changed). The
+- **Companion dual-BLE modem channel**: Opt-in only, by building with `boards/common/bbs_modem.conf`
+  (`CONFIG_ZEPHCORE_COMPANION_BBS_BLE=y`, `CONFIG_BT_MAX_CONN=2`; the symbol needs a second link and has no
+  devicetree gate, since the modem uses no `bbs` storage). It adds a secondary GATT BBS-modem service (bumping `ZEPHCORE_GATT_LAYOUT_VERSION` for automatic Service Changed). The
   companion demuxes `@B1:` traffic to BLE #2 so the official MeshCore app on BLE #1 sees no BBS protocol noise and
   `CMD_SYNC_NEXT_MESSAGE` never races. Unmodified companions remain supported via standard `CMD_SEND_TXT_MSG` fallback.
 

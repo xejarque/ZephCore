@@ -218,7 +218,7 @@ Anti-spam: 12 requests per 30 s per key, 4 failed passwords per 180 s per key an
 
 ### 7.1 Companion Dual-BLE Modem (Implemented in Phase 2)
 
-`zephcore/Kconfig` defaults `CONFIG_BT_MAX_CONN` to `2` when `CONFIG_ZEPHCORE_COMPANION_BBS_BLE=y` (default `y` when devicetree defines the `bbs` node, else `n`; `1` otherwise):
+Opt-in: a companion built with `boards/common/bbs_modem.conf` gets `CONFIG_ZEPHCORE_COMPANION_BBS_BLE=y` and `CONFIG_BT_MAX_CONN=2`; every other build keeps one link and none of this code:
 
 1. `CONFIG_BT_MAX_CONN=2` allows a second BLE central to connect while the first central stays connected (via `adv_restart_work` in `ZephyrBLE.cpp`).
 2. Secondary authenticated **BBS Modem GATT Service** (`7a657068-6262-5300-8000-00805f9b34fb`, RX write `...5301`, TX notify `...5302`, `BT_GATT_PERM_*_AUTHEN`) registered after `secure_nus_svc`, with `ZEPHCORE_GATT_LAYOUT_VERSION` bumped to `3` in `ble_gatt_layout.cpp` (only when `CONFIG_ZEPHCORE_COMPANION_BBS_BLE=y`).

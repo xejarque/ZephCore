@@ -44,10 +44,6 @@ config MAIN_STACK_SIZE
 	default 6144 if ZEPHCORE_ROLE_COMPANION
 	default 8192
 
-# ZTC: BBS modem second link (Kconfig.zephtacore)
-config BT_MAX_CONN
-	default 2 if ZEPHCORE_COMPANION_BBS_BLE
-
 # The air530z driver's dynamic model (patch 0005) follows ours, so one knob
 # sets it for every role, room servers included. Ahead of Kconfig.zephyr so
 # it beats the driver's own default.
