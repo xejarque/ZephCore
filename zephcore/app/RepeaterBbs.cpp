@@ -313,8 +313,11 @@ bool RepeaterMesh::bbsBegin()
 	}
 	if (!_bbs_store.begin(&s_bbs_backend, _prefs.bbs.default_lang)) {
 		const char *bad = _bbs_store.failedFile();
-		LOG_ERR("BBS: not started, %s/%s cannot be read back and is left as it is",
-			BBS_ROOT, bad ? bad : "?");
+		if (bad) {
+			LOG_ERR("BBS: not started, %s/%s cannot be read back and is left as it is", BBS_ROOT, bad);
+		} else {
+			LOG_ERR("BBS: not started, %s is not mounted", BBS_ROOT);
+		}
 		return false;
 	}
 	_bbs_engine.begin(&_bbs_store, &_prefs.bbs);
@@ -777,7 +780,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 			_prefs.bbs.enabled = 1;
 			if (!bbsBegin()) {
 				_prefs.bbs.enabled = 0;
-				snprintf(reply, cap, "Error: failed to start BBS");
+				snprintf(reply, cap, "Error: BBS store unavailable, see the log");
 				return true;
 			}
 			if (!savePrefs()) {

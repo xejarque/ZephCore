@@ -92,6 +92,7 @@ bool saveArrayFile(Backend* b, const char* path, const T* arr, int cap, uint32_t
 BbsStore::BbsStore()
 	: _backend(nullptr),
 	  _failed_file(nullptr),
+	  _failed_path{},
 	  _users_dirty(false),
 	  _next_mail_id(1),
 	  _next_wall_id(1),
@@ -176,7 +177,9 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	if (!_backend) {
 		return false;
 	}
-	_backend->ensureDir("boards");
+	if (!_backend->ensureDir("boards")) {
+		return false;
+	}
 
 	uint32_t unused = 0;
 	if (!loadOrCreate("users.dat", _users, MAX_USERS, unused, true) ||
@@ -186,9 +189,19 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	    !loadOrCreate("bulletins.dat", _bulletins, MAX_BULLETINS, unused, false)) {
 		return false;
 	}
-	FileHeader mhdr{};
-	ensureMailHeader(mhdr);
-	_next_mail_id = mhdr.next_id ? mhdr.next_id : 1;
+	FileHeader hdr{};
+	for (int i = 0; i < MAX_BOARDS; i++) {
+		if (_boards[i].valid && !readBoardHeader(_boards[i].id, hdr)) {
+			boardPath(_boards[i].id, _failed_path, sizeof(_failed_path));
+			_failed_file = _failed_path;
+			return false;
+		}
+	}
+	if (!ensureMailHeader(hdr)) {
+		_failed_file = "mail.dat";
+		return false;
+	}
+	_next_mail_id = hdr.next_id ? hdr.next_id : 1;
 
 	seedDefaults(default_lang);
 	return true;
@@ -563,13 +576,13 @@ bool BbsStore::readBoardHeader(uint8_t board_id, FileHeader& hdr)
 	if (!_backend) return false;
 	char path[32];
 	boardPath(board_id, path, sizeof(path));
-	size_t n = 0;
-	if (!_backend->readFile(path, 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr) ||
-	    !headerValid(hdr, sizeof(BoardPost))) {
+	if (!_backend->exists(path)) {
 		hdr = emptyHeader(sizeof(BoardPost));
 		return _backend->replaceFile(path, &hdr, sizeof(hdr), nullptr, 0);
 	}
-	return true;
+	size_t n = 0;
+	return _backend->readFile(path, 0, &hdr, sizeof(hdr), &n) && n == sizeof(hdr) &&
+	       headerValid(hdr, sizeof(BoardPost));
 }
 
 uint32_t BbsStore::addPost(uint8_t board_id, const uint8_t* author_pub, const char* author_name,
@@ -790,13 +803,13 @@ bool BbsStore::togglePin(uint8_t board_id, uint32_t seq, bool& pinned_out)
 bool BbsStore::ensureMailHeader(FileHeader& hdr)
 {
 	if (!_backend) return false;
-	size_t n = 0;
-	if (!_backend->readFile("mail.dat", 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr) ||
-	    !headerValid(hdr, sizeof(MailRecord))) {
+	if (!_backend->exists("mail.dat")) {
 		hdr = emptyHeader(sizeof(MailRecord));
 		return _backend->replaceFile("mail.dat", &hdr, sizeof(hdr), nullptr, 0);
 	}
-	return true;
+	size_t n = 0;
+	return _backend->readFile("mail.dat", 0, &hdr, sizeof(hdr), &n) && n == sizeof(hdr) &&
+	       headerValid(hdr, sizeof(MailRecord));
 }
 
 uint32_t BbsStore::sendMail(const uint8_t* from_pub, const char* from_name,

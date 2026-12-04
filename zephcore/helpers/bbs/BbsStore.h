@@ -44,7 +44,8 @@ public:
 
 	BbsStore();
 
-	/* False when a file exists but cannot be read back; nothing is written then. */
+	/* False when the volume is not mounted (failedFile() null) or a file exists but
+	 * cannot be read back (failedFile() names it); nothing is written then. */
 	bool begin(Backend* backend, uint8_t default_lang);
 	const char* failedFile() const { return _failed_file; }
 	void seedDefaults(uint8_t default_lang);
@@ -115,6 +116,7 @@ public:
 private:
 	Backend* _backend;
 	const char* _failed_file;
+	char _failed_path[24];
 	bool _users_dirty;
 	uint32_t _next_mail_id;
 	uint32_t _next_wall_id;
@@ -135,6 +137,7 @@ private:
 	bool saveBulletins();
 
 	static void boardPath(uint8_t board_id, char* out, size_t cap);
+	/* Both create an absent file and never rewrite one that exists. */
 	bool readBoardHeader(uint8_t board_id, FileHeader& hdr);
 	bool ensureMailHeader(FileHeader& hdr);
 	static uint32_t pubkeyHash32(const uint8_t* pubkey);

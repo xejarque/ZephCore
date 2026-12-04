@@ -19,7 +19,9 @@ class MemBackend : public bbs::Backend {
 public:
 	std::map<std::string, std::vector<uint8_t>> files;
 
-	bool ensureDir(const char *) override { return true; }
+	bool mounted = true;
+
+	bool ensureDir(const char *) override { return mounted; }
 
 	bool exists(const char *rel_path) override { return files.count(rel_path) > 0; }
 
@@ -603,5 +605,36 @@ TEST(bbs_store_unreadable_kept, "ZTC-BBS-008", "A truncated or foreign-sized sto
 		bbs::BbsStore store;
 		CHECK(!store.begin(&backend, bbs::LANG_ES));
 		CHECK(backend.files["users.dat"] == resized);
+	}
+}
+
+TEST(bbs_store_unusable_volume, "ZTC-BBS-009", "begin() fails on an unmounted volume and never rewrites a board or mail header it cannot read")
+{
+	MemBackend backend;
+	backend.mounted = false;
+	{
+		bbs::BbsStore store;
+		CHECK(!store.begin(&backend, bbs::LANG_ES));
+		CHECK(store.failedFile() == nullptr);
+		CHECK(backend.files.empty());
+	}
+	backend.mounted = true;
+	uint8_t alice[32];
+	makePub(0xAA, alice);
+	{
+		bbs::BbsStore store;
+		CHECK(store.begin(&backend, bbs::LANG_ES));
+		bool ok = false;
+		CHECK(store.addPost(1, alice, "alice", "kept", 100, &ok) == 1 && ok);
+		CHECK(store.sendMail(alice, "alice", alice, "note", 101) == 1);
+	}
+	for (const char *name : {"boards/b1.dat", "mail.dat"}) {
+		MemBackend copy = backend;
+		copy.files[name].resize(sizeof(bbs::FileHeader) - 2);
+		const std::vector<uint8_t> broken = copy.files[name];
+		bbs::BbsStore store;
+		CHECK(!store.begin(&copy, bbs::LANG_ES));
+		CHECK(std::string(store.failedFile()) == name);
+		CHECK(copy.files[name] == broken);
 	}
 }
