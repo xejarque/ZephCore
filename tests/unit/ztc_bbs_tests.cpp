@@ -1638,3 +1638,41 @@ TEST(bbs_chess_move_bounds, "ZTC-BBS-036", "The richest chess position keeps all
 	CHECK(bbs::chessApplyUciMove(m, uci, 2));
 	CHECK(m.turn == 1);
 }
+
+TEST(bbs_game_draw_rules, "ZTC-BBS-037", "Chess draws on bare material and 50 quiet moves; checkers after 40 quiet moves each")
+{
+	uint8_t a[32], b[32];
+	makePub(0x7A, a);
+	makePub(0x7B, b);
+	bbs::ChessMatch m;
+	bbs::chessInit(m, 1, a, "a", b, "b", false, 1);
+	loadFenBoard(m, "8/8/8/8/8/2k5/8/K1n5 w - - 0 1");
+	m.castling = 0;
+	CHECK(bbs::chessInsufficientMaterial(m));
+	loadFenBoard(m, "8/8/8/8/2k5/8/1q6/K7 w - - 0 1");
+	CHECK(!bbs::chessInsufficientMaterial(m));
+	CHECK(bbs::chessApplyUciMove(m, "a1b2", 2));  // takes the queen: K v K
+	CHECK(m.status == bbs::GAME_DRAW);
+	loadFenBoard(m, "8/8/8/4b3/8/2k5/8/K1B5 w - - 0 1");
+	CHECK(bbs::chessInsufficientMaterial(m));  // both bishops on dark squares
+	loadFenBoard(m, "8/8/8/3b4/8/2k5/8/K1B5 w - - 0 1");
+	CHECK(!bbs::chessInsufficientMaterial(m));
+	bbs::chessInit(m, 2, a, "a", b, "b", false, 1);
+	m.halfmove = 99;
+	CHECK(bbs::chessApplyUciMove(m, "g1f3", 2));
+	CHECK(m.status == bbs::GAME_DRAW);
+
+	bbs::CheckersMatch k;
+	bbs::checkersInit(k, 3, a, "a", b, "b", false, 1);
+	memset(k.board, 0, sizeof(k.board));
+	k.board[0] = bbs::CK_WK;   // a1
+	k.board[31] = bbs::CK_BK;  // h8
+	const char* white[2] = { "a1b2", "b2a1" };
+	const char* black[2] = { "h8g7", "g7h8" };
+	int plies = 0;
+	while (k.status == bbs::GAME_ACTIVE && plies < 200) {
+		CHECK(bbs::checkersApplyMove(k, (plies % 2 ? black : white)[(plies / 2) % 2], 2));
+		plies++;
+	}
+	CHECK(k.status == bbs::GAME_DRAW && plies == bbs::CHECKERS_DRAW_QUIET_PLIES);
+}

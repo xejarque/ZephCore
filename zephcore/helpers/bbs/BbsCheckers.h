@@ -35,7 +35,7 @@ struct CheckersMatch {
 	uint8_t status;     // GameStatus
 	uint16_t fullmove;
 	uint8_t bot_white;  // vs_bot only: 1 when the bot has White
-	uint8_t reserved;
+	uint8_t quiet_plies;  // plies since the last capture or man move
 	uint32_t id;
 	uint32_t updated_at;
 	uint8_t white_pub[PUBKEY_LEN];
@@ -47,6 +47,9 @@ struct CheckersMatch {
 
 	void clear() { memset(this, 0, sizeof(*this)); }
 };
+
+/* A game is drawn after 40 moves each with no capture and no man moved. */
+static constexpr uint8_t CHECKERS_DRAW_QUIET_PLIES = 80;
 
 void checkersInit(CheckersMatch& m, uint32_t id, const uint8_t* white_pub, const char* white_name,
 		  const uint8_t* black_pub, const char* black_name, bool vs_bot, uint32_t now);

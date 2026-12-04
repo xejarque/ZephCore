@@ -115,6 +115,11 @@ void forEachLegalMove(const CheckersMatch& m, Visit visit)
 void applyMoveUnchecked(CheckersMatch& m, const CheckersMove& mv)
 {
 	int8_t p = m.board[mv.path[0]];
+	if (mv.is_jump || !ckIsKing(p)) {
+		m.quiet_plies = 0;
+	} else if (m.quiet_plies < 255) {
+		m.quiet_plies++;
+	}
 	m.board[mv.path[0]] = CK_EMPTY;
 	for (uint8_t i = 0; i + 1 < mv.len; i++) {
 		int r1 = darkRank(mv.path[i]), f1 = darkFile(mv.path[i]);
@@ -258,6 +263,8 @@ bool checkersApplyMove(CheckersMatch& m, const char* move_str, uint32_t now)
 
 	if (!checkersHasLegalMove(m)) {
 		m.status = (m.turn == 0) ? GAME_BLACK_WIN : GAME_WHITE_WIN;
+	} else if (m.quiet_plies >= CHECKERS_DRAW_QUIET_PLIES) {
+		m.status = GAME_DRAW;
 	}
 	return true;
 }

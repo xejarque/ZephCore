@@ -83,6 +83,8 @@ static constexpr int CHESS_MAX_PSEUDO_MOVES = 323;
 /* At most max_out legal moves; 218 is the most any position has. */
 int chessGenerateLegalMoves(const ChessMatch& m, ChessMove* out, int max_out);
 bool chessHasLegalMove(const ChessMatch& m);
+/* K v K, K and one minor v K, or K+B v K+B with bishops on one colour: no mate is possible. */
+bool chessInsufficientMaterial(const ChessMatch& m);
 bool chessApplyUciMove(ChessMatch& m, const char* uci, uint32_t now);
 bool chessToFen(const ChessMatch& m, char* out, size_t cap);
 bool chessComputeBotMove(const ChessMatch& m, char* uci_out, size_t cap);

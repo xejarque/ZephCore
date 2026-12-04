@@ -412,6 +412,23 @@ bool isLegal(const ChessMatch& m, const ChessMove& mv)
 
 }  // namespace
 
+bool chessInsufficientMaterial(const ChessMatch& m)
+{
+	int minors = 0;
+	int bishop_colour[2] = {-1, -1};
+	for (int sq = 0; sq < 64; sq++) {
+		const int pt = pieceType(m.board[sq]);
+		if (pt == CH_EMPTY || pt == CH_WK) continue;
+		if (pt != CH_WN && pt != CH_WB) return false;
+		minors++;
+		if (pt == CH_WB) {
+			bishop_colour[pieceSide(m.board[sq])] = (sqRank(sq) + sqFile(sq)) & 1;
+		}
+	}
+	if (minors <= 1) return true;
+	return minors == 2 && bishop_colour[0] >= 0 && bishop_colour[0] == bishop_colour[1];
+}
+
 int chessGenerateLegalMoves(const ChessMatch& m, ChessMove* out, int max_out)
 {
 	ChessMove pseudo[CHESS_MAX_PSEUDO_MOVES];
@@ -485,7 +502,7 @@ bool chessApplyUciMove(ChessMatch& m, const char* uci, uint32_t now)
 		} else {
 			m.status = GAME_DRAW;
 		}
-	} else if (m.halfmove >= 100) {
+	} else if (m.halfmove >= 100 || chessInsufficientMaterial(m)) {
 		m.status = GAME_DRAW;
 	}
 	return true;
