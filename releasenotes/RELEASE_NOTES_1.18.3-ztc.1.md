@@ -50,8 +50,8 @@ Built on **ZephCore `1.18.3-zephcore`** (`c6e4958c`) and Zephyr `add26c03`.
 - **WiFi feeds (opt-in build):** a Heltec V4.3 repeater built with `boards/common/bbs_feeds.conf` fetches weather
   (Open-Meteo, at the node's position), solar and band conditions (HamQSL) and an RSS/Atom feed over WiFi, and serves
   them from `/feeds`, `/weather`, `/solar` and `/news`, marked old after 6 hours. Turn on with
-  `mc.bbs.feeds on`; see `mc.bbs.feed.*`. With the MQTT uplink in the same build, the feeds use the uplink's WiFi
-  and their own network settings are refused. HTTPS is encrypted but the server is not verified, so a hostile WiFi
+  `mc.bbs.feeds on`; see `mc.bbs.feed.*`. The MQTT uplink and the feeds do not fit in one Heltec V4.3 build yet
+  (internal RAM); where both are built, the feeds use the uplink's WiFi and their own network settings are refused. HTTPS is encrypted but the server is not verified, so a hostile WiFi
   network could serve false data. Responses longer than about 4 KB are cut (long RSS feeds show their first items).
   Release binaries do not include it. Not yet tested on hardware.
 

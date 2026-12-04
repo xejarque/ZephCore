@@ -295,8 +295,10 @@ Built as a static single-page PWA with **zero backend**:
   (the first RSS items; HamQSL bands past the cut are shown as `-`).
 - **TLS:** encrypted, server not verified (no CA store; public data); 4 KB records, MFL requested (ztc ADR 0032).
 - **Text:** titles lose control characters, decode named and numeric entities, and are cut on UTF-8 boundaries.
-- **Verification**: host tests `ZTC-BBS-038`..`052`; firmware builds of the Heltec V4.3 repeater with
-  `bbs_feeds.conf`, alone and with `repeater_uplink.conf`. No WiFi fetch has run on hardware.
+- **RAM:** the feeds take 13.5 KB of internal DRAM (8 KB stack, 4 KB HTTP buffer). On the Heltec V4.3 with the BBS,
+  `bbs_feeds.conf` plus `repeater_uplink.conf` overflows `dram0` by 12968 B; that combination is not built yet.
+- **Verification**: host tests `ZTC-BBS-038`..`052`; firmware build of the Heltec V4.3 repeater with
+  `bbs_feeds.conf`. No WiFi fetch has run on hardware.
 
 ### Phase 4 — Rich Media & Dedicated Mobile App
 - Add `/bbs/media/` chunked transfer hooks (`ANSI`/ASCII art, ultra-compressed thumbnails, Codec2 voice clips) over `@B1:` / MeshCore multipart packets.
