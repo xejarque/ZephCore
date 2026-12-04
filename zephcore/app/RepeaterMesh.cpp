@@ -1002,7 +1002,7 @@ void RepeaterMesh::onAdvertRecv(mesh::Packet* packet, const mesh::Identity& id, 
   }
 #if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS)
   if (parser.isValid() && parser.getType() == ADV_TYPE_CHAT) {  // ZTC: BBS peers
-    bbsOnChatAdvert(id, parser.hasName() ? parser.getName() : nullptr, timestamp);
+    bbsOnChatAdvert(id, parser.hasName() ? parser.getName() : nullptr);
   }
 #endif
 }

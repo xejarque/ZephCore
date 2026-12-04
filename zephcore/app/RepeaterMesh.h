@@ -314,6 +314,7 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
     uint8_t out_path_len;
     uint32_t last_timestamp;
     uint32_t last_activity;
+    char name[bbs::HANDLE_MAX + 1];  // from its advert; the handle a new user starts with
   };
   mesh::LocalIdentity _bbs_id;
   bool _bbs_id_loaded;
@@ -332,11 +333,12 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   int bbsUpsertPeer(const mesh::Identity& id);
   int bbsFindPeer(const uint8_t* pubkey) const;
   void bbsLoop();
+  void bbsScheduleFlush();
   uint32_t bbsMsUntilNextMaintenance();
   mesh::Packet* bbsCreateSelfAdvert();
   void bbsSendSelfAdvert(int delay_millis, bool flood);
   void bbsScheduleStaggeredAdvert(bool flood);
-  void bbsOnChatAdvert(const mesh::Identity& id, const char* name, uint32_t timestamp);
+  void bbsOnChatAdvert(const mesh::Identity& id, const char* name);
   int bbsSearchPeersByHash(const uint8_t* hash);
   void bbsGetPeerSharedSecret(uint8_t* dest_secret, int peer_idx);
   void bbsOnPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender_idx, const uint8_t* secret, uint8_t* data, size_t len);

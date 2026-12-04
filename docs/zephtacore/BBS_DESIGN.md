@@ -53,8 +53,7 @@ flowchart TD
     ModSocial --> Store
     ModGames --> Store
     ModFeeds --> Store
-    Store -->|"DT_NODE_EXISTS(bbs_partition)"| PartBBS["/bbs (4.05 MB OTA-safe)"]
-    Store -->|"Fallback when absent"| PartLFS["/lfs/repeater/bbs"]
+    Store -->|"devicetree node bbs"| PartBBS["/bbs (4.05 MB OTA-safe)"]
 
     Radio <-->|"LoRa Air Link"| Companion["ZephCore Companion"]
     Companion -->|"BLE #1 (NUS)"| OfficialApp["Official MeshCore App"]
@@ -88,11 +87,11 @@ existing flash addresses**:
 | `storage_partition` | `0xF9C000` | `16 KB` (`0x4000`) | BLE bond / settings NVS | Unchanged offset — preserved |
 | `lfs_partition` | `0xFA0000` | `384 KB` (`0x60000`) | Repeater identity, `prefs.json`, ACL | Unchanged offset — preserved |
 
-### 3.2 Capability Gating & Fallback
+### 3.2 Capability Gating
 
 Per `AGENTS.md`, firmware code **never checks board or SoC names**:
 
-- Storage root selection inspects devicetree: `#if DT_NODE_EXISTS(DT_NODELABEL(bbs_partition))` mounts `/bbs`; otherwise `BbsStore` writes under `/lfs/repeater/bbs` with reduced Kconfig quotas (`CONFIG_ZEPHCORE_BBS_MAX_BOARDS`, `CONFIG_ZEPHCORE_BBS_MAX_POSTS`, `CONFIG_ZEPHCORE_BBS_MAX_MAIL`).
+- `CONFIG_ZEPHCORE_REPEATER_BBS` depends on the `bbs` devicetree mount (`boards/common/bbs_filesystem.dtsi` over `bbs_partition`). A board without it has no BBS; nothing is stored under `/lfs` apart from `bbs.id`.
 - Any other 8 MB / 16 MB board that defines `bbs_partition` in its `partitions.overlay` automatically inherits the full `/bbs` volume.
 - A full `/bbs` volume can never cause `-ENOSPC` on `/lfs`, protecting repeater `prefs.json`, `self_id`, `_bbs_id`, and `acl`.
 
@@ -235,7 +234,7 @@ Built as a static single-page PWA with **zero backend**:
 
 ### Phase 1 — Repeater BBS Core & OTA-Safe Storage
 - Resize `heltec_wifi_lora32_v43/partitions.overlay` to add 4.05 MB `bbs_partition` at `0xB90000` (preserving `storage`/`lfs` offsets).
-- Add `CONFIG_ZEPHCORE_REPEATER_BBS` Kconfig, `BbsStore` (`/bbs` via `DT_NODE_EXISTS(DT_NODELABEL(bbs_partition))` with `/lfs/repeater/bbs` fallback), `prefs.json` `bbs{}` persistence, `_bbs_id` (`ADV_TYPE_CHAT`), and `mc.bbs.*` CLI.
+- Add `CONFIG_ZEPHCORE_REPEATER_BBS` Kconfig (depends on the `bbs` mount), `BbsStore` on `/bbs`, `prefs.json` `bbs{}` persistence, `_bbs_id` (`ADV_TYPE_CHAT`), and `mc.bbs.*` CLI.
 - Implement `BbsEngine` (LRU sessions, ES/EN i18n, `TEXT` mode + initial `@B1:` parser, rate limiter) and core modules: **Boards, Private Mail, Directory, Repeater Status/Telemetry/Neighbors/SNR, Bulletins, Wall, Polls**, and opt-in notifications.
 - **Verification**: host unit tests in `tests/` + `tests/catalog.json` (codec, ACL/rate limit, store, session router, i18n), build + flash on Heltec V4.3, verify OTA preservation of `/bbs` and `/lfs`.
 

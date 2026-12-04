@@ -94,6 +94,7 @@ BbsStore::BbsStore()
 	  _failed_file(nullptr),
 	  _failed_path{},
 	  _users_dirty(false),
+	  _users_touched(false),
 	  _next_mail_id(1),
 	  _next_wall_id(1),
 	  _next_poll_id(1)
@@ -174,6 +175,7 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	_backend = backend;
 	_failed_file = nullptr;
 	_users_dirty = false;
+	_users_touched = false;
 	if (!_backend) {
 		return false;
 	}
@@ -247,10 +249,16 @@ void BbsStore::seedDefaults(uint8_t default_lang)
 
 void BbsStore::flushIfDirty()
 {
-	if (_users_dirty && _backend) {
-		if (saveUsers()) {
-			_users_dirty = false;
-		}
+	if (_users_dirty) {
+		flush();
+	}
+}
+
+void BbsStore::flush()
+{
+	if ((_users_dirty || _users_touched) && _backend && saveUsers()) {
+		_users_dirty = false;
+		_users_touched = false;
 	}
 }
 
@@ -360,7 +368,7 @@ int BbsStore::upsertUser(const uint8_t* pubkey, const char* default_name, uint8_
 	if (idx >= 0) {
 		if (now > _users[idx].last_seen) {
 			_users[idx].last_seen = now;
-			_users_dirty = true;
+			_users_touched = true;
 		}
 		return idx;
 	}

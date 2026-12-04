@@ -49,7 +49,12 @@ public:
 	bool begin(Backend* backend, uint8_t default_lang);
 	const char* failedFile() const { return _failed_file; }
 	void seedDefaults(uint8_t default_lang);
+	/* Writes users.dat when a user was created or edited. */
 	void flushIfDirty();
+	/* Writes users.dat when anything changed, last_seen included. */
+	void flush();
+	bool usersDirty() const { return _users_dirty; }
+	bool usersTouched() const { return _users_touched; }
 
 	/* Users */
 	int findUserByPubKey(const uint8_t* pubkey) const;
@@ -58,6 +63,7 @@ public:
 	int findUserByHexPrefix(const char* hex) const;
 	const UserRecord* getUser(int idx) const;
 	UserRecord* getUserMut(int idx);
+	/* A known user only has last_seen touched (written by flush()); a new one marks users dirty. */
 	int upsertUser(const uint8_t* pubkey, const char* default_name, uint8_t default_lang,
 		       uint32_t now, bool* is_new = nullptr);
 	bool setHandle(int idx, const char* handle);
@@ -118,6 +124,7 @@ private:
 	const char* _failed_file;
 	char _failed_path[24];
 	bool _users_dirty;
+	bool _users_touched;
 	uint32_t _next_mail_id;
 	uint32_t _next_wall_id;
 	uint32_t _next_poll_id;

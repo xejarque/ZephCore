@@ -19,7 +19,8 @@ Two existing mechanisms shape the design:
 
 ## Decision
 
-- **Virtual `ADV_TYPE_CHAT` identity in `RepeaterMesh`**: Gated by `CONFIG_ZEPHCORE_REPEATER_BBS` (default `n`). A
+- **Virtual `ADV_TYPE_CHAT` identity in `RepeaterMesh`**: Gated by `CONFIG_ZEPHCORE_REPEATER_BBS`, which depends on the
+  `bbs` devicetree mount and defaults to `y` where it exists; the BBS itself stays off until `mc.bbs.enable on`. A
   secondary `LocalIdentity` (`_bbs_id` in `/lfs/repeater/bbs.id`) with a distinct first pubkey byte from `self_id` and
   `_room_id` exposes the BBS as a normal MeshCore chat contact with staggered adverts. Users interact via private
   end-to-end encrypted `PAYLOAD_TYPE_TXT_MSG` packets, authenticating callers automatically by their Ed25519/Curve25519
@@ -39,8 +40,11 @@ Two existing mechanisms shape the design:
     (`0xFA0000`, `0x60000`) stay at their exact offsets.
   - `/bbs` survives all MCUboot OTA updates, cannot fill `/lfs` (`-ENOSPC`), and preserves existing identity/prefs/BLE
     bonds on the initial USB reflash.
-  - Storage selection gates strictly on `DT_NODE_EXISTS(DT_NODELABEL(bbs_partition))` (never board/SoC names); boards
-    without `bbs_partition` fall back to `/lfs/repeater/bbs` with smaller Kconfig quotas.
+  - The BBS exists only where the board has the capability: `CONFIG_ZEPHCORE_REPEATER_BBS` depends on the `bbs`
+    devicetree mount (never board/SoC names). A board without it has no BBS; there is no fallback to `/lfs`, whose
+    92-384 KB hold the identity and `prefs.json`.
+  - Adverts only feed the RAM table of keys the BBS needs to decrypt; a user record is written when that user sends a
+    message, and `last_seen` alone is written in batches, so the mesh's adverts cause no flash writes.
 - **Airtime etiquette**: Pull-by-default (summary of unread mail and pending game turns shown on entry; zero
   unsolicited packets) plus opt-in per-user push notifications with cooldown/rate-limit over direct paths when known.
 - **Access, i18n, and CLI (`mc.bbs.*`)**: Mirrors `mc.room.*` (ADR 0026): `mc.bbs.enable`,
@@ -59,8 +63,8 @@ Two existing mechanisms shape the design:
 
 ## Consequences
 
-- Repeaters on capable hardware gain a self-contained, OTA-persistent 4 MB BBS with zero external host hardware, while
-  smaller boards keep `CONFIG_ZEPHCORE_REPEATER_BBS=n` by default and pay zero flash/RAM cost.
+- Repeaters on capable hardware gain a self-contained, OTA-persistent 4 MB BBS with zero external host hardware; boards
+  without a `bbs` mount cannot enable it and carry no BBS code.
 - Moving from 7.77 MB to 5.75 MB OTA slots on 16 MB boards requires a one-time wired reflash to establish
   `bbs_partition`; subsequent upgrades remain OTA-safe.
 - No heap allocations in the packet path: session tables, codecs, and game scratchpads use fixed static buffers.

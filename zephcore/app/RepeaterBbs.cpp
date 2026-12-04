@@ -25,17 +25,13 @@
 LOG_MODULE_REGISTER(zephcore_bbs, CONFIG_ZEPHCORE_MAIN_LOG_LEVEL);
 
 #define BBS_DIRTY_FLUSH_MS       5000
+#define BBS_SEEN_FLUSH_MS        (10 * 60 * 1000)
 #define BBS_RESPONSE_DELAY_MS    300
 #define BBS_TXT_ACK_DELAY_MS     200
 #define BBS_ADVERT_STAGGER_MS    (IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_ROOM) ? 60000 : 30000)
 
-#if DT_NODE_EXISTS(DT_NODELABEL(bbs_partition))
 static constexpr const char *BBS_MOUNT_POINT = "/bbs";
 static constexpr const char *BBS_ROOT = "/bbs";
-#else
-static constexpr const char *BBS_MOUNT_POINT = "/lfs";
-static constexpr const char *BBS_ROOT = "/lfs/repeater/bbs";
-#endif
 
 namespace {
 
@@ -400,6 +396,7 @@ int RepeaterMesh::bbsUpsertPeer(const mesh::Identity &id)
 	p.out_path_len = OUT_PATH_UNKNOWN;
 	p.last_timestamp = _replay_floor;
 	p.last_activity = 0;
+	p.name[0] = '\0';
 	return slot;
 }
 
@@ -415,7 +412,7 @@ void RepeaterMesh::bbsSyncPeersFromStore()
 	}
 }
 
-void RepeaterMesh::bbsOnChatAdvert(const mesh::Identity &id, const char *name, uint32_t timestamp)
+void RepeaterMesh::bbsOnChatAdvert(const mesh::Identity &id, const char *name)
 {
 	if (!_bbs_running) {
 		return;
@@ -428,10 +425,11 @@ void RepeaterMesh::bbsOnChatAdvert(const mesh::Identity &id, const char *name, u
 		return;
 	}
 #endif
-	bbsUpsertPeer(id);
-	_bbs_store.upsertUser(id.pub_key, name, _prefs.bbs.default_lang, timestamp);
-	if (!_bbs_dirty_expiry) {
-		_bbs_dirty_expiry = bbsFutureMillis(BBS_DIRTY_FLUSH_MS);
+	const int idx = bbsUpsertPeer(id);
+	if (idx >= 0 && name) {
+		const size_t n = zcmd::utf8Cut(name, bbs::HANDLE_MAX);
+		memcpy(_bbs_peers[idx].name, name, n);
+		_bbs_peers[idx].name[n] = '\0';
 	}
 }
 
@@ -635,13 +633,10 @@ void RepeaterMesh::bbsOnPeerDataRecv(mesh::Packet *packet, uint8_t type, int sen
 	uint8_t temp[5 + bbs::MAX_REPLY_BYTES + 1];
 	char *reply_text = (char *)&temp[5];
 	bbs::NotifyEvent notify_ev;
-	_bbs_engine.handleMessage(peer.id.pub_key, nullptr, rtc_now,
+	_bbs_engine.handleMessage(peer.id.pub_key, peer.name, rtc_now,
 				  (const char *)&data[5], snap, is_admin,
 				  reply_text, bbs::MAX_REPLY_BYTES + 1, notify_ev);
-
-	if (!_bbs_dirty_expiry) {
-		_bbs_dirty_expiry = bbsFutureMillis(BBS_DIRTY_FLUSH_MS);
-	}
+	bbsScheduleFlush();
 
 	size_t text_len = strlen(reply_text);
 	if (text_len > 0) {
@@ -695,7 +690,20 @@ void RepeaterMesh::bbsLoop()
 	}
 	if (_bbs_dirty_expiry && bbsMillisPassed(_bbs_dirty_expiry)) {
 		_bbs_dirty_expiry = 0;
-		_bbs_store.flushIfDirty();
+		_bbs_store.flush();
+	}
+}
+
+void RepeaterMesh::bbsScheduleFlush()
+{
+	const unsigned long dirty_by = bbsFutureMillis(BBS_DIRTY_FLUSH_MS);
+
+	if (_bbs_store.usersDirty()) {
+		if (!_bbs_dirty_expiry || (long)(_bbs_dirty_expiry - dirty_by) > 0) {
+			_bbs_dirty_expiry = dirty_by;
+		}
+	} else if (_bbs_store.usersTouched() && !_bbs_dirty_expiry) {
+		_bbs_dirty_expiry = bbsFutureMillis(BBS_SEEN_FLUSH_MS);
 	}
 }
 
@@ -792,7 +800,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 				 bbs::accessName(_prefs.bbs.access),
 				 bbs::langName(_prefs.bbs.default_lang));
 		} else {
-			_bbs_store.flushIfDirty();
+			_bbs_store.flush();
 			_prefs.bbs.enabled = 0;
 			_bbs_running = false;
 			_bbs_dirty_expiry = 0;

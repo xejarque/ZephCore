@@ -638,3 +638,36 @@ TEST(bbs_store_unusable_volume, "ZTC-BBS-009", "begin() fails on an unmounted vo
 		CHECK(copy.files[name] == broken);
 	}
 }
+
+TEST(bbs_users_on_interaction, "ZTC-BBS-010", "A user is created by its first message with the advert name; last_seen alone waits for flush()")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t alice[32];
+	makePub(0xA1, alice);
+	char reply[256];
+	bbs::NotifyEvent nev;
+
+	CHECK(store.countUsers() == 0);
+	eng.handleMessage(alice, "Alice Hill", 1000, "/node", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(store.countUsers() == 1 && store.usersDirty());
+	CHECK(std::string(store.getUser(store.findUserByPubKey(alice))->handle) == "AliceHill");
+	store.flushIfDirty();
+	const std::vector<uint8_t> saved = backend.files["users.dat"];
+
+	eng.handleMessage(alice, "Alice Hill", 1060, "/node", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(!store.usersDirty() && store.usersTouched());
+	store.flushIfDirty();
+	CHECK(backend.files["users.dat"] == saved);
+	store.flush();
+	CHECK(backend.files["users.dat"] != saved && !store.usersTouched());
+	bbs::BbsStore again;
+	CHECK(again.begin(&backend, bbs::LANG_EN));
+	CHECK(again.getUser(again.findUserByPubKey(alice))->last_seen == 1060);
+}
