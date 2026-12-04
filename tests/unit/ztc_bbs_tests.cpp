@@ -2363,3 +2363,37 @@ TEST(bbs_media_page_served, "ZTC-BBS-057", "/media and MEDIA_LIST answer with th
 	eng.handleMessage(alice, "alice", 1002, "@B1:MEDIA_LIST:2:0", sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply).rfind("@B1:OK:2:1/1:", 0) == 0);
 }
+
+TEST(bbs_media_chunk_range, "ZTC-BBS-058", "MEDIA_PUT_CHUNK refuses chunk 0 and chunks past 64 before narrowing, so 65537 is not taken as chunk 1")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t alice[32];
+	makePub(0x94, alice);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+
+	uint8_t img[80];
+	for (size_t i = 0; i < sizeof(img); i++) img[i] = (uint8_t)(i * 7);
+	char cmd[160];
+	snprintf(cmd, sizeof(cmd), "@B1:MEDIA_PUT_START:1:img:80:%04x:Pic", (unsigned)bbs::crc16Ccitt(img, sizeof(img)));
+	eng.handleMessage(alice, "alice", 1000, cmd, sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("@B1:OK:1:1/1:slot=", 0) == 0);
+
+	char b64[96];
+	bbs::base64Encode(img, 64, b64, sizeof(b64));
+	for (const char *ch : {"0", "65537", "65", "4294967297"}) {
+		snprintf(cmd, sizeof(cmd), "@B1:MEDIA_PUT_CHUNK:2:0:%s:%s", ch, b64);
+		eng.handleMessage(alice, "alice", 1001, cmd, sampleNode(), false, reply, sizeof(reply), nev);
+		CHECK(std::string(reply) == "@B1:ERR:2:0/0:BAD_ARG");
+	}
+	snprintf(cmd, sizeof(cmd), "@B1:MEDIA_PUT_CHUNK:3:0:1:%s", b64);
+	eng.handleMessage(alice, "alice", 1002, cmd, sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:3:1/1:ok=1");
+}

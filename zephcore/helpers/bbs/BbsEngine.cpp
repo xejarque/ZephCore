@@ -2254,7 +2254,8 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		nextColonField(p, b64_tok, sizeof(b64_tok));
 
 		uint32_t slot = 0, ch = 0;
-		if (!parseU32(slot_tok, slot) || !parseU32(ch_tok, ch) || ch == 0 || !b64_tok[0]) {
+		if (!parseU32(slot_tok, slot) || !parseU32(ch_tok, ch) || ch == 0 || ch > MEDIA_MAX_CHUNKS ||
+		    !b64_tok[0]) {
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_ARG");
 			return;
 		}
