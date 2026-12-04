@@ -26,7 +26,7 @@ LOG_MODULE_DECLARE(zephcore_ble, CONFIG_ZEPHCORE_BLE_LOG_LEVEL);
 /* Bump when static BT_GATT_SERVICE_DEFINE layout or registration order changes.
  * 1 = pre-2cf4b97 (dfu_svc before secure_nus_svc)
  * 2 = secure_nus_svc_dfu after secure_nus_svc (+ packet/revision chars)
- * 3 = bbs_modem_svc appended after secure_nus_svc (ZEPHCORE_COMPANION_BBS_BLE, ZTC) */
+ * 3 = bbs_modem_svc appended after secure_nus_svc (ZTC: BBS modem) */
 #if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
 #define ZEPHCORE_GATT_LAYOUT_VERSION 3
 #else
@@ -284,15 +284,21 @@ void ble_gatt_layout_security_ready(struct bt_conn *conn)
 	k_work_reschedule(&gatt_sc_work, K_MSEC(GATT_SC_INDICATE_DELAY_MS));
 }
 
-void ble_gatt_layout_disconnected(struct bt_conn *conn)  /* ZTC: per link */
+void ble_gatt_layout_disconnected(void)
 {
-	if (conn != NULL && conn != sc_conn) {
-		return;
-	}
 	k_work_cancel_delayable(&gatt_sc_work);
 	gatt_sc_ind_in_flight = false;
 	sc_conn = NULL;
 }
+
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
+void ble_gatt_layout_link_disconnected(struct bt_conn *conn)
+{
+	if (conn == sc_conn) {
+		ble_gatt_layout_disconnected();
+	}
+}
+#endif
 
 void ble_gatt_layout_paired(const bt_addr_le_t *addr)
 {
