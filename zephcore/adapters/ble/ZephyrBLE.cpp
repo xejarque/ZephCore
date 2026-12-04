@@ -203,7 +203,9 @@ static void bbs_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value);
 static ssize_t bbs_rx_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 			    const void *buf, uint16_t len, uint16_t offset, uint8_t flags);
 
-BT_GATT_SERVICE_DEFINE(bbs_modem_svc,
+/* Static services register in symbol-name order: this one sorts after
+ * secure_nus_svc and secure_nus_svc_dfu, so their handles do not move. */
+BT_GATT_SERVICE_DEFINE(secure_nus_svc_zbbs,
 	BT_GATT_PRIMARY_SERVICE(&uuid_bbs_svc.uuid),
 	BT_GATT_CHARACTERISTIC(&uuid_bbs_tx.uuid,
 		BT_GATT_CHRC_NOTIFY,
@@ -1259,7 +1261,7 @@ void zephcore_ble_init(const struct ble_callbacks *cbs)
 	 * attrs[3]=CCC, attrs[4]=RX char decl, attrs[5]=RX char value). */
 	nus_tx_attr = &secure_nus_svc.attrs[2];
 #if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
-	bbs_tx_attr = &bbs_modem_svc.attrs[2];
+	bbs_tx_attr = &secure_nus_svc_zbbs.attrs[2];
 #endif
 
 	bt_conn_auth_cb_register(&auth_cb);

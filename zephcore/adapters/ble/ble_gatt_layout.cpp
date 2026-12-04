@@ -26,7 +26,7 @@ LOG_MODULE_DECLARE(zephcore_ble, CONFIG_ZEPHCORE_BLE_LOG_LEVEL);
 /* Bump when static BT_GATT_SERVICE_DEFINE layout or registration order changes.
  * 1 = pre-2cf4b97 (dfu_svc before secure_nus_svc)
  * 2 = secure_nus_svc_dfu after secure_nus_svc (+ packet/revision chars)
- * 3 = bbs_modem_svc appended after secure_nus_svc (ZTC: BBS modem) */
+ * 3 = secure_nus_svc_zbbs after both (ZTC: BBS modem) */
 #if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
 #define ZEPHCORE_GATT_LAYOUT_VERSION 3
 #else
