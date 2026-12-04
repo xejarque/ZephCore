@@ -86,6 +86,8 @@ static constexpr uint32_t NOTIFY_COOLDOWN_SECS = 300;
 static constexpr uint16_t DEFAULT_ELO = 1200;
 static constexpr int MAX_CHESS_MATCHES = 16;
 static constexpr int MAX_CHECKERS_MATCHES = 16;
+/* Active matches one key may hold in each game; an active match is never evicted. */
+static constexpr int MAX_ACTIVE_MATCHES_PER_KEY = 4;
 
 enum GameKind : uint8_t {
 	GAME_KIND_NONE = 0,

@@ -1337,38 +1337,43 @@ static uint32_t createMatchFile(Backend* b, const char* path, FileHeader hdr, co
 				void (*initFn)(MatchT&, uint32_t, const uint8_t*, const char*,
 					       const uint8_t*, const char*, bool, uint32_t))
 {
+	const bool white_is_key = !(vs_bot && bot_white);
+	const bool black_is_key = !(vs_bot && !bot_white);
 	int slots = (hdr.count < MaxSlots) ? (int)hdr.count : MaxSlots;
-	int target_slot = -1;
+	int free_slot = -1;
 	int oldest_done = -1;
 	uint32_t oldest_done_ts = 0xFFFFFFFFu;
-	int oldest_any = -1;
-	uint32_t oldest_any_ts = 0xFFFFFFFFu;
+	int active_white = 0;
+	int active_black = 0;
 
 	MatchT tmp;
 	for (int i = 0; i < slots; i++) {
 		uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(MatchT));
 		size_t got = 0;
-		if (!b->readFile(path, ofs, &tmp, sizeof(tmp), &got) || got != sizeof(tmp) || !tmp.valid) {
-			target_slot = i;
-			break;
+		if (!b->readFile(path, ofs, &tmp, sizeof(tmp), &got) || got != sizeof(tmp)) {
+			return 0;
 		}
-		if (tmp.status != GAME_ACTIVE && tmp.updated_at <= oldest_done_ts) {
+		if (!tmp.valid) {
+			if (free_slot < 0) free_slot = i;
+			continue;
+		}
+		if (tmp.status == GAME_ACTIVE) {
+			if (white_is_key && matchSideOf(tmp, white_pub) >= 0) active_white++;
+			if (black_is_key && matchSideOf(tmp, black_pub) >= 0) active_black++;
+		} else if (tmp.updated_at <= oldest_done_ts) {
 			oldest_done_ts = tmp.updated_at;
 			oldest_done = i;
 		}
-		if (tmp.updated_at <= oldest_any_ts) {
-			oldest_any_ts = tmp.updated_at;
-			oldest_any = i;
-		}
 	}
-	if (target_slot < 0) {
-		if (slots < MaxSlots) {
-			target_slot = slots;
-			hdr.count = (uint16_t)(slots + 1);
-		} else {
-			target_slot = (oldest_done >= 0) ? oldest_done : oldest_any;
-		}
+	if (active_white >= MAX_ACTIVE_MATCHES_PER_KEY || active_black >= MAX_ACTIVE_MATCHES_PER_KEY) {
+		return 0;
 	}
+	int target_slot = free_slot;
+	if (target_slot < 0 && slots < MaxSlots) {
+		target_slot = slots;
+		hdr.count = (uint16_t)(slots + 1);
+	}
+	if (target_slot < 0) target_slot = oldest_done;
 	if (target_slot < 0) return 0;
 
 	uint32_t id = hdr.next_id ? hdr.next_id : 1;

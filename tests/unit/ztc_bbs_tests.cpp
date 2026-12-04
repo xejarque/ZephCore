@@ -1313,3 +1313,40 @@ TEST(bbs_bot_plays_white, "ZTC-BBS-027", "A user who takes Black against the bot
 	CHECK(std::string(reply).rfind("@B1:OK:8:1/1:k;1;0;w;", 0) == 0);
 	CHECK(bot.valid);
 }
+
+TEST(bbs_active_matches_kept, "ZTC-BBS-028", "An active match is never evicted: a key holds at most 4 per game and a full file refuses")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+
+	uint8_t keys[5][32];
+	for (int i = 0; i < 5; i++) makePub((uint8_t)(0x80 + i), keys[i]);
+	const uint8_t none[32] = {};
+
+	for (int i = 0; i < bbs::MAX_ACTIVE_MATCHES_PER_KEY; i++) {
+		CHECK(store.createChessMatch(keys[0], "k0", none, "Bot", true, false, 100) > 0);
+	}
+	CHECK(store.createChessMatch(keys[0], "k0", none, "Bot", true, false, 101) == 0);
+	CHECK(store.createChessMatch(none, "Bot", keys[0], "k0", true, true, 101) == 0);
+	CHECK(store.createChessMatch(keys[1], "k1", keys[0], "k0", false, false, 101) == 0);
+
+	for (int k = 1; k < 4; k++) {
+		for (int i = 0; i < bbs::MAX_ACTIVE_MATCHES_PER_KEY; i++) {
+			CHECK(store.createChessMatch(keys[k], "k", none, "Bot", true, false, 110) > 0);
+		}
+	}
+	CHECK(store.createChessMatch(keys[4], "k4", none, "Bot", true, false, 120) == 0);
+	for (uint32_t id = 1; id <= (uint32_t)bbs::MAX_CHESS_MATCHES; id++) {
+		bbs::ChessMatch m;
+		CHECK(store.getChessMatch(id, m) && m.status == bbs::GAME_ACTIVE);
+	}
+
+	bbs::ChessMatch done;
+	CHECK(store.getChessMatch(3, done));
+	done.status = bbs::GAME_DRAW;
+	CHECK(store.saveChessMatch(done));
+	const uint32_t id = store.createChessMatch(keys[4], "k4", none, "Bot", true, false, 130);
+	CHECK(id == (uint32_t)bbs::MAX_CHESS_MATCHES + 1);
+	CHECK(!store.getChessMatch(3, done));
+}
