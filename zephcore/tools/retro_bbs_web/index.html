@@ -49,6 +49,7 @@
       <button data-tab="community" type="button">7. Bulletins / Wall / Polls</button>
       <button data-tab="node" type="button">8. Node &amp; SNR</button>
       <button data-tab="feeds" type="button">9. Feeds (Wx/Solar/RSS)</button>
+      <button data-tab="media" type="button">10. Media (ANSI/Img/Audio)</button>
     </nav>
 
     <main class="main-grid">
@@ -271,6 +272,42 @@
         <div class="card-item" style="margin-top:10px;">
           <h3>RSS / Atom News</h3>
           <div id="feeds-news" class="door-output">No RSS items fetched.</div>
+        </div>
+      </section>
+
+      <!-- Media Tab -->
+      <section class="panel tab-view hidden" id="tab-media">
+        <h2>Rich Media Store (/bbs/media/ &amp; Chunked @B1:MEDIA_*)</h2>
+        <div class="split-2">
+          <div>
+            <div class="flex-row" style="margin-bottom:8px;">
+              <button id="btn-load-media" type="button">Refresh Media</button>
+              <span class="muted" id="lbl-media-status">Ready.</span>
+            </div>
+            <div id="media-list" class="list-box"></div>
+            <div class="card-item" style="margin-top:8px;">
+              <h3>Upload Media (&lt;= 4096 B)</h3>
+              <div class="flex-row" style="margin-bottom:6px;">
+                <select id="sel-media-kind">
+                  <option value="ansi">ansi</option>
+                  <option value="img">img</option>
+                  <option value="aud">aud</option>
+                </select>
+                <input id="txt-media-title" type="text" maxlength="23" placeholder="Title" style="width:140px;">
+                <input id="file-media" type="file">
+              </div>
+              <textarea id="txt-media-ansi" rows="4" style="width:100%;" placeholder="Or paste ANSI/ASCII art here (max 4096 B)..."></textarea>
+              <div class="flex-row" style="margin-top:6px;">
+                <button id="btn-media-upload" type="button">Upload Chunked</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3>Media Viewer</h3>
+            <div id="media-viewer" class="door-output">Select a media item to download and verify CRC-16.</div>
+            <img id="media-img" class="hidden" style="max-width:100%;margin-top:8px;border:1px solid var(--border);" alt="BBS media">
+            <audio id="media-aud" class="hidden" controls style="width:100%;margin-top:8px;"></audio>
+          </div>
         </div>
       </section>
     </main>

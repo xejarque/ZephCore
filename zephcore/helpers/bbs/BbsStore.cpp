@@ -4,6 +4,7 @@
  */
 
 #include "BbsStore.h"
+#include "BbsText.h"
 #include <ctype.h>
 #include <stdio.h>
 
@@ -114,13 +115,16 @@ BbsStore::BbsStore()
 	  _users_touched(false),
 	  _next_mail_id(1),
 	  _next_wall_id(1),
-	  _next_poll_id(1)
+	  _next_poll_id(1),
+	  _next_media_id(1)
 {
 	for (int i = 0; i < MAX_USERS; i++) _users[i].clear();
 	for (int i = 0; i < MAX_BOARDS; i++) _boards[i].clear();
 	for (int i = 0; i < MAX_WALL; i++) _wall[i].clear();
 	for (int i = 0; i < MAX_POLLS; i++) _polls[i].clear();
 	for (int i = 0; i < MAX_BULLETINS; i++) _bulletins[i].clear();
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) _media[i].clear();
+	for (int i = 0; i < MAX_MEDIA_UPLOADS; i++) _uploads[i].clear();
 }
 
 void BbsStore::safeCopy(char* dst, size_t cap, const char* src)
@@ -198,7 +202,7 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	if (!_backend) {
 		return false;
 	}
-	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games")) {
+	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games") || !_backend->ensureDir("media")) {
 		return false;
 	}
 #ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
@@ -208,13 +212,16 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 #endif
 
 	uint32_t unused = 0;
+	const bool new_media_index = !_backend->exists(MEDIA_INDEX_PATH);
 	if (!loadOrCreate("users.dat", _users, MAX_USERS, unused, true) ||
 	    !loadOrCreate("boards.dat", _boards, MAX_BOARDS, unused, false) ||
 	    !loadOrCreate("wall.dat", _wall, MAX_WALL, _next_wall_id, true) ||
 	    !loadOrCreate("polls.dat", _polls, MAX_POLLS, _next_poll_id, true) ||
-	    !loadOrCreate("bulletins.dat", _bulletins, MAX_BULLETINS, unused, false)) {
+	    !loadOrCreate("bulletins.dat", _bulletins, MAX_BULLETINS, unused, false) ||
+	    !loadOrCreate(MEDIA_INDEX_PATH, _media, MAX_MEDIA_ITEMS, _next_media_id, true)) {
 		return false;
 	}
+	for (int i = 0; i < MAX_MEDIA_UPLOADS; i++) _uploads[i].clear();
 	FileHeader hdr{};
 	for (int i = 0; i < MAX_BOARDS; i++) {
 		if (_boards[i].valid && !readBoardHeader(_boards[i].id, hdr)) {
@@ -242,6 +249,9 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 #endif
 
 	seedDefaults(default_lang);
+	if (new_media_index) {
+		seedMediaBanner();
+	}
 	return true;
 }
 
@@ -280,6 +290,36 @@ void BbsStore::seedDefaults(uint8_t default_lang)
 			setBulletin("emerg", "Emergencias",
 				    "Usa #emerg o el Tablon 2 para trafico off-grid prioritario.", 0);
 		}
+	}
+
+}
+
+/* The banner goes only into a new index, so deleting it is kept across boots. */
+void BbsStore::seedMediaBanner()
+{
+	static const char kBanner[] =
+		"+------------------+\n"
+		"|   ZEPHCORE BBS   |\n"
+		"| LoRa  868/915MHz |\n"
+		"|  73 de SysOp!    |\n"
+		"+------------------+\n";
+	const size_t blen = sizeof(kBanner) - 1;
+	uint16_t crc = crc16Ccitt((const uint8_t*)kBanner, blen);
+	uint8_t sys_pub[PUBKEY_LEN] = {};
+	int slot = beginMediaUpload(sys_pub, "SysOp", MEDIA_ANSI, (uint16_t)blen, crc,
+				    "ZephBBS Banner", 0, true);
+	if (slot >= 0) {
+		size_t ofs = 0;
+		uint16_t ch = 0;
+		while (ofs < blen) {
+			size_t chunk_len = (blen - ofs > MEDIA_CHUNK_BYTES)
+				? MEDIA_CHUNK_BYTES : (blen - ofs);
+			putMediaChunk(slot, sys_pub, ch++,
+				      (const uint8_t*)kBanner + ofs, chunk_len, 0);
+			ofs += chunk_len;
+		}
+		int ec = 0;
+		commitMediaUpload(slot, sys_pub, 0, ec);
 	}
 }
 
@@ -1725,5 +1765,276 @@ bool BbsStore::updateFeeds(const WeatherFeed* w, const SolarFeed* s, const RssFe
 	return saveFeeds();
 }
 #endif
+
+/* ── Rich media ─────────────────────────────────────────────────────── */
+
+static void mediaPath(uint32_t id, char* out, size_t cap)
+{
+	snprintf(out, cap, "media/m_%u.bin", (unsigned)id);
+}
+
+bool BbsStore::saveMedia()
+{
+	return saveArrayFile(_backend, MEDIA_INDEX_PATH, _media, MAX_MEDIA_ITEMS, _next_media_id);
+}
+
+int BbsStore::countMedia() const
+{
+	int c = 0;
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		if (_media[i].valid) c++;
+	}
+	return c;
+}
+
+int BbsStore::listMediaPage(int& page, int per_page, MediaRecord* out,
+			    int& total, int& total_pages) const
+{
+	int idxs[MAX_MEDIA_ITEMS];
+	total = 0;
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		if (_media[i].valid) idxs[total++] = i;
+	}
+	/* Newest ID first */
+	for (int i = 1; i < total; i++) {
+		int k = idxs[i];
+		int j = i - 1;
+		while (j >= 0 && _media[idxs[j]].id < _media[k].id) {
+			idxs[j + 1] = idxs[j];
+			j--;
+		}
+		idxs[j + 1] = k;
+	}
+	total_pages = (total == 0) ? 1 : ((total + per_page - 1) / per_page);
+	if (page < 1) page = 1;
+	if (page > total_pages) page = total_pages;
+	int start = (page - 1) * per_page;
+	int got = 0;
+	for (int i = start; i < total && got < per_page; i++) {
+		out[got++] = _media[idxs[i]];
+	}
+	return got;
+}
+
+bool BbsStore::getMedia(uint32_t id, MediaRecord& out) const
+{
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		if (_media[i].valid && _media[i].id == id) {
+			out = _media[i];
+			return true;
+		}
+	}
+	return false;
+}
+
+bool BbsStore::readMediaChunk(uint32_t id, uint16_t chunk_idx_0based, uint8_t* out, size_t& out_len)
+{
+	out_len = 0;
+	if (!out || !_backend) return false;
+	MediaRecord rec{};
+	if (!getMedia(id, rec) || chunk_idx_0based >= rec.chunk_count) return false;
+
+	uint32_t ofs = (uint32_t)chunk_idx_0based * (uint32_t)MEDIA_CHUNK_BYTES;
+	if (ofs >= rec.size_bytes) return false;
+	size_t want = rec.size_bytes - ofs;
+	if (want > MEDIA_CHUNK_BYTES) want = MEDIA_CHUNK_BYTES;
+
+	char path[32];
+	mediaPath(id, path, sizeof(path));
+	size_t got = 0;
+	if (!_backend->readFile(path, ofs, out, want, &got) || got != want) {
+		return false;
+	}
+	out_len = got;
+	return true;
+}
+
+bool BbsStore::deleteMedia(uint32_t id)
+{
+	if (!_backend) return false;
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		if (_media[i].valid && _media[i].id == id) {
+			const MediaRecord removed = _media[i];
+			_media[i].clear();
+			if (!saveMedia()) {
+				_media[i] = removed;
+				return false;
+			}
+			char path[32];
+			mediaPath(id, path, sizeof(path));
+			_backend->removeFile(path);
+			return true;
+		}
+	}
+	return false;
+}
+
+int BbsStore::pickUploadSlot(const uint8_t* author_pub, uint32_t now) const
+{
+	int free_slot = -1;
+	int idle_slot = -1;
+	for (int i = 0; i < MAX_MEDIA_UPLOADS; i++) {
+		const MediaUploadSlot& u = _uploads[i];
+		if (!u.active) {
+			if (free_slot < 0) free_slot = i;
+		} else if (memcmp(u.author_pub, author_pub, PUBKEY_LEN) == 0) {
+			return i;
+		} else if (idle_slot < 0 && now >= u.last_at && now - u.last_at >= MEDIA_SLOT_IDLE_SECS) {
+			idle_slot = i;
+		}
+	}
+	return free_slot >= 0 ? free_slot : idle_slot;
+}
+
+int BbsStore::mediaDestination(const uint8_t* author_pub, bool sysop) const
+{
+	int own = 0;
+	int own_oldest = -1;
+	int free_idx = -1;
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		const MediaRecord& m = _media[i];
+		if (!m.valid) {
+			if (free_idx < 0) free_idx = i;
+		} else if (memcmp(m.author_pub, author_pub, PUBKEY_LEN) == 0) {
+			own++;
+			if (own_oldest < 0 || m.id < _media[own_oldest].id) own_oldest = i;
+		}
+	}
+	if (!sysop && own >= MEDIA_USER_QUOTA) return own_oldest;
+	return free_idx >= 0 ? free_idx : own_oldest;
+}
+
+int BbsStore::beginMediaUpload(const uint8_t* author_pub, const char* author_name, uint8_t kind,
+			       uint16_t size_bytes, uint16_t expected_crc16, const char* title,
+			       uint32_t now, bool sysop)
+{
+	if (!_backend || !author_pub || size_bytes == 0 || size_bytes > MEDIA_MAX_BYTES) return MEDIA_ERR_IO;
+	if (kind != MEDIA_ANSI && kind != MEDIA_IMAGE && kind != MEDIA_AUDIO) return MEDIA_ERR_IO;
+
+	if (mediaDestination(author_pub, sysop) < 0) return MEDIA_ERR_FULL;
+	const int slot = pickUploadSlot(author_pub, now);
+	if (slot < 0) return MEDIA_ERR_BUSY;
+
+	char tmp[32];
+	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
+	_backend->removeFile(tmp);
+
+	MediaUploadSlot& u = _uploads[slot];
+	u.clear();
+	u.active = 1;
+	u.kind = kind;
+	u.sysop = sysop ? 1 : 0;
+	u.expected_size = size_bytes;
+	u.chunk_count = (uint16_t)((size_bytes + MEDIA_CHUNK_BYTES - 1) / MEDIA_CHUNK_BYTES);
+	u.expected_crc16 = expected_crc16;
+	u.started_at = now;
+	u.last_at = now;
+	memcpy(u.author_pub, author_pub, PUBKEY_LEN);
+	sanitizeHandle(author_name, u.author_name, sizeof(u.author_name));
+	copyValueField((title && title[0]) ? title : "media", u.title, sizeof(u.title));
+	return slot;
+}
+
+bool BbsStore::putMediaChunk(int slot, const uint8_t* author_pub, uint16_t chunk_idx_0based,
+			     const uint8_t* data, size_t len, uint32_t now)
+{
+	if (!_backend || !author_pub || !data || slot < 0 || slot >= MAX_MEDIA_UPLOADS) return false;
+	MediaUploadSlot& u = _uploads[slot];
+	if (!u.active || memcmp(u.author_pub, author_pub, PUBKEY_LEN) != 0) return false;
+	if (chunk_idx_0based >= u.chunk_count) return false;
+
+	uint32_t ofs = (uint32_t)chunk_idx_0based * (uint32_t)MEDIA_CHUNK_BYTES;
+	size_t remain = u.expected_size - ofs;
+	size_t expected_len = (remain > MEDIA_CHUNK_BYTES) ? MEDIA_CHUNK_BYTES : remain;
+	if (len != expected_len) return false;
+
+	char tmp[32];
+	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
+	if (!_backend->writeFileAt(tmp, ofs, data, len)) return false;
+
+	u.received_mask |= (1ULL << chunk_idx_0based);
+	u.last_at = now;
+	return true;
+}
+
+uint32_t BbsStore::commitMediaUpload(int slot, const uint8_t* author_pub, uint32_t now, int& err_code)
+{
+	err_code = MEDIA_ERR_IO;
+	if (!_backend || !author_pub || slot < 0 || slot >= MAX_MEDIA_UPLOADS) return 0;
+	MediaUploadSlot& u = _uploads[slot];
+	if (!u.active || memcmp(u.author_pub, author_pub, PUBKEY_LEN) != 0) return 0;
+
+	uint64_t need_mask = (u.chunk_count >= 64) ? ~0ULL : ((1ULL << u.chunk_count) - 1ULL);
+	if ((u.received_mask & need_mask) != need_mask) {
+		err_code = MEDIA_ERR_INCOMPLETE;
+		return 0;
+	}
+
+	char tmp[32];
+	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
+	uint8_t chunk[MEDIA_CHUNK_BYTES];
+	uint16_t crc = 0xFFFFU;
+	for (uint16_t c = 0; c < u.chunk_count; c++) {
+		uint32_t ofs = (uint32_t)c * (uint32_t)MEDIA_CHUNK_BYTES;
+		size_t remain = u.expected_size - ofs;
+		size_t want = (remain > MEDIA_CHUNK_BYTES) ? MEDIA_CHUNK_BYTES : remain;
+		size_t got = 0;
+		if (!_backend->readFile(tmp, ofs, chunk, want, &got) || got != want) {
+			err_code = MEDIA_ERR_IO;
+			return 0;
+		}
+		crc = crc16Ccitt(chunk, want, crc);
+	}
+	if (crc != u.expected_crc16) {
+		err_code = MEDIA_ERR_BAD_CRC;
+		return 0;
+	}
+
+	const int dst_slot = mediaDestination(u.author_pub, u.sysop != 0);
+	if (dst_slot < 0) {
+		err_code = MEDIA_ERR_FULL;
+		return 0;
+	}
+
+	/* The new file and the index are in place before the evicted file goes, so a
+	 * failure or a power cut leaves at worst an unlisted file, never a listed one missing. */
+	const MediaRecord evicted = _media[dst_slot];
+	const uint32_t new_id = _next_media_id;
+	char final_path[32];
+	mediaPath(new_id, final_path, sizeof(final_path));
+	if (!_backend->renameFile(tmp, final_path)) {
+		err_code = MEDIA_ERR_IO;
+		return 0;
+	}
+
+	MediaRecord& rec = _media[dst_slot];
+	rec.clear();
+	rec.valid = 1;
+	rec.kind = u.kind;
+	rec.size_bytes = u.expected_size;
+	rec.chunk_count = u.chunk_count;
+	rec.crc16 = crc;
+	rec.id = new_id;
+	rec.created_at = now;
+	memcpy(rec.author_pub, u.author_pub, PUBKEY_LEN);
+	safeCopy(rec.author_name, sizeof(rec.author_name), u.author_name);
+	safeCopy(rec.title, sizeof(rec.title), u.title);
+	_next_media_id = new_id + 1;
+	u.clear();
+	if (!saveMedia()) {
+		_media[dst_slot] = evicted;
+		_next_media_id = new_id;
+		_backend->removeFile(final_path);
+		err_code = MEDIA_ERR_IO;
+		return 0;
+	}
+	if (evicted.valid) {
+		char old_path[32];
+		mediaPath(evicted.id, old_path, sizeof(old_path));
+		_backend->removeFile(old_path);
+	}
+	err_code = 0;
+	return new_id;
+}
 
 }  // namespace bbs

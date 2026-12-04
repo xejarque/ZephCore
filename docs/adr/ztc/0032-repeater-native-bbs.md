@@ -28,11 +28,11 @@ Two existing mechanisms shape the design:
 - **Dual-mode protocol over encrypted `TXT_MSG`**:
   - **Text mode (`TEXT`, default)**: Interactive numbered retro menu with a small per-user LRU session plus direct
     shortcuts (`/mail`, `/boards`, `/node`, `/wall`, `/polls`, `/who`, `/info`, `/lang`), strictly 1 packet per
-    request (paginated). Works from any unmodified MeshCore client. Visual games (Chess, Checkers) and future media
-    are tagged `[App]` in menus and show turn reminders in chat rather than spamming ASCII boards.
+    request (paginated). Works from any unmodified MeshCore client. Visual games (Chess, Checkers) are tagged `[App]`
+    in menus and show turn reminders in chat rather than spamming ASCII boards; `/art` shows ANSI media only.
   - **Client mode (`@B1:`)**: Structured framed responses negotiated by our Retro BBS Web PWA / future mobile app,
     carrying compact list/page records, Chess/Checkers board state (FEN / packed state with server-side move
-    validation), and future attachment IDs (`ANSI` art, compressed thumbnails, Codec2 voice).
+    validation), and media items (ANSI art, images, audio) moved in 64 B Base64 chunks with a CRC-16.
 - **Dedicated OTA-safe `bbs_partition` gated by devicetree capability**:
   - On 16 MB flash boards (starting with `heltec_wifi_lora32_v43`), `slot0_partition` (`0x10000`, `0x5C0000`) and
     `slot1_partition` (`0x5D0000`, `0x5C0000`) give `5.75 MB` per OTA slot, opening `bbs_partition` at `0xB90000`
@@ -72,6 +72,14 @@ Two existing mechanisms shape the design:
   `MBEDTLS_SSL_MAX_CONTENT_LEN=4096`: the client asks for a 4 KB maximum fragment (RFC 6066, on by default in
   Zephyr); a server that ignores it and sends a larger record fails that feed. The handshake runs on the feeds
   thread, whose stack is 8 KB.
+- **Media store without eviction of other authors**: `/bbs/media/` holds up to 16 items of at most 4096 B
+  (`index.dat` plus `m_<id>.bin`). Reading is open to every user the BBS answers; uploading needs write access. A
+  new item takes a free entry or replaces the uploader's own oldest item, never another author's: a user keeps at most
+  2 items, the SysOp has no quota, and with only other authors' items left the upload is refused (`FULL`). Other
+  authors' items go only by an explicit delete (author, SysOp or `mc.bbs.media.del`). An author has one of the two
+  upload slots; another author's slot is taken only after 120 s without a chunk (`BUSY` before). A finished upload
+  is renamed into place and the index written before an evicted file is removed, so a failure leaves at worst an
+  unlisted file.
 - **Companion dual-BLE modem channel**: Opt-in only, by building with `boards/common/bbs_modem.conf`
   (`CONFIG_ZEPHCORE_COMPANION_BBS_BLE=y`, `CONFIG_BT_MAX_CONN=2`; the symbol needs a second link and has no
   devicetree gate, since the modem uses no `bbs` storage). It adds a secondary GATT BBS-modem service (bumping `ZEPHCORE_GATT_LAYOUT_VERSION` for automatic Service Changed),
@@ -86,6 +94,8 @@ Two existing mechanisms shape the design:
   without a `bbs` mount cannot enable it and carry no BBS code.
 - Moving from 7.77 MB to 5.75 MB OTA slots on 16 MB boards requires a one-time wired reflash to establish
   `bbs_partition`; subsequent upgrades remain OTA-safe.
+- Each upload chunk is one LittleFS write; with access open, any user who may write can cause up to 66 flash
+  commits per 4 KB item, bounded by the reply bucket and by the two items a user may keep.
 - No heap allocations in the packet path: session tables, codecs, and game scratchpads use fixed static buffers.
 - The dual-BLE companion extension requires bumping `ZEPHCORE_GATT_LAYOUT_VERSION` and testing bonded reconnects on
   Android/iOS and Web Bluetooth.

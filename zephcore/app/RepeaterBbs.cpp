@@ -146,6 +146,15 @@ public:
 		return zephcore_fs_remove(full);
 	}
 
+	bool renameFile(const char *from, const char *to) override
+	{
+		char full_from[96];
+		char full_to[96];
+		snprintf(full_from, sizeof(full_from), "%s/%s", BBS_ROOT, from);
+		snprintf(full_to, sizeof(full_to), "%s/%s", BBS_ROOT, to);
+		return fs_rename(full_from, full_to) == 0;
+	}
+
 	uint32_t fileSize(const char *rel_path) override
 	{
 		char full[96];
@@ -196,6 +205,25 @@ private:
 };
 
 ZephyrBbsBackend s_bbs_backend;
+
+void formatMediaList(const bbs::BbsStore &store, char *reply, size_t cap)
+{
+	bbs::MediaRecord items[4];
+	int pg = 1, tot = 0, tot_pg = 1;
+	const int got = store.listMediaPage(pg, 4, items, tot, tot_pg);
+	if (got == 0) {
+		snprintf(reply, cap, "> (none)");
+		return;
+	}
+	size_t used = 0;
+	for (int i = 0; i < got; i++) {
+		int n = snprintf(reply + used, cap - used, "%s#%u[%s:%uB]", i ? " " : "> ",
+				 (unsigned)items[i].id, bbs::mediaKindName(items[i].kind),
+				 (unsigned)items[i].size_bytes);
+		if (n < 0 || used + (size_t)n >= cap) break;
+		used += (size_t)n;
+	}
+}
 
 struct BotJob {
 	bbs::PendingBotTask task;
@@ -911,6 +939,8 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 				 (unsigned)_bbs_engine.activeSessionCount(),
 				 (unsigned)(st.fs_used_bytes / 1024),
 				 (unsigned)(st.fs_total_bytes / 1024));
+		} else if (strcmp(name, "media") == 0 && *val == '\0') {
+			formatMediaList(_bbs_store, reply, cap);
 		} else {
 			snprintf(reply, cap, "Error: unknown command %s", command);
 		}
@@ -945,6 +975,9 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 			_bbs_dirty_expiry = 0;
 			_bbs_next_local_advert = 0;
 			_bbs_next_flood_advert = 0;
+#if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS)
+			bbsFeedsBegin();
+#endif
 			if (!savePrefs()) {
 				snprintf(reply, cap, "Error: failed to save prefs");
 				return true;
@@ -1099,6 +1132,23 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 			snprintf(reply, cap, "OK - bbs flood advert sent");
 		} else {
 			snprintf(reply, cap, "Error: expected flood or empty");
+		}
+		return true;
+	}
+
+	if (strcmp(name, "media.del") == 0) {
+		uint32_t id = 0;
+		bbs::MediaRecord rec;
+		if (!_bbs_running) {
+			snprintf(reply, cap, "Error: bbs is off");
+		} else if (!bbs::parseU32(val, id)) {
+			snprintf(reply, cap, "Error: expected <id>");
+		} else if (!_bbs_store.getMedia(id, rec)) {
+			snprintf(reply, cap, "Error: media not found");
+		} else if (!_bbs_store.deleteMedia(id)) {
+			snprintf(reply, cap, "Error: failed to save media index");
+		} else {
+			snprintf(reply, cap, "OK - media deleted");
 		}
 		return true;
 	}

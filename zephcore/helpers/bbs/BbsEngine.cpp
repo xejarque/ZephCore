@@ -1120,6 +1120,65 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		return;
 	}
 #endif
+	if (startsWithCi(input, "/media")) {
+		const char* arg = strchr(input, ' ');
+		uint32_t req = 1;
+		if (arg && !parseU32(skipSpaces(arg + 1), req)) req = 1;
+		int pg = req > MAX_MEDIA_ITEMS ? MAX_MEDIA_ITEMS : (int)req;
+		MediaRecord items[2];
+		int tot = 0, tot_pg = 1;
+		int got = _store->listMediaPage(pg, 2, items, tot, tot_pg);
+		if (got == 0) {
+			safeFormat(reply, cap, tr(u.lang, STR_EMPTY));
+			return;
+		}
+		int n = snprintf(reply, cap, "Media %d/%d (/art N):\n", pg, tot_pg);
+		size_t used = n > 0 ? (size_t)n : 0;
+		for (int i = 0; i < got; i++) {
+			char line[60];
+			int l = snprintf(line, sizeof(line), "#%u[%s] %s (%uB)\n",
+					 (unsigned)items[i].id, mediaKindName(items[i].kind),
+					 items[i].title, (unsigned)items[i].size_bytes);
+			if (l > 0 && used + (size_t)l < cap) {
+				memcpy(reply + used, line, (size_t)l);
+				used += (size_t)l;
+			}
+		}
+		finishReply(reply, cap, used);
+		return;
+	}
+	if (startsWithCi(input, "/art ")) {
+		uint32_t id = 0;
+		if (!parseU32(skipSpaces(input + 5), id)) {
+			safeFormat(reply, cap, tr(u.lang, STR_BAD_CMD));
+			return;
+		}
+		MediaRecord rec{};
+		if (!_store->getMedia(id, rec)) {
+			safeFormat(reply, cap, tr(u.lang, STR_EMPTY));
+			return;
+		}
+		if (rec.kind != MEDIA_ANSI) {
+			int n = snprintf(reply, cap, "#%u[%s] %uB - use Retro App",
+					 (unsigned)rec.id, mediaKindName(rec.kind), (unsigned)rec.size_bytes);
+			finishReply(reply, cap, n > 0 ? (size_t)n : 0);
+			return;
+		}
+		char art[144];
+		size_t used = 0;
+		for (uint16_t c = 0; c < rec.chunk_count && used + 1 < sizeof(art); c++) {
+			uint8_t raw[MEDIA_CHUNK_BYTES];
+			size_t rlen = 0;
+			if (!_store->readMediaChunk(id, c, raw, rlen)) break;
+			size_t cp = sizeof(art) - 1 - used;
+			if (rlen < cp) cp = rlen;
+			memcpy(art + used, raw, cp);
+			used += cp;
+		}
+		art[used] = '\0';
+		finishReply(reply, cap, snprintf(reply, cap, "%s", art));
+		return;
+	}
 	if (startsWithCi(input, "/sys ")) {
 		if (!is_sysop) {
 			safeFormat(reply, cap, tr(u.lang, STR_SYSOP_ONLY));
@@ -1308,7 +1367,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			       char* reply, size_t cap, NotifyEvent& notify_out,
 			       PendingBotTask* bot_task_out)
 {
-	char cmd[16];
+	char cmd[20];
 	char seq[12];
 	const char* p = input + 4;
 	p = nextColonField(p, cmd, sizeof(cmd));
@@ -2070,8 +2129,191 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 	}
 #endif
 
-	if (strcmp(cmd, "FEEDS") == 0 || strncmp(cmd, "MEDIA_", 6) == 0) {
+	if (strcmp(cmd, "FEEDS") == 0) {
 		formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_READY");
+		return;
+	}
+
+	if (strcmp(cmd, "MEDIA_LIST") == 0) {
+		char pg_tok[12];
+		nextColonField(p, pg_tok, sizeof(pg_tok));
+		uint32_t req = 1;
+		if (pg_tok[0] && !parseU32(pg_tok, req)) req = 1;
+		int pg = req > MAX_MEDIA_ITEMS ? MAX_MEDIA_ITEMS : (int)req;
+		MediaRecord items[3];
+		int total = 0, total_pages = 1;
+		int got = _store->listMediaPage(pg, 3, items, total, total_pages);
+		char payload[136] = "";
+		size_t used = 0;
+		for (int i = 0; i < got; i++) {
+			char item[52];
+			int l = snprintf(item, sizeof(item), "%s%u:%s:%u:%u:%s",
+					 used ? "|" : "", (unsigned)items[i].id,
+					 mediaKindName(items[i].kind),
+					 (unsigned)items[i].size_bytes,
+					 (unsigned)items[i].chunk_count, items[i].title);
+			if (l > 0 && used + (size_t)l < sizeof(payload)) {
+				memcpy(payload + used, item, (size_t)l);
+				used += (size_t)l;
+			}
+		}
+		payload[used] = '\0';
+		formatB1Reply(reply, cap, "OK", seq, pg, total_pages, payload);
+		return;
+	}
+
+	if (strcmp(cmd, "MEDIA_INFO") == 0) {
+		char id_tok[12];
+		nextColonField(p, id_tok, sizeof(id_tok));
+		uint32_t id = 0;
+		MediaRecord rec{};
+		if (!parseU32(id_tok, id) || !_store->getMedia(id, rec)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
+			return;
+		}
+		char payload[128];
+		snprintf(payload, sizeof(payload), "id=%u;k=%s;sz=%u;ch=%u;crc=%04x;by=%s;t=%s",
+			 (unsigned)rec.id, mediaKindName(rec.kind), (unsigned)rec.size_bytes,
+			 (unsigned)rec.chunk_count, (unsigned)rec.crc16, rec.author_name, rec.title);
+		formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+		return;
+	}
+
+	if (strcmp(cmd, "MEDIA_GET") == 0) {
+		char id_tok[12], ch_tok[12];
+		p = nextColonField(p, id_tok, sizeof(id_tok));
+		nextColonField(p, ch_tok, sizeof(ch_tok));
+		uint32_t id = 0, ch = 1;
+		if (!parseU32(id_tok, id) || !parseU32(ch_tok, ch) || ch == 0) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_ARG");
+			return;
+		}
+		MediaRecord rec{};
+		if (!_store->getMedia(id, rec) || ch > rec.chunk_count) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
+			return;
+		}
+		uint8_t raw[MEDIA_CHUNK_BYTES];
+		size_t rlen = 0;
+		if (!_store->readMediaChunk(id, (uint16_t)(ch - 1), raw, rlen)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "IO_ERR");
+			return;
+		}
+		char b64[96];
+		base64Encode(raw, rlen, b64, sizeof(b64));
+		formatB1Reply(reply, cap, "OK", seq, (int)ch, (int)rec.chunk_count, b64);
+		return;
+	}
+
+	if (strcmp(cmd, "MEDIA_PUT_START") == 0) {
+		if (!canWrite(s, u, is_sysop)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "READ_ONLY");
+			return;
+		}
+		char kind_tok[12], sz_tok[12], crc_tok[12], title_tok[32];
+		p = nextColonField(p, kind_tok, sizeof(kind_tok));
+		p = nextColonField(p, sz_tok, sizeof(sz_tok));
+		p = nextColonField(p, crc_tok, sizeof(crc_tok));
+		nextColonField(p, title_tok, sizeof(title_tok));
+
+		uint8_t kind = 0;
+		uint32_t sz = 0;
+		if (!parseMediaKind(kind_tok, kind) || !parseU32(sz_tok, sz) ||
+		    sz == 0 || sz > MEDIA_MAX_BYTES || !crc_tok[0]) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_ARG");
+			return;
+		}
+		char* endp = nullptr;
+		unsigned long crc = strtoul(crc_tok, &endp, 16);
+		if (!endp || *endp != '\0' || crc > 0xFFFFUL) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_CRC");
+			return;
+		}
+		int slot = _store->beginMediaUpload(u.pubkey, u.handle, kind, (uint16_t)sz,
+						    (uint16_t)crc, title_tok, now_secs, is_sysop);
+		if (slot < 0) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, mediaErrorName(slot));
+			return;
+		}
+		uint16_t ch = (uint16_t)((sz + MEDIA_CHUNK_BYTES - 1) / MEDIA_CHUNK_BYTES);
+		char payload[40];
+		snprintf(payload, sizeof(payload), "slot=%d;ch=%u;csz=%u",
+			 slot, (unsigned)ch, (unsigned)MEDIA_CHUNK_BYTES);
+		formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+		return;
+	}
+
+	if (strcmp(cmd, "MEDIA_PUT_CHUNK") == 0) {
+		if (!canWrite(s, u, is_sysop)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "READ_ONLY");
+			return;
+		}
+		char slot_tok[12], ch_tok[12], b64_tok[104];
+		p = nextColonField(p, slot_tok, sizeof(slot_tok));
+		p = nextColonField(p, ch_tok, sizeof(ch_tok));
+		nextColonField(p, b64_tok, sizeof(b64_tok));
+
+		uint32_t slot = 0, ch = 0;
+		if (!parseU32(slot_tok, slot) || !parseU32(ch_tok, ch) || ch == 0 || ch > MEDIA_MAX_CHUNKS ||
+		    !b64_tok[0]) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_ARG");
+			return;
+		}
+		uint8_t raw[MEDIA_CHUNK_BYTES + 4];
+		int dec = base64Decode(b64_tok, strlen(b64_tok), raw, sizeof(raw));
+		if (dec <= 0 || dec > (int)MEDIA_CHUNK_BYTES ||
+		    !_store->putMediaChunk((int)slot, u.pubkey, (uint16_t)(ch - 1), raw, (size_t)dec, now_secs)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "CHUNK_ERR");
+			return;
+		}
+		char payload[24];
+		snprintf(payload, sizeof(payload), "ok=%u", (unsigned)ch);
+		formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+		return;
+	}
+
+	if (strcmp(cmd, "MEDIA_PUT_END") == 0) {
+		if (!canWrite(s, u, is_sysop)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "READ_ONLY");
+			return;
+		}
+		char slot_tok[12];
+		nextColonField(p, slot_tok, sizeof(slot_tok));
+		uint32_t slot = 0;
+		if (!parseU32(slot_tok, slot)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_ARG");
+			return;
+		}
+		int ec = 0;
+		uint32_t new_id = _store->commitMediaUpload((int)slot, u.pubkey, now_secs, ec);
+		if (new_id == 0) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, mediaErrorName(ec));
+			return;
+		}
+		char payload[24];
+		snprintf(payload, sizeof(payload), "id=%u", (unsigned)new_id);
+		formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+		return;
+	}
+
+	if (strcmp(cmd, "MEDIA_DEL") == 0) {
+		char id_tok[12];
+		nextColonField(p, id_tok, sizeof(id_tok));
+		uint32_t id = 0;
+		MediaRecord rec{};
+		if (!parseU32(id_tok, id) || !_store->getMedia(id, rec)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
+			return;
+		}
+		if (!is_sysop && memcmp(rec.author_pub, u.pubkey, PUBKEY_LEN) != 0) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "FORBIDDEN");
+			return;
+		}
+		if (!_store->deleteMedia(id)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "IO_ERR");
+			return;
+		}
+		formatB1Reply(reply, cap, "OK", seq, 1, 1, "deleted");
 		return;
 	}
 

@@ -92,7 +92,7 @@ public:
 	virtual bool handleVRoomCommand(uint32_t sender_timestamp, const char* command, char* reply) {
 		(void)sender_timestamp; (void)command; (void)reply; return false;
 	}
-	/* Repeater-native BBS ("z.bbs.*"). */
+	/* ZTC: repeater-native BBS ("z.bbs.*"). */
 	virtual bool handleBbsCommand(uint32_t sender_timestamp, const char* command, char* reply) {
 		(void)sender_timestamp; (void)command; (void)reply; return false;
 	}
