@@ -28,8 +28,8 @@ struct ble_callbacks {
 	 * bootloader's BLE OTA mode. May be NULL (feature disabled). */
 	void (*on_dfu_request)(void);
 #if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
-	/* Secondary BBS modem RX frame waiting (zephcore_ble_bbs_recv). */
-	void (*on_bbs_rx)(void);
+	/* BBS modem: a frame waits in zephcore_ble_bbs_recv() or a sent one left room. */
+	void (*on_bbs_event)(void);
 #endif
 };
 

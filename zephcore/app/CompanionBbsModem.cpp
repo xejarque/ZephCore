@@ -10,6 +10,8 @@
 
 #include <adapters/ble/ZephyrBLE.h>
 #include <helpers/bbs/BbsModemFraming.h>
+#include <stdio.h>
+#include <string.h>
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zephcore_companion, CONFIG_ZEPHCORE_MAIN_LOG_LEVEL);
@@ -25,6 +27,41 @@ bool CompanionMesh::bbsModemTakeMessage(const ContactInfo &contact, mesh::Packet
 	size_t n = bbs::encodeRxDm(frame, sizeof(frame), contact.id.pub_key,
 				   sender_timestamp, snr_q4, text);
 	return n > 0 && zephcore_ble_bbs_send(frame, n);
+}
+
+/* Queues contact chunks while the modem's TX queue takes them; the cursor
+ * moves only past a chunk the queue accepted. A full queue resumes on the
+ * next modem event (TX complete); a lost client ends the listing. */
+void CompanionMesh::bbsModemPump()
+{
+	while (_bbs_contacts_active) {
+		if (!zephcore_ble_bbs_is_active()) {
+			_bbs_contacts_active = false;
+			return;
+		}
+		uint8_t chunk[MAX_FRAME_SIZE];
+		int next = _bbs_contacts_next;
+		size_t n = bbs::buildContactsChunk(
+			chunk, sizeof(chunk), _bbs_contacts_next, getNumContacts(), 4,
+			[this](int i, uint8_t pk6[6], uint8_t &type, char *name) {
+				ContactInfo ci;
+				if (!getContactByIdx(i, ci) || ci.type == ADV_TYPE_NONE) {
+					return false;
+				}
+				memcpy(pk6, ci.id.pub_key, 6);
+				type = ci.type;
+				snprintf(name, bbs::CONTACT_NAME_MAX + 1, "%s", ci.name);
+				return true;
+			},
+			next);
+		if (n == 0 || !zephcore_ble_bbs_send(chunk, n)) {
+			return;
+		}
+		_bbs_contacts_next = next;
+		if (chunk[1]) {
+			_bbs_contacts_active = false;
+		}
+	}
 }
 
 void CompanionMesh::handleBbsModemFrame(const uint8_t *data, size_t len)
@@ -44,25 +81,9 @@ void CompanionMesh::handleBbsModemFrame(const uint8_t *data, size_t len)
 	}
 
 	if (op == bbs::MODEM_CMD_LIST_CONTACTS) {
-		uint8_t chunk[200];
-		size_t used = bbs::encodeContactsChunkHeader(chunk, sizeof(chunk), false);
-		int total = getNumContacts();
-		ContactInfo ci;
-		for (int i = 0; i < total; i++) {
-			if (!getContactByIdx(i, ci)) {
-				continue;
-			}
-			if (chunk[2] >= 4 ||
-			    !bbs::appendContactEntry(chunk, sizeof(chunk), used,
-						     ci.id.pub_key, ci.type, ci.name)) {
-				zephcore_ble_bbs_send(chunk, used);
-				used = bbs::encodeContactsChunkHeader(chunk, sizeof(chunk), false);
-				bbs::appendContactEntry(chunk, sizeof(chunk), used,
-							ci.id.pub_key, ci.type, ci.name);
-			}
-		}
-		chunk[1] = 1; /* done */
-		zephcore_ble_bbs_send(chunk, used);
+		_bbs_contacts_next = 0;
+		_bbs_contacts_active = true;
+		bbsModemPump();
 		return;
 	}
 

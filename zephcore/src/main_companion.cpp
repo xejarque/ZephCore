@@ -104,7 +104,7 @@ extern "C" void bt_ctlr_assert_handle(char *file, uint32_t line)
 #define MESH_EVENT_LINK          BIT(MESH_EVENT_ROLE_BASE + 4)  /* A transport connected or disconnected */
 #define MESH_EVENT_PERSIST       BIT(MESH_EVENT_ROLE_BASE + 5)  /* Flush deferred writes: a reboot/power-off waits on it */
 #if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
-#define MESH_EVENT_BBS_RX        BIT(MESH_EVENT_ROLE_BASE + 6)  /* Secondary BLE #2 BBS modem RX frame */
+#define MESH_EVENT_BBS        BIT(MESH_EVENT_ROLE_BASE + 6)  /* BBS modem frame in, or room to send */
 #endif
 
 #ifdef ZEPHCORE_LORA
@@ -113,7 +113,7 @@ static void power_policy_tick(void);
 #endif
 
 #if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
-#define MESH_EVENT_BBS_BIT       MESH_EVENT_BBS_RX
+#define MESH_EVENT_BBS_BIT       MESH_EVENT_BBS
 #else
 #define MESH_EVENT_BBS_BIT       0
 #endif
@@ -276,9 +276,9 @@ static void ble_on_dfu_request(void)
 #endif
 
 #if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
-static void ble_on_bbs_rx(void)
+static void ble_on_bbs_event(void)
 {
-	k_event_post(&mesh_events, MESH_EVENT_BBS_RX);
+	k_event_post(&mesh_events, MESH_EVENT_BBS);
 }
 #endif
 
@@ -288,7 +288,7 @@ static const struct ble_callbacks ble_cbs = {
 	.on_dfu_request = ble_on_dfu_request,
 #endif
 #if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
-	.on_bbs_rx = ble_on_bbs_rx,
+	.on_bbs_event = ble_on_bbs_event,
 #endif
 };
 #endif
@@ -462,12 +462,13 @@ static void mesh_event_loop(void)
 		}
 
 #if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem */
-		if ((events & MESH_EVENT_BBS_RX) && companion_mesh_ptr) {
+		if ((events & MESH_EVENT_BBS) && companion_mesh_ptr) {
 			uint8_t buf[MAX_FRAME_SIZE];
 			size_t len;
 			while ((len = zephcore_ble_bbs_recv(buf)) > 0) {
 				companion_mesh_ptr->handleBbsModemFrame(buf, len);
 			}
+			companion_mesh_ptr->bbsModemPump();
 		}
 #endif
 

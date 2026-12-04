@@ -1461,3 +1461,52 @@ TEST(bbs_bot_turn_recovered, "ZTC-BBS-030", "A bot turn lost to a busy bot or a 
 	CHECK(!store.findBotTurn(found));
 	CHECK(!eng.runBotTask(bot, 1005, bot_reply, sizeof(bot_reply)));
 }
+
+TEST(bbs_modem_contacts_chunks, "ZTC-BBS-031", "The modem lists every contact once, chunk by chunk as the queue takes them, and always ends with done=1")
+{
+	const int total = 130;
+	auto get = [](int i, uint8_t pk6[6], uint8_t &type, char *name) {
+		if (i % 7 == 3) return false;
+		memset(pk6, 0, 6);
+		pk6[0] = (uint8_t)i;
+		pk6[1] = (uint8_t)(i >> 8);
+		type = 1;
+		snprintf(name, bbs::CONTACT_NAME_MAX + 1, "%s%d", i % 2 ? "a-very-long-contact-name-over-31-bytes-" : "n", i);
+		return true;
+	};
+	std::vector<int> seen;
+	int cursor = 0;
+	int chunks = 0;
+	bool done = false;
+	for (int attempt = 0; attempt < 1000 && !done; attempt++) {
+		uint8_t buf[172];
+		int next = cursor;
+		size_t n = bbs::buildContactsChunk(buf, sizeof(buf), cursor, total, 4, get, next);
+		CHECK(n >= 3 && buf[0] == bbs::MODEM_EVT_CONTACTS && buf[2] <= 4);
+		if (attempt % 3 == 1) continue;  // queue full: the same chunk is built again
+		size_t at = 3;
+		for (int e = 0; e < buf[2]; e++) {
+			seen.push_back(buf[at] | (buf[at + 1] << 8));
+			CHECK(buf[at + 7] <= bbs::CONTACT_NAME_MAX);
+			at += 8 + buf[at + 7];
+		}
+		CHECK(at == n);
+		cursor = next;
+		chunks++;
+		done = buf[1] == 1;
+	}
+	CHECK(done && cursor == total);
+	int expected = 0;
+	for (int i = 0; i < total; i++) {
+		if (i % 7 == 3) continue;
+		CHECK(expected < (int)seen.size() && seen[expected] == i);
+		expected++;
+	}
+	CHECK(expected == (int)seen.size() && chunks >= expected / 4);
+
+	uint8_t buf[172];
+	int next = -1;
+	size_t n = bbs::buildContactsChunk(buf, sizeof(buf), 0, 0, 4, get, next);
+	CHECK(n == 3 && buf[1] == 1 && buf[2] == 0 && next == 0);
+	CHECK(bbs::buildContactsChunk(buf, bbs::CONTACTS_CHUNK_MIN_CAP - 1, 0, 5, 4, get, next) == 0);
+}

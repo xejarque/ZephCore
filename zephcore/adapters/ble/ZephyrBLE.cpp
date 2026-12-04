@@ -1067,6 +1067,9 @@ static void bbs_tx_complete_cb(struct bt_conn *conn, void *user_data)
 
 	bbs_tx_in_progress = false;
 	k_work_schedule(&bbs_tx_drain_work, K_NO_WAIT);
+	if (ble_cbs && ble_cbs->on_bbs_event) {
+		ble_cbs->on_bbs_event();
+	}
 }
 
 static void bbs_tx_drain_work_fn(struct k_work *work)
@@ -1184,8 +1187,8 @@ static ssize_t bbs_rx_write(struct bt_conn *conn, const struct bt_gatt_attr *att
 		LOG_WRN("BBS recv queue full");
 		return len;
 	}
-	if (ble_cbs && ble_cbs->on_bbs_rx) {
-		ble_cbs->on_bbs_rx();
+	if (ble_cbs && ble_cbs->on_bbs_event) {
+		ble_cbs->on_bbs_event();
 	}
 	return len;
 }

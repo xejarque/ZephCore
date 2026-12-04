@@ -167,4 +167,39 @@ inline bool appendContactEntry(uint8_t *buf, size_t cap, size_t &used,
 	return true;
 }
 
+static constexpr size_t CONTACT_NAME_MAX = 31;
+static constexpr size_t CONTACTS_CHUNK_MIN_CAP = 3 + 8 + CONTACT_NAME_MAX;
+
+/* One MODEM_EVT_CONTACTS chunk of at most max_entries contacts, from index
+ * first of total; next_out is where the next chunk starts. get(i, pk6, type,
+ * name) fills one contact or returns false to skip index i. The chunk that
+ * reaches total has done=1, so a list always ends with one, empty if need be. */
+template <typename GetContact>
+size_t buildContactsChunk(uint8_t *out, size_t cap, int first, int total, uint8_t max_entries,
+			  GetContact get, int &next_out)
+{
+	next_out = first;
+	if (cap < CONTACTS_CHUNK_MIN_CAP || max_entries == 0) {
+		return 0;
+	}
+	size_t used = encodeContactsChunkHeader(out, cap, false);
+	int i = first;
+	for (; i < total && out[2] < max_entries; i++) {
+		uint8_t pk6[6];
+		uint8_t type = 0;
+		char name[CONTACT_NAME_MAX + 1];
+		if (!get(i, pk6, type, name)) {
+			continue;
+		}
+		if (!appendContactEntry(out, cap, used, pk6, type, name)) {
+			break;
+		}
+	}
+	next_out = i;
+	if (i >= total) {
+		out[1] = 1;
+	}
+	return used;
+}
+
 } // namespace bbs

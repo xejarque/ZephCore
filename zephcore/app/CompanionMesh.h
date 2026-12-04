@@ -133,6 +133,8 @@ public:
 	/* True when an @B1: DM was handed to a subscribed BBS modem client. */
 	bool bbsModemTakeMessage(const ContactInfo &contact, mesh::Packet *pkt,
 				 uint32_t sender_timestamp, const char *text);
+	/* Continues a contact listing; run on every BBS modem event. */
+	void bbsModemPump();
 #endif
 
 	/* As upstream: every frame to and from the app goes through `serial` */
@@ -495,6 +497,10 @@ private:
 	 * a cold-booted clock becomes valid. */
 	bool _contact_iter_active;
 	int _contact_iter_idx;
+#if IS_ENABLED(CONFIG_ZEPHCORE_COMPANION_BBS_BLE)  /* ZTC: BBS modem contact listing */
+	bool _bbs_contacts_active = false;
+	int _bbs_contacts_next = 0;
+#endif
 	int _contact_iter_num;
 	bool _contact_iter_vc;
 	uint32_t _contact_iter_lastmod;
