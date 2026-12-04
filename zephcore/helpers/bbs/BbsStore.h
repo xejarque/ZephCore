@@ -110,6 +110,7 @@ public:
 	uint32_t createPoll(const char* question, const char* const* options,
 			    uint8_t option_count, uint32_t now);
 	int listPolls(PollRecord* out_polls, int max_out) const;
+	/* 0 voted, -1 no such poll or option, -2 closed or already voted, -3 voter list full. */
 	int votePoll(uint32_t poll_id, uint8_t option_1based, const uint8_t* voter_pub);
 
 	/* Bulletins */

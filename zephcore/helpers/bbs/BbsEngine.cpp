@@ -981,6 +981,7 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		int rc = _store->votePoll(pid, (uint8_t)opt, u.pubkey);
 		if (rc == 0) safeFormat(reply, cap, tr(u.lang, STR_POLL_VOTED));
 		else if (rc == -2) safeFormat(reply, cap, tr(u.lang, STR_POLL_DUP));
+		else if (rc == -3) safeFormat(reply, cap, tr(u.lang, STR_POLL_FULL));
 		else safeFormat(reply, cap, tr(u.lang, STR_POLL_ERR));
 		return;
 	}
@@ -1432,6 +1433,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		int rc = _store->votePoll(pid, (uint8_t)opt, u.pubkey);
 		if (rc == 0) formatB1Reply(reply, cap, "OK", seq, 1, 1, "voted");
 		else if (rc == -2) formatB1Reply(reply, cap, "ERR", seq, 0, 0, "DUP_OR_CLOSED");
+		else if (rc == -3) formatB1Reply(reply, cap, "ERR", seq, 0, 0, "POLL_FULL");
 		else formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 		return;
 	}

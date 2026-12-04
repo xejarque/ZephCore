@@ -1151,10 +1151,9 @@ int BbsStore::votePoll(uint32_t poll_id, uint8_t option_1based, const uint8_t* v
 				return -2;
 			}
 		}
+		if (p.voter_count >= POLL_MAX_VOTERS) return -3;
 		p.options[option_1based - 1].votes++;
-		if (p.voter_count < POLL_MAX_VOTERS) {
-			p.voter_hashes[p.voter_count++] = h;
-		}
+		p.voter_hashes[p.voter_count++] = h;
 		savePolls();
 		return 0;
 	}

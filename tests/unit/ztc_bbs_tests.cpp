@@ -763,3 +763,24 @@ TEST(bbs_mail_quota, "ZTC-BBS-013", "Unread mail is never evicted: a sender hits
 	CHECK(!store.readMail(rcpt, 5, m));
 	CHECK(store.countUnreadMail(rcpt) == bbs::MAX_MAIL);
 }
+
+TEST(bbs_poll_full, "ZTC-BBS-014", "A vote beyond the voter list is refused and changes no count")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	const char *opts[] = {"a", "b"};
+	const uint32_t pid = store.createPoll("q?", opts, 2, 100);
+	CHECK(pid != 0);
+	uint8_t voter[32] = {};
+	for (int i = 0; i < bbs::POLL_MAX_VOTERS; i++) {
+		voter[0] = (uint8_t)i;
+		voter[1] = (uint8_t)(i >> 8);
+		CHECK(store.votePoll(pid, 1, voter) == 0);
+	}
+	voter[2] = 0x99;
+	CHECK(store.votePoll(pid, 1, voter) == -3);
+	bbs::PollRecord polls[bbs::MAX_POLLS];
+	CHECK(store.listPolls(polls, bbs::MAX_POLLS) >= 1);
+	CHECK(polls[0].options[0].votes == bbs::POLL_MAX_VOTERS);
+}

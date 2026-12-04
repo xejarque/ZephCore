@@ -48,6 +48,7 @@ enum StrId : uint8_t {
 	STR_SYSOP_OK,
 	STR_MAIL_FULL,
 	STR_MAIL_QUOTA,
+	STR_POLL_FULL,
 	STR_COUNT
 };
 
@@ -90,6 +91,7 @@ inline const char* tr(uint8_t lang, StrId id)
 		"SysOp OK.",
 		"Buzones llenos de correo sin leer; prueba mas tarde.",
 		"Tienes demasiados correos sin leer pendientes.",
+		"Encuesta completa: no admite mas votos.",
 	};
 
 	static constexpr const char* const kEn[STR_COUNT] = {
@@ -129,6 +131,7 @@ inline const char* tr(uint8_t lang, StrId id)
 		"SysOp OK.",
 		"Mail store full of unread mail; try later.",
 		"Too many of your mails are still unread.",
+		"Poll is full: no more votes.",
 	};
 
 	const size_t idx = (size_t)id;
