@@ -77,7 +77,12 @@ void chessInit(ChessMatch& m, uint32_t id, const uint8_t* white_pub, const char*
 
 bool chessIsSquareAttacked(const ChessMatch& m, int sq, uint8_t by_side);
 bool chessInCheck(const ChessMatch& m, uint8_t side);
+/* No position has more pseudo-legal moves than this, so a list of this size is never cut. */
+static constexpr int CHESS_MAX_PSEUDO_MOVES = 323;
+
+/* At most max_out legal moves; 218 is the most any position has. */
 int chessGenerateLegalMoves(const ChessMatch& m, ChessMove* out, int max_out);
+bool chessHasLegalMove(const ChessMatch& m);
 bool chessApplyUciMove(ChessMatch& m, const char* uci, uint32_t now);
 bool chessToFen(const ChessMatch& m, char* out, size_t cap);
 bool chessComputeBotMove(const ChessMatch& m, char* uci_out, size_t cap);

@@ -1603,3 +1603,38 @@ TEST(bbs_modem_rx_dm_whole, "ZTC-BBS-035", "A DM too long for one modem frame is
 	std::string over255(256, 'z');
 	CHECK(bbs::encodeRxDm(big, sizeof(big), pk, 1, 0, over255.c_str()) == 0);
 }
+
+static void loadFenBoard(bbs::ChessMatch& m, const char* fen)
+{
+	memset(m.board, 0, sizeof(m.board));
+	int r = 7, f = 0;
+	for (const char* p = fen; *p && *p != ' '; p++) {
+		if (*p == '/') { r--; f = 0; continue; }
+		if (*p >= '1' && *p <= '8') { f += *p - '0'; continue; }
+		const char* kinds = "PNBRQK";
+		const char* at = strchr(kinds, toupper((unsigned char)*p));
+		int8_t v = (int8_t)(at - kinds + 1);
+		m.board[r * 8 + f] = isupper((unsigned char)*p) ? v : (int8_t)-v;
+		f++;
+	}
+}
+
+TEST(bbs_chess_move_bounds, "ZTC-BBS-036", "The richest chess position keeps all 218 legal moves and accepts the last one generated")
+{
+	bbs::ChessMatch m;
+	uint8_t a[32], b[32];
+	makePub(0x78, a);
+	makePub(0x79, b);
+	bbs::chessInit(m, 1, a, "a", b, "b", false, 1);
+	loadFenBoard(m, "R6R/3Q4/1Q4Q1/4Q3/2Q4Q/Q4Q2/pp1Q4/kBNN1KB1 w - - 0 1");
+	m.castling = 0;
+	static bbs::ChessMove legal[bbs::CHESS_MAX_PSEUDO_MOVES];
+	int n = bbs::chessGenerateLegalMoves(m, legal, bbs::CHESS_MAX_PSEUDO_MOVES);
+	CHECK(n == 218);
+	CHECK(bbs::chessHasLegalMove(m));
+	const bbs::ChessMove last = legal[n - 1];
+	char uci[6] = { (char)('a' + (last.from & 7)), (char)('1' + (last.from >> 3)),
+			(char)('a' + (last.to & 7)), (char)('1' + (last.to >> 3)), 0, 0 };
+	CHECK(bbs::chessApplyUciMove(m, uci, 2));
+	CHECK(m.turn == 1);
+}

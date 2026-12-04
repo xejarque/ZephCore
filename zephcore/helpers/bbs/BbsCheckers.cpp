@@ -25,12 +25,13 @@ inline int rcToDark(int r, int f)
 inline int ckSide(int8_t p) { return p > 0 ? 0 : (p < 0 ? 1 : -1); }
 inline bool ckIsKing(int8_t p) { return p == CK_WK || p == CK_BK; }
 
-void getJumpRec(int8_t board[32], uint8_t side, int sq, int8_t piece,
-		CheckersMove& cur, CheckersMove* out, int& count, int max_out, bool& found_any)
+/* Visits every maximal jump sequence of piece from sq; a crowning jump ends the sequence. */
+template <typename Visit>
+void forEachJump(int8_t board[32], uint8_t side, int sq, int8_t piece, CheckersMove& cur,
+		 Visit& visit, bool& found_any)
 {
 	static constexpr int kDirs[4][2] = {{1, -1}, {1, 1}, {-1, -1}, {-1, 1}};
 	int r = darkRank(sq), f = darkFile(sq);
-	bool extended = false;
 
 	for (int d = 0; d < 4; d++) {
 		int dr = kDirs[d][0], df = kDirs[d][1];
@@ -46,7 +47,6 @@ void getJumpRec(int8_t board[32], uint8_t side, int sq, int8_t piece,
 		if (ckSide(board[mid]) != (int)(side ^ 1) || board[land] != CK_EMPTY) continue;
 		if (cur.len >= 9) continue;
 
-		extended = true;
 		int8_t saved_mid = board[mid];
 		int8_t saved_sq = board[sq];
 		board[sq] = CK_EMPTY;
@@ -54,26 +54,62 @@ void getJumpRec(int8_t board[32], uint8_t side, int sq, int8_t piece,
 		board[land] = piece;
 		cur.path[cur.len++] = (uint8_t)land;
 
-		/* Promotion stops multi-jump in English/standard draughts if man reaches back rank. */
 		bool crowned = !ckIsKing(piece) && ((side == 0 && lr == 7) || (side == 1 && lr == 0));
-		if (crowned) {
-			if (count < max_out) out[count++] = cur;
-			found_any = true;
-		} else {
-			bool sub = false;
-			getJumpRec(board, side, land, piece, cur, out, count, max_out, sub);
-			if (!sub) {
-				if (count < max_out) out[count++] = cur;
-			}
-			found_any = true;
+		bool sub = false;
+		if (!crowned) {
+			forEachJump(board, side, land, piece, cur, visit, sub);
 		}
+		if (!sub) {
+			visit(cur);
+		}
+		found_any = true;
 
 		cur.len--;
 		board[land] = CK_EMPTY;
 		board[mid] = saved_mid;
 		board[sq] = saved_sq;
 	}
-	(void)extended;
+}
+
+/* Visits every legal move of the side to move: the jumps if there is one
+ * (capture is mandatory), else the simple moves. */
+template <typename Visit>
+void forEachLegalMove(const CheckersMatch& m, Visit visit)
+{
+	int8_t work[32];
+	memcpy(work, m.board, 32);
+	bool any_jump = false;
+	for (int i = 0; i < 32; i++) {
+		if (ckSide(work[i]) != (int)m.turn) continue;
+		CheckersMove cur{};
+		cur.len = 1;
+		cur.path[0] = (uint8_t)i;
+		cur.is_jump = 1;
+		bool found = false;
+		forEachJump(work, m.turn, i, work[i], cur, visit, found);
+		any_jump = any_jump || found;
+	}
+	if (any_jump) {
+		return;
+	}
+
+	static constexpr int kDirs[4][2] = {{1, -1}, {1, 1}, {-1, -1}, {-1, 1}};
+	for (int i = 0; i < 32; i++) {
+		int8_t p = m.board[i];
+		if (ckSide(p) != (int)m.turn) continue;
+		int r = darkRank(i), f = darkFile(i);
+		for (int d = 0; d < 4; d++) {
+			int dr = kDirs[d][0], df = kDirs[d][1];
+			if (!ckIsKing(p)) {
+				if (m.turn == 0 && dr < 0) continue;
+				if (m.turn == 1 && dr > 0) continue;
+			}
+			int dst = rcToDark(r + dr, f + df);
+			if (dst >= 0 && m.board[dst] == CK_EMPTY) {
+				visit(CheckersMove{2, {(uint8_t)i, (uint8_t)dst}, 0});
+			}
+		}
+	}
 }
 
 void applyMoveUnchecked(CheckersMatch& m, const CheckersMove& mv)
@@ -166,41 +202,17 @@ void checkersInit(CheckersMatch& m, uint32_t id, const uint8_t* white_pub, const
 int checkersGenerateLegalMoves(const CheckersMatch& m, CheckersMove* out, int max_out)
 {
 	int count = 0;
-	int8_t work[32];
-	memcpy(work, m.board, 32);
-
-	/* Mandatory capture: scan for jumps first. */
-	for (int i = 0; i < 32 && count < max_out; i++) {
-		if (ckSide(work[i]) != (int)m.turn) continue;
-		CheckersMove cur{};
-		cur.len = 1;
-		cur.path[0] = (uint8_t)i;
-		cur.is_jump = 1;
-		bool found = false;
-		getJumpRec(work, m.turn, i, work[i], cur, out, count, max_out, found);
-	}
-	if (count > 0) {
-		return count;
-	}
-
-	static constexpr int kDirs[4][2] = {{1, -1}, {1, 1}, {-1, -1}, {-1, 1}};
-	for (int i = 0; i < 32 && count < max_out; i++) {
-		int8_t p = m.board[i];
-		if (ckSide(p) != (int)m.turn) continue;
-		int r = darkRank(i), f = darkFile(i);
-		for (int d = 0; d < 4; d++) {
-			int dr = kDirs[d][0], df = kDirs[d][1];
-			if (!ckIsKing(p)) {
-				if (m.turn == 0 && dr < 0) continue;
-				if (m.turn == 1 && dr > 0) continue;
-			}
-			int dst = rcToDark(r + dr, f + df);
-			if (dst >= 0 && m.board[dst] == CK_EMPTY && count < max_out) {
-				out[count++] = CheckersMove{2, {(uint8_t)i, (uint8_t)dst}, 0};
-			}
-		}
-	}
+	forEachLegalMove(m, [&](const CheckersMove& mv) {
+		if (count < max_out) out[count++] = mv;
+	});
 	return count;
+}
+
+bool checkersHasLegalMove(const CheckersMatch& m)
+{
+	bool any = false;
+	forEachLegalMove(m, [&](const CheckersMove&) { any = true; });
+	return any;
 }
 
 void checkersMoveToStr(const CheckersMove& mv, char* out, size_t cap)
@@ -230,23 +242,21 @@ bool checkersApplyMove(CheckersMatch& m, const char* move_str, uint32_t now)
 		parsed[i] = (uint8_t)sq;
 	}
 
-	CheckersMove legal[64];
-	int ln = checkersGenerateLegalMoves(m, legal, 64);
-	int match_idx = -1;
-	for (int i = 0; i < ln; i++) {
-		if (legal[i].len == plen && memcmp(legal[i].path, parsed, plen) == 0) {
-			match_idx = i;
-			break;
+	CheckersMove chosen{};
+	bool matched = false;
+	forEachLegalMove(m, [&](const CheckersMove& mv) {
+		if (!matched && mv.len == plen && memcmp(mv.path, parsed, plen) == 0) {
+			chosen = mv;
+			matched = true;
 		}
-	}
-	if (match_idx < 0) return false;
+	});
+	if (!matched) return false;
 
-	applyMoveUnchecked(m, legal[match_idx]);
-	checkersMoveToStr(legal[match_idx], m.last_move, sizeof(m.last_move));
+	applyMoveUnchecked(m, chosen);
+	checkersMoveToStr(chosen, m.last_move, sizeof(m.last_move));
 	m.updated_at = now;
 
-	CheckersMove next_legal[64];
-	if (checkersGenerateLegalMoves(m, next_legal, 64) == 0) {
+	if (!checkersHasLegalMove(m)) {
 		m.status = (m.turn == 0) ? GAME_BLACK_WIN : GAME_WHITE_WIN;
 	}
 	return true;

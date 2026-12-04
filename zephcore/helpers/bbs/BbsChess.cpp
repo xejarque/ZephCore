@@ -401,19 +401,40 @@ bool chessInCheck(const ChessMatch& m, uint8_t side)
 	return false;
 }
 
+namespace {
+
+bool isLegal(const ChessMatch& m, const ChessMove& mv)
+{
+	ChessMatch copy = m;
+	applyMoveUnchecked(copy, mv);
+	return !chessInCheck(copy, m.turn);
+}
+
+}  // namespace
+
 int chessGenerateLegalMoves(const ChessMatch& m, ChessMove* out, int max_out)
 {
-	ChessMove pseudo[256];
-	int pn = generatePseudoMoves(m, pseudo, 256);
+	ChessMove pseudo[CHESS_MAX_PSEUDO_MOVES];
+	int pn = generatePseudoMoves(m, pseudo, CHESS_MAX_PSEUDO_MOVES);
 	int count = 0;
 	for (int i = 0; i < pn && count < max_out; i++) {
-		ChessMatch copy = m;
-		applyMoveUnchecked(copy, pseudo[i]);
-		if (!chessInCheck(copy, m.turn)) {
+		if (isLegal(m, pseudo[i])) {
 			out[count++] = pseudo[i];
 		}
 	}
 	return count;
+}
+
+bool chessHasLegalMove(const ChessMatch& m)
+{
+	ChessMove pseudo[CHESS_MAX_PSEUDO_MOVES];
+	int pn = generatePseudoMoves(m, pseudo, CHESS_MAX_PSEUDO_MOVES);
+	for (int i = 0; i < pn; i++) {
+		if (isLegal(m, pseudo[i])) {
+			return true;
+		}
+	}
+	return false;
 }
 
 bool chessApplyUciMove(ChessMatch& m, const char* uci, uint32_t now)
@@ -441,14 +462,14 @@ bool chessApplyUciMove(ChessMatch& m, const char* uci, uint32_t now)
 	uint8_t from = (uint8_t)makeSq(fr, ff);
 	uint8_t to = (uint8_t)makeSq(tr, tf);
 
-	ChessMove legal[256];
-	int ln = chessGenerateLegalMoves(m, legal, 256);
+	ChessMove pseudo[CHESS_MAX_PSEUDO_MOVES];
+	int pn = generatePseudoMoves(m, pseudo, CHESS_MAX_PSEUDO_MOVES);
 	bool matched = false;
 	ChessMove chosen{};
-	for (int i = 0; i < ln; i++) {
-		if (legal[i].from == from && legal[i].to == to && legal[i].promo == promo) {
-			chosen = legal[i];
-			matched = true;
+	for (int i = 0; i < pn; i++) {
+		if (pseudo[i].from == from && pseudo[i].to == to && pseudo[i].promo == promo) {
+			chosen = pseudo[i];
+			matched = isLegal(m, chosen);
 			break;
 		}
 	}
@@ -458,9 +479,7 @@ bool chessApplyUciMove(ChessMatch& m, const char* uci, uint32_t now)
 	moveToUci(chosen, m.last_move, sizeof(m.last_move));
 	m.updated_at = now;
 
-	ChessMove next_legal[256];
-	int nn = chessGenerateLegalMoves(m, next_legal, 256);
-	if (nn == 0) {
+	if (!chessHasLegalMove(m)) {
 		if (chessInCheck(m, m.turn)) {
 			m.status = (m.turn == 0) ? GAME_BLACK_WIN : GAME_WHITE_WIN;
 		} else {

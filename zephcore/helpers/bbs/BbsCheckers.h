@@ -51,7 +51,9 @@ struct CheckersMatch {
 void checkersInit(CheckersMatch& m, uint32_t id, const uint8_t* white_pub, const char* white_name,
 		  const uint8_t* black_pub, const char* black_name, bool vs_bot, uint32_t now);
 
+/* At most max_out legal moves; moves past it are left out of the list only. */
 int checkersGenerateLegalMoves(const CheckersMatch& m, CheckersMove* out, int max_out);
+bool checkersHasLegalMove(const CheckersMatch& m);
 bool checkersApplyMove(CheckersMatch& m, const char* move_str, uint32_t now);
 bool checkersToCompactBoard(const CheckersMatch& m, char* out, size_t cap);
 void checkersMoveToStr(const CheckersMove& mv, char* out, size_t cap);
