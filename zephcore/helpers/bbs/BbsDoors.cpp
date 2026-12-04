@@ -12,38 +12,20 @@ namespace bbs {
 
 namespace {
 
+/* ASCII 5-letter words, so any keyboard can type them. */
 static constexpr const char* kWordleEs[24] = {
-	"RADIO", "ANTEN", "ONDAX", "SOLAR", "MONTE", "FAROS", "CABLE", "TORRE",
-	"CLAVE", "REDES", "SEÑAL", "NODOS", "VALLE", "BRISA", "LUCES", "PINAR",
-	"PUERT", "CARGA", "CAMPO", "SENAL", "BOTON", "LIBRO", "FUEGO", "NORTE",
-};
-
-/* Keep purely ASCII 5-letter words so phone/terminal keyboards always match. */
-static constexpr const char* kWordleEsClean[24] = {
 	"RADIO", "SOLAR", "MONTE", "FAROS", "CABLE", "TORRE", "CLAVE", "REDES",
 	"NODOS", "VALLE", "BRISA", "LUCES", "PINAR", "CARGA", "CAMPO", "SENAL",
 	"BOTON", "LIBRO", "FUEGO", "NORTE", "SALTO", "MALLA", "PUNTO", "DATOS",
 };
 
 static constexpr const char* kWordleEn[24] = {
-	"RADIO", "SOLAR", "NODES", "LINKS", "WAVES", "TOWER", "RELAY", "MESHX",
-	"SIGNAL", "CRYPT", "BYTES", "FRAME", "PULSE", "AUDIO", "CHESS", "BOARD",
-	"SPARK", "RANGE", "NORTH", "FIELD", "POWER", "CLOCK", "BADGE", "TRAIL",
-};
-
-static constexpr const char* kWordleEnClean[24] = {
 	"RADIO", "SOLAR", "NODES", "LINKS", "WAVES", "TOWER", "RELAY", "CRYPT",
 	"BYTES", "FRAME", "PULSE", "AUDIO", "CHESS", "BOARD", "SPARK", "RANGE",
 	"NORTH", "FIELD", "POWER", "CLOCK", "BADGE", "TRAIL", "ARRAY", "MORSE",
 };
 
 static constexpr const char* kHangEs[16] = {
-	"ANTENA", "REPETIDOR", "FRECUENCIA", "BATERIA", "MENSAJE", "SATELITE",
-	"TELEGRAFO", "MODULACION", "ESPECTRO", "SEÑAL", "MONTAÑA", "CONSOLA",
-	"PAQUETE", "PROTOCOLO", "HORIZONTE", "CIFRADO",
-};
-
-static constexpr const char* kHangEsClean[16] = {
 	"ANTENA", "REPETIDOR", "FRECUENCIA", "BATERIA", "MENSAJE", "SATELITE",
 	"TELEGRAFO", "MODULACION", "ESPECTRO", "MEMORIA", "MONTANA", "CONSOLA",
 	"PAQUETE", "PROTOCOLO", "HORIZONTE", "CIFRADO",
@@ -163,8 +145,6 @@ DoorSession* BbsDoors::getSlot(const uint8_t* pubkey, uint32_t now)
 uint16_t BbsDoors::handleWordle(const uint8_t* pubkey, uint8_t lang, uint32_t now,
 				const char* arg, char* out, size_t cap)
 {
-	(void)kWordleEs;
-	(void)kWordleEn;
 	DoorSession* s = getSlot(pubkey, now);
 	if (!s) return 0;
 
@@ -174,7 +154,6 @@ uint16_t BbsDoors::handleWordle(const uint8_t* pubkey, uint8_t lang, uint32_t no
 		s->wordle_lang = (lang == LANG_EN) ? LANG_EN : LANG_ES;
 		s->wordle_idx = (uint8_t)(nextRand(r) % 24u);
 		s->wordle_tries = 0;
-		s->wordle_hist[0] = '\0';
 		snprintf(out, cap, "%s",
 			 s->wordle_lang == LANG_EN
 				 ? "Wordle 5L (6 tries). Guess: /wordle RADIO"
@@ -192,8 +171,8 @@ uint16_t BbsDoors::handleWordle(const uint8_t* pubkey, uint8_t lang, uint32_t no
 	}
 	for (size_t i = 0; i < 5; i++) g[i] = (char)toupper((unsigned char)arg[i]);
 
-	const char* target = (s->wordle_lang == LANG_EN) ? kWordleEnClean[s->wordle_idx]
-							 : kWordleEsClean[s->wordle_idx];
+	const char* target = (s->wordle_lang == LANG_EN) ? kWordleEn[s->wordle_idx]
+							 : kWordleEs[s->wordle_idx];
 	char fb[16] = {};
 	size_t fw = 0;
 	bool used[5] = {};
@@ -245,7 +224,6 @@ uint16_t BbsDoors::handleWordle(const uint8_t* pubkey, uint8_t lang, uint32_t no
 uint16_t BbsDoors::handleHangman(const uint8_t* pubkey, uint8_t lang, uint32_t now,
 				 const char* arg, char* out, size_t cap)
 {
-	(void)kHangEs;
 	DoorSession* s = getSlot(pubkey, now);
 	if (!s) return 0;
 
@@ -263,7 +241,7 @@ uint16_t BbsDoors::handleHangman(const uint8_t* pubkey, uint8_t lang, uint32_t n
 			if (!(s->hang_guessed_mask & bit)) {
 				s->hang_guessed_mask |= bit;
 				const char* w = (s->hang_lang == LANG_EN) ? kHangEn[s->hang_idx]
-									  : kHangEsClean[s->hang_idx];
+									  : kHangEs[s->hang_idx];
 				if (!strchr(w, ch) && s->hang_lives > 0) {
 					s->hang_lives--;
 				}
@@ -271,7 +249,7 @@ uint16_t BbsDoors::handleHangman(const uint8_t* pubkey, uint8_t lang, uint32_t n
 		}
 	}
 
-	const char* w = (s->hang_lang == LANG_EN) ? kHangEn[s->hang_idx] : kHangEsClean[s->hang_idx];
+	const char* w = (s->hang_lang == LANG_EN) ? kHangEn[s->hang_idx] : kHangEs[s->hang_idx];
 	char mask[24] = {};
 	bool complete = true;
 	size_t i = 0;

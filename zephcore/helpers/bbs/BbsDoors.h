@@ -24,7 +24,6 @@ struct DoorSession {
 	uint8_t wordle_lang;
 	uint8_t wordle_idx;
 	uint8_t wordle_tries;
-	char wordle_hist[42];  // compact last feedback
 
 	/* Hangman */
 	uint8_t hang_active;
