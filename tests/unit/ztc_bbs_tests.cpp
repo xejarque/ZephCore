@@ -1536,3 +1536,27 @@ TEST(bbs_game_state_players_only, "ZTC-BBS-032", "GAME_STATE answers only the pl
 			  reply, sizeof(reply), nev, &bot);
 	CHECK(std::string(reply).rfind("@B1:OK:3:1/1:c;1;0;w;", 0) == 0);
 }
+
+TEST(bbs_doors_read_only, "ZTC-BBS-033", "Doors are refused to a guest of a read-only BBS and score nothing")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	cfg.access = bbs::ACCESS_READ_ONLY;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t guest[32];
+	makePub(0x76, guest);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+	eng.handleMessage(guest, "guest", 1000, "@B1:DOOR:1:bj:new", sampleNode(), false,
+			  reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:ERR:1:0/0:READ_ONLY");
+	eng.handleMessage(guest, "guest", 1001, "/trivia", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == bbs::tr(cfg.default_lang, bbs::STR_READ_ONLY));
+	int idx = store.findUserByPubKey(guest);
+	CHECK(idx >= 0 && store.getUser(idx)->doors_score == 0);
+}

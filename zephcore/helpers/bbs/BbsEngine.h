@@ -109,6 +109,9 @@ private:
 			     char* reply, size_t cap);
 
 	void renderMainMenu(Session& s, const UserRecord& u, char* reply, size_t cap);
+	/* Plays one turn of a door ("wordle", "hangman", "bj", "trivia"); false for another name. */
+	bool playDoor(const char* game, const UserRecord& u, int user_idx, uint32_t now_secs,
+		      const char* arg, char* out, size_t cap);
 	void renderGamesSummary(const UserRecord& u, char* reply, size_t cap);
 	void renderHallOfFame(const UserRecord& u, uint8_t kind, char* reply, size_t cap);
 	void renderBoards(Session& s, const UserRecord& u, char* reply, size_t cap);

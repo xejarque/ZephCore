@@ -1051,31 +1051,16 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		renderGamesSummary(u, reply, cap);
 		return;
 	}
-	if (startsWithCi(input, "/wordle")) {
-		const char* arg = skipSpaces(input + 7);
-		uint16_t pts = _doors.handleWordle(u.pubkey, u.lang, now_secs, arg, reply, cap);
-		_store->addDoorsScore(user_idx, pts);
-		finishReply(reply, cap, strlen(reply));
-		return;
-	}
-	if (startsWithCi(input, "/hangman")) {
-		const char* arg = skipSpaces(input + 8);
-		uint16_t pts = _doors.handleHangman(u.pubkey, u.lang, now_secs, arg, reply, cap);
-		_store->addDoorsScore(user_idx, pts);
-		finishReply(reply, cap, strlen(reply));
-		return;
-	}
-	if (startsWithCi(input, "/bj")) {
-		const char* arg = skipSpaces(input + 3);
-		uint16_t pts = _doors.handleBlackjack(u.pubkey, u.lang, now_secs, arg, reply, cap);
-		_store->addDoorsScore(user_idx, pts);
-		finishReply(reply, cap, strlen(reply));
-		return;
-	}
-	if (startsWithCi(input, "/trivia")) {
-		const char* arg = skipSpaces(input + 7);
-		uint16_t pts = _doors.handleTrivia(u.pubkey, u.lang, now_secs, arg, reply, cap);
-		_store->addDoorsScore(user_idx, pts);
+	static const char* const kTextDoors[] = { "/wordle", "/hangman", "/bj", "/trivia" };
+	for (const char* cmd : kTextDoors) {
+		if (!startsWithCi(input, cmd)) {
+			continue;
+		}
+		if (!canWrite(s, u, is_sysop)) {
+			safeFormat(reply, cap, tr(u.lang, STR_READ_ONLY));
+			return;
+		}
+		playDoor(cmd + 1, u, user_idx, now_secs, skipSpaces(input + strlen(cmd)), reply, cap);
 		finishReply(reply, cap, strlen(reply));
 		return;
 	}
@@ -1102,6 +1087,25 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 	}
 
 	safeFormat(reply, cap, tr(u.lang, STR_BAD_CMD));
+}
+
+bool BbsEngine::playDoor(const char* game, const UserRecord& u, int user_idx, uint32_t now_secs,
+			 const char* arg, char* out, size_t cap)
+{
+	uint16_t pts = 0;
+	if (strcmp(game, "wordle") == 0) {
+		pts = _doors.handleWordle(u.pubkey, u.lang, now_secs, arg, out, cap);
+	} else if (strcmp(game, "hangman") == 0) {
+		pts = _doors.handleHangman(u.pubkey, u.lang, now_secs, arg, out, cap);
+	} else if (strcmp(game, "bj") == 0) {
+		pts = _doors.handleBlackjack(u.pubkey, u.lang, now_secs, arg, out, cap);
+	} else if (strcmp(game, "trivia") == 0) {
+		pts = _doors.handleTrivia(u.pubkey, u.lang, now_secs, arg, out, cap);
+	} else {
+		return false;
+	}
+	_store->addDoorsScore(user_idx, pts);
+	return true;
 }
 
 void BbsEngine::renderGamesSummary(const UserRecord& u, char* reply, size_t cap)
@@ -1972,24 +1976,18 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 	}
 
 	if (strcmp(cmd, "DOOR") == 0) {
+		if (!canWrite(s, u, is_sysop)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "READ_ONLY");
+			return;
+		}
 		char game[12], arg[24];
 		p = nextColonField(p, game, sizeof(game));
 		nextColonField(p, arg, sizeof(arg));
 		char out[128] = "";
-		uint16_t pts = 0;
-		if (strcmp(game, "wordle") == 0) {
-			pts = _doors.handleWordle(u.pubkey, u.lang, now_secs, arg, out, sizeof(out));
-		} else if (strcmp(game, "hangman") == 0) {
-			pts = _doors.handleHangman(u.pubkey, u.lang, now_secs, arg, out, sizeof(out));
-		} else if (strcmp(game, "bj") == 0) {
-			pts = _doors.handleBlackjack(u.pubkey, u.lang, now_secs, arg, out, sizeof(out));
-		} else if (strcmp(game, "trivia") == 0) {
-			pts = _doors.handleTrivia(u.pubkey, u.lang, now_secs, arg, out, sizeof(out));
-		} else {
+		if (!playDoor(game, u, user_idx, now_secs, arg, out, sizeof(out))) {
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_DOOR");
 			return;
 		}
-		_store->addDoorsScore(user_idx, pts);
 		formatB1Reply(reply, cap, "OK", seq, 1, 1, out);
 		return;
 	}
