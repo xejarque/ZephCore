@@ -524,23 +524,28 @@ void formatSolarText(const SolarFeed& s, uint8_t lang, uint32_t now,
 	stripTextBbs(out, cap, n);
 }
 
-void formatNewsText(const RssFeed& r, uint8_t lang, uint32_t now, uint16_t page,
-		    char* out, size_t cap, int& total_pages)
+static int newsPage(const RssFeed& r, uint32_t page, int& total_pages)
+{
+	total_pages = (r.count + 1) / 2;
+	if (total_pages < 1) total_pages = 1;
+	if (page < 1) return 1;
+	return page > (uint32_t)total_pages ? total_pages : (int)page;
+}
+
+int formatNewsText(const RssFeed& r, uint8_t lang, uint32_t now, uint32_t req_page,
+		   char* out, size_t cap, int& total_pages)
 {
 	total_pages = 1;
-	if (!out || cap == 0) return;
+	if (!out || cap == 0) return 1;
 	bool en = (lang == LANG_EN);
 	if (!r.valid || r.count == 0) {
 		int n = snprintf(out, cap, en ? "No RSS news cached yet." : "Sin noticias RSS aun.");
 		stripTextBbs(out, cap, n);
-		return;
+		return 1;
 	}
-	total_pages = (r.count + 1) / 2;
-	if (total_pages < 1) total_pages = 1;
-	if (page < 1) page = 1;
-	if (page > (uint16_t)total_pages) page = (uint16_t)total_pages;
+	const int page = newsPage(r, req_page, total_pages);
 
-	int start = ((int)page - 1) * 2;
+	int start = (page - 1) * 2;
 	char l1[52] = "", l2[52] = "";
 	snprintf(l1, sizeof(l1), "%d. %.44s", start + 1, r.items[start].title);
 	if (start + 1 < r.count) {
@@ -548,10 +553,11 @@ void formatNewsText(const RssFeed& r, uint8_t lang, uint32_t now, uint16_t page,
 	}
 	int n = snprintf(out, cap, "[%s %d/%d%s]\n%s%s",
 			 r.source[0] ? r.source : "News",
-			 (int)page, total_pages,
+			 page, total_pages,
 			 isStale(r.updated_at, now) ? "*" : "",
 			 l1, l2);
 	stripTextBbs(out, cap, n);
+	return page;
 }
 
 void formatFeedsSummaryB1(const FeedCache& c, uint32_t now, char* out, size_t cap)
@@ -603,21 +609,18 @@ void formatSolarB1(const SolarFeed& s, uint32_t now, char* out, size_t cap)
 		 (unsigned)s.updated_at);
 }
 
-void formatNewsB1(const RssFeed& r, uint32_t now, uint16_t page,
-		  char* out, size_t cap, int& total_pages)
+int formatNewsB1(const RssFeed& r, uint32_t now, uint32_t req_page,
+		 char* out, size_t cap, int& total_pages)
 {
 	total_pages = 1;
-	if (!out || cap == 0) return;
+	if (!out || cap == 0) return 1;
 	if (!r.valid || r.count == 0) {
 		snprintf(out, cap, "empty");
-		return;
+		return 1;
 	}
-	total_pages = (r.count + 1) / 2;
-	if (total_pages < 1) total_pages = 1;
-	if (page < 1) page = 1;
-	if (page > (uint16_t)total_pages) page = (uint16_t)total_pages;
+	const int page = newsPage(r, req_page, total_pages);
 
-	int start = ((int)page - 1) * 2;
+	int start = (page - 1) * 2;
 	size_t used = 0;
 	int n = snprintf(out, cap, "src=%s;old=%u;",
 			 r.source[0] ? r.source : "RSS",
@@ -633,6 +636,7 @@ void formatNewsB1(const RssFeed& r, uint32_t now, uint16_t page,
 		}
 	}
 	out[used < cap ? used : (cap - 1)] = '\0';
+	return page;
 }
 
 }  // namespace bbs

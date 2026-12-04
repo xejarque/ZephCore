@@ -2001,3 +2001,38 @@ TEST(bbs_feeds_unverified_mark, "ZTC-BBS-046", "The B1 feed summary says the fee
 	CHECK(zcmd::helpReply("help mc.bbs.feeds", true, help, sizeof(help), false));
 	CHECK(std::string(help).find("not verified") != std::string::npos);
 }
+
+TEST(bbs_feeds_news_page_bounds, "ZTC-BBS-047", "A news page past the end or past 16 bits is served as the last page and named as such")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::RssFeed rf{};
+	rf.valid = 1; rf.count = 3; rf.updated_at = 1000; strcpy(rf.source, "LoRaNet");
+	strcpy(rf.items[0].title, "Item A");
+	strcpy(rf.items[1].title, "Item B");
+	strcpy(rf.items[2].title, "Item C");
+	store.setRssFeed(rf);
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t alice[32];
+	makePub(0x82, alice);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+
+	eng.handleMessage(alice, "alice", 1100, "@B1:FEEDS:1:news:99", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("@B1:OK:1:2/2:", 0) == 0);
+	CHECK(std::string(reply).find("Item C") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1105, "@B1:FEEDS:2:news:65537", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("@B1:OK:2:2/2:", 0) == 0);
+	eng.handleMessage(alice, "alice", 1110, "@B1:FEEDS:3:news:0", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("@B1:OK:3:1/2:", 0) == 0);
+	eng.handleMessage(alice, "alice", 1115, "/news 65537", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("2/2") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1120, "p", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("1/2") != std::string::npos);
+	CHECK(std::string(reply).find("Item A") != std::string::npos);
+}

@@ -104,13 +104,14 @@ void formatWeatherText(const WeatherFeed& w, uint8_t lang, uint32_t now,
 		       char* out, size_t cap);
 void formatSolarText(const SolarFeed& s, uint8_t lang, uint32_t now,
 		     char* out, size_t cap);
-void formatNewsText(const RssFeed& r, uint8_t lang, uint32_t now, uint16_t page,
-		    char* out, size_t cap, int& total_pages);
+/* Both clamp page to 1..total_pages and return the page they wrote. */
+int formatNewsText(const RssFeed& r, uint8_t lang, uint32_t now, uint32_t page,
+		   char* out, size_t cap, int& total_pages);
 
 void formatFeedsSummaryB1(const FeedCache& c, uint32_t now, char* out, size_t cap);
 void formatWeatherB1(const WeatherFeed& w, uint32_t now, char* out, size_t cap);
 void formatSolarB1(const SolarFeed& s, uint32_t now, char* out, size_t cap);
-void formatNewsB1(const RssFeed& r, uint32_t now, uint16_t page,
-		  char* out, size_t cap, int& total_pages);
+int formatNewsB1(const RssFeed& r, uint32_t now, uint32_t page,
+		 char* out, size_t cap, int& total_pages);
 
 }  // namespace bbs

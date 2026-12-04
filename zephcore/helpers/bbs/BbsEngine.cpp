@@ -774,9 +774,7 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 #ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 		case MENU_NEWS: {
 			int tot = 1;
-			formatNewsText(_store->feeds().rss, u.lang, now_secs, pg, reply, cap, tot);
-			if (pg > (uint16_t)tot) pg = (uint16_t)tot;
-			s.page = pg;
+			s.page = (uint16_t)formatNewsText(_store->feeds().rss, u.lang, now_secs, pg, reply, cap, tot);
 			return;
 		}
 #endif
@@ -1108,11 +1106,10 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 	if (startsWithCi(input, "/news") || startsWithCi(input, "/rss")) {
 		const char* arg = strchr(input, ' ');
 		uint32_t pg = 1;
-		if (arg) parseU32(skipSpaces(arg + 1), pg);
+		if (arg && !parseU32(skipSpaces(arg + 1), pg)) pg = 1;
 		int tot = 1;
 		s.menu_state = MENU_NEWS;
-		formatNewsText(_store->feeds().rss, u.lang, now_secs, (uint16_t)pg, reply, cap, tot);
-		s.page = (pg < 1) ? 1 : (pg > (uint32_t)tot ? (uint16_t)tot : (uint16_t)pg);
+		s.page = (uint16_t)formatNewsText(_store->feeds().rss, u.lang, now_secs, pg, reply, cap, tot);
 		return;
 	}
 #else
@@ -2061,12 +2058,11 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			return;
 		}
 		if (strcmp(what, "news") == 0 || strcmp(what, "rss") == 0) {
-			uint32_t pg = 1;
-			if (pg_tok[0]) parseU32(pg_tok, pg);
+			uint32_t req = 1;
+			if (pg_tok[0] && !parseU32(pg_tok, req)) req = 1;
 			int tot = 1;
-			formatNewsB1(_store->feeds().rss, now_secs, (uint16_t)pg,
-				     payload, sizeof(payload), tot);
-			formatB1Reply(reply, cap, "OK", seq, (int)pg, tot, payload);
+			const int pg = formatNewsB1(_store->feeds().rss, now_secs, req, payload, sizeof(payload), tot);
+			formatB1Reply(reply, cap, "OK", seq, pg, tot, payload);
 			return;
 		}
 		formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_FEED");
