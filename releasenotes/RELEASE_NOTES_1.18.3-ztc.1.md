@@ -44,6 +44,11 @@ Built on **ZephCore `1.18.3-zephcore`** (`c6e4958c`) and Zephyr `add26c03`.
   Blackjack, Trivia) with a Hall of Fame. A user may have 4 active matches per game; door points are capped at 100
   a day. A read-only or private BBS lets only users with write access play doors. Not yet tested on hardware.
 - **Phase 1 BBS data is kept:** `/bbs/users.dat` from an earlier ztc build is converted on the first start.
+- **Media:** the BBS keeps up to 16 small items (ANSI art, images, audio, at most 4 KB each): `/media` lists them,
+  `/art <id>` shows ANSI art in chat, and the BBS client lists, shows, uploads and deletes them over `@B1:MEDIA_*`.
+  Uploading needs write access; a user keeps at most 2 items (a new one replaces their oldest) and an upload never
+  removes someone else's item, so a full store answers `FULL`. The SysOp deletes with `mc.bbs.media.del <id>`. Not
+  yet tested on hardware.
 - **Companion BBS modem (opt-in build):** a companion built with `boards/common/bbs_modem.conf` accepts a second
   BLE connection for a BBS client (`zephcore/tools/retro_bbs_web/`) next to the MeshCore app. Release binaries do not
   include it. Not yet tested on hardware.

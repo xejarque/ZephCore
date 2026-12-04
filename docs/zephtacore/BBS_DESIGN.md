@@ -24,7 +24,7 @@ board name):
   encrypted `PAYLOAD_TYPE_TXT_MSG` direct messages.
 - **Two clients, one protocol**: works out-of-the-box as an interactive retro text BBS from any unmodified MeshCore app,
   and automatically upgrades to `@B1:` structured framing when accessed from our Retro CRT Web PWA or future mobile app
-  (supporting graphical Chess/Checkers boards and future media attachments).
+  (supporting graphical Chess/Checkers boards and media items).
 
 ---
 
@@ -128,7 +128,24 @@ record, widened with zeroed new fields and saved at once as version 3.
   atomic replace per poll. It is derived data: one that cannot be read back is dropped and refetched, and a loaded one
   is bounded (`bbs::sanitize`: RSS count, NUL in every string).
 
-Planned, not implemented: `/bbs/media/` (Phase 4).
+- `/bbs/media/index.dat` — header plus `MAX_MEDIA_ITEMS` (16) `MediaRecord`s (id, kind, size, chunk count,
+  CRC-16, author key and handle, title, time), one atomic replace per change. One that cannot be read back stops the
+  BBS like the other array files. The banner (`ZephBBS Banner`, ANSI) is seeded only into a new index.
+- `/bbs/media/m_<id>.bin` — the item's bytes (1-4096). `/bbs/media/tmp_<slot>.bin` — an upload in progress,
+  written chunk by chunk in place and renamed to `m_<id>.bin` once every chunk is in and the CRC matches. The new
+  file and the index are written before an evicted item's file is removed; a failure or a power cut leaves at worst
+  a file no record names (a later upload reuses its id, or an evicted one stays as up to 4 KB of dead flash).
+
+### 3.3.1 Media access and quota
+
+Reading (`MEDIA_LIST`, `MEDIA_INFO`, `MEDIA_GET`, `/media`, `/art`) is open to every user the BBS answers;
+uploading needs write access, like posting. There are two upload slots: an author has one and starting again
+reuses it; another author's slot is taken only after 120 s without a chunk, otherwise the answer is `BUSY`. A new
+item takes a free entry or replaces the uploader's own oldest item, never another author's. A user keeps at most 2
+items (a third replaces their oldest); the SysOp has no quota but also replaces only their own items. With only other
+authors' items left the answer is `FULL`, at the start or, if the store filled meanwhile, at the end. Another
+author's item goes only by `MEDIA_DEL` from the SysOp or `mc.bbs.media.del`. Each chunk costs one LittleFS write;
+the commit one rename and one index write.
 
 ### 3.4 Who gets an answer
 
@@ -173,7 +190,21 @@ with explicit sequence numbers and pagination cursors so the client can render r
   - `@B1:GAME_MOVE:<SEQ>:<GAME_ID>:<UCI_MOVE>` (e.g. `e2e4`, `e7e8q`, `12-16`) — validated server-side; rejects illegal moves cleanly.
   - `@B1:NODE:<SEQ>` — structured battery, I2C telemetry, GPS, caller SNR/RSSI/hops, neighbor summary.
   - `@B1:FEEDS:<SEQ>[:summary|weather|solar|news[:<PAGE>]]` — the news page is clamped and the reply names the page served; the summary ends with `verified=0` (unverified HTTPS, ztc ADR 0032). Builds without feeds answer `ERR` `NOT_READY`.
-  - *(Phase 4)* `@B1:MEDIA_GET:<SEQ>:<MEDIA_ID>:<CHUNK>`
+  - `@B1:MEDIA_LIST:<SEQ>[:<PAGE>]` — 3 items per page, newest first, `<id>:<kind>:<bytes>:<chunks>:<title>` joined
+    by `|`; the page is clamped and the reply names the page served.
+  - `@B1:MEDIA_INFO:<SEQ>:<ID>` — `id=;k=;sz=;ch=;crc=<hex4>;by=<handle>;t=<title>`. Error `NOT_FOUND`.
+  - `@B1:MEDIA_GET:<SEQ>:<ID>:<CHUNK>` — chunk 1..ch as Base64 of up to 64 B, page field `<chunk>/<chunks>`. Errors
+    `BAD_ARG`, `NOT_FOUND` (no item or chunk past the end), `IO_ERR`.
+  - `@B1:MEDIA_PUT_START:<SEQ>:<KIND>:<BYTES>:<CRC>:<TITLE>` — kind `ansi`, `img` or `aud` (also `art`, `txt`,
+    `image`, `audio`, `c2`), 1-4096 bytes, CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF) of the whole item in hex.
+    Separators and control characters in the title become spaces. Answers `slot=<n>;ch=<chunks>;csz=64`. Errors
+    `READ_ONLY`, `BAD_ARG`, `BAD_CRC` (not hex), `BUSY`, `FULL`, `IO_ERR`.
+  - `@B1:MEDIA_PUT_CHUNK:<SEQ>:<SLOT>:<CHUNK>:<BASE64>` — chunk 1-64, exactly 64 B except the last. Answers
+    `ok=<chunk>`. Errors `READ_ONLY`, `BAD_ARG` (chunk 0 or past 64), `CHUNK_ERR` (not the sender's slot, chunk
+    past the item, wrong length, bad Base64, write failed).
+  - `@B1:MEDIA_PUT_END:<SEQ>:<SLOT>` — answers `id=<id>`. Errors `READ_ONLY`, `BAD_ARG`, `INCOMPLETE`, `BAD_CRC`,
+    `FULL`, `IO_ERR` (also a slot that is not the sender's).
+  - `@B1:MEDIA_DEL:<SEQ>:<ID>` — author or SysOp; answers `deleted`. Errors `NOT_FOUND`, `FORBIDDEN`, `IO_ERR`.
 - **Response**: `@B1:<OK|ERR>:<SEQ>:<PAGE>/<TOTAL>:<PAYLOAD>`
 
 ### 4.3 Airtime Etiquette
@@ -196,7 +227,7 @@ with explicit sequence numbers and pagination cursors so the client can render r
 | **Chess & Checkers** | Turn alerts `[App]` | **Full graphical board** | Legal-move validator, PvP async + bounded minimax bot on its own lowest-priority work queue (the user may take either colour), ELO & Hall of Fame. Draws: stalemate, 50-move rule and bare material (chess), 40 quiet moves each (checkers); threefold repetition is not detected. `GAME_STATE` answers only the players |
 | **Text Door Games** | Full | Full + CRT UI | Wordle (ES/EN), Hangman, Blackjack, LoRa/Ham Trivia (no repeated question in a session) + shared Hall of Fame. Need write access like posting; at most 100 points per user per UTC day, saved with the batched `last_seen` write |
 | **WiFi Feeds** (opt-in build) | Full (summary) | Full | Open-Meteo (repeater lat/lon), HamQSL solar indices, RSS/Atom headlines; served from the cache with a stale mark after 6 h |
-| **Media Hooks** | Stub/tag `[Media]` | Future Phase 4 | Attachment IDs in posts/mail backed by `/bbs/media/` (ANSI art, mini-images, Codec2 audio) |
+| **Media** | `/media` list, `/art <id>` for ANSI | Full (list, view, upload, delete) | Up to 16 items of 4 KB in `/bbs/media/` (ANSI art, images, audio), 64 B Base64 chunks with CRC-16; 2 items per user, no eviction of other authors (§3.3.1) |
 
 ---
 
@@ -217,6 +248,7 @@ Mirrors `mc.room.*` (ADR 0026) in `helpers/CommonCLI.cpp` and `helpers/ZCommand.
 | `mc.bbs.ban <pubkey_prefix>` / `mc.bbs.unban` | Ban or unban abusive pubkeys from posting/playing. |
 | `mc.bbs.del <board> <msg_id>` | Delete a board message (also available remotely to SysOp admins via DM). |
 | `mc.bbs.feeds [on\|off]`, `mc.bbs.feed.*` | Feeds builds only: polling on/off, interval, own WiFi network (refused while the uplink runs the station), RSS URL, `sync`, `status`. |
+| `mc.bbs.media` / `mc.bbs.media.del <id>` | List the 4 newest media items or delete one, whoever wrote it. |
 | `mc.bbs.advert` / `mc.bbs.advert.zerohop` | Trigger flood or zero-hop advert for `_bbs_id`. |
 | `mc.bbs.stats` | Show `/bbs` disk usage, registered users, boards/mail counts, active Chess/Checkers matches. |
 
@@ -300,9 +332,17 @@ Built as a static single-page PWA with **zero backend**:
 - **Verification**: host tests `ZTC-BBS-038`..`052`; firmware build of the Heltec V4.3 repeater with
   `bbs_feeds.conf`. No WiFi fetch has run on hardware.
 
-### Phase 4 — Rich Media & Chunked Block Transfer *(Firmware Hooks Implemented; Native Mobile App Future)*
-- Implement `BbsMedia` (`BbsStore` + `BbsEngine` + `mc.bbs.media*` CLI + Web CRT Tab 10): `/bbs/media/` persistent storage (`MAX_MEDIA_ITEMS = 16`, up to 4096 B each, streamed in 64 B Base64 chunks with CRC-16/CCITT verification and ring eviction), supporting `ansi`, `img`, and `aud` assets via `@B1:MEDIA_{LIST,INFO,GET,PUT_START,PUT_CHUNK,PUT_END,DEL}` plus `TEXT` `/media` and `/art <id>`.
-- **Verification**: host tests `ZTC-BBS-053`..`056` + firmware builds; packaging a standalone Flutter/mobile client over the same `@B1:` + BLE #2 Modem channel remains future work.
+### Phase 4 — Rich Media & Chunked Block Transfer *(code done, hardware not verified)*
+- `BbsMedia` (CRC-16/CCITT, Base64, kinds; no heap) with `BbsStore`, `BbsEngine`, `mc.bbs.media` /
+  `mc.bbs.media.del` and the PWA Media tab: up to 16 items of 4096 B in `/bbs/media/` (§3.3), `ansi`, `img` and
+  `aud`, through `@B1:MEDIA_*` (§4.2) and `TEXT` `/media [page]` and `/art <id>` (ANSI only, first 143 B).
+- **Access:** uploads need write access; one upload slot per author, an idle one (120 s) may be taken; 2 items per
+  user, none for the SysOp; an upload never evicts another author's item (§3.3.1).
+- **Flash:** a chunk is one in-place write; the commit renames the upload and writes the index, then removes an
+  evicted file.
+- **Verification**: host tests `ZTC-BBS-053`..`064`; firmware builds of the Heltec V4.3 repeater with the BBS, with and
+  without `bbs_feeds.conf`. No upload has run over LoRa on hardware; the PWA changes were not run in a browser. A
+  standalone mobile client remains future work.
 
 ### Alignment with `AGENTS.md` Invariants
 - Upstream-ported files stay untouched; new BBS code lives in dedicated `zephcore/app/bbs/` and `zephcore/helpers/bbs/` modules.
