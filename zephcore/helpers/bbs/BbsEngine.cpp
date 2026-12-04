@@ -2230,7 +2230,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			return;
 		}
 		int slot = _store->beginMediaUpload(u.pubkey, u.handle, kind, (uint16_t)sz,
-						    (uint16_t)crc, title_tok, now_secs);
+						    (uint16_t)crc, title_tok, now_secs, is_sysop);
 		if (slot < 0) {
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, mediaErrorName(slot));
 			return;

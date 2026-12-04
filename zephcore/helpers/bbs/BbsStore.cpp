@@ -307,7 +307,7 @@ void BbsStore::seedMediaBanner()
 	uint16_t crc = crc16Ccitt((const uint8_t*)kBanner, blen);
 	uint8_t sys_pub[PUBKEY_LEN] = {};
 	int slot = beginMediaUpload(sys_pub, "SysOp", MEDIA_ANSI, (uint16_t)blen, crc,
-				    "ZephBBS Banner", 0);
+				    "ZephBBS Banner", 0, true);
 	if (slot >= 0) {
 		size_t ofs = 0;
 		uint16_t ch = 0;
@@ -1886,13 +1886,32 @@ int BbsStore::pickUploadSlot(const uint8_t* author_pub, uint32_t now) const
 	return free_slot >= 0 ? free_slot : idle_slot;
 }
 
+int BbsStore::mediaDestination(const uint8_t* author_pub, bool sysop) const
+{
+	int own = 0;
+	int own_oldest = -1;
+	int free_idx = -1;
+	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
+		const MediaRecord& m = _media[i];
+		if (!m.valid) {
+			if (free_idx < 0) free_idx = i;
+		} else if (memcmp(m.author_pub, author_pub, PUBKEY_LEN) == 0) {
+			own++;
+			if (own_oldest < 0 || m.id < _media[own_oldest].id) own_oldest = i;
+		}
+	}
+	if (!sysop && own >= MEDIA_USER_QUOTA) return own_oldest;
+	return free_idx >= 0 ? free_idx : own_oldest;
+}
+
 int BbsStore::beginMediaUpload(const uint8_t* author_pub, const char* author_name, uint8_t kind,
 			       uint16_t size_bytes, uint16_t expected_crc16, const char* title,
-			       uint32_t now)
+			       uint32_t now, bool sysop)
 {
 	if (!_backend || !author_pub || size_bytes == 0 || size_bytes > MEDIA_MAX_BYTES) return MEDIA_ERR_IO;
 	if (kind != MEDIA_ANSI && kind != MEDIA_IMAGE && kind != MEDIA_AUDIO) return MEDIA_ERR_IO;
 
+	if (mediaDestination(author_pub, sysop) < 0) return MEDIA_ERR_FULL;
 	const int slot = pickUploadSlot(author_pub, now);
 	if (slot < 0) return MEDIA_ERR_BUSY;
 
@@ -1904,6 +1923,7 @@ int BbsStore::beginMediaUpload(const uint8_t* author_pub, const char* author_nam
 	u.clear();
 	u.active = 1;
 	u.kind = kind;
+	u.sysop = sysop ? 1 : 0;
 	u.expected_size = size_bytes;
 	u.chunk_count = (uint16_t)((size_bytes + MEDIA_CHUNK_BYTES - 1) / MEDIA_CHUNK_BYTES);
 	u.expected_crc16 = expected_crc16;
@@ -1970,21 +1990,10 @@ uint32_t BbsStore::commitMediaUpload(int slot, const uint8_t* author_pub, uint32
 		return 0;
 	}
 
-	int dst_slot = -1;
-	uint32_t oldest_id = 0xFFFFFFFFU;
-	int oldest = 0;
-	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
-		if (!_media[i].valid) {
-			dst_slot = i;
-			break;
-		}
-		if (_media[i].id <= oldest_id) {
-			oldest_id = _media[i].id;
-			oldest = i;
-		}
-	}
+	const int dst_slot = mediaDestination(u.author_pub, u.sysop != 0);
 	if (dst_slot < 0) {
-		dst_slot = oldest;
+		err_code = MEDIA_ERR_FULL;
+		return 0;
 	}
 
 	/* The new file and the index are in place before the evicted file goes, so a

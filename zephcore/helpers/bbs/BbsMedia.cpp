@@ -141,6 +141,7 @@ const char* mediaErrorName(int err)
 	case MEDIA_ERR_INCOMPLETE: return "INCOMPLETE";
 	case MEDIA_ERR_BAD_CRC:    return "BAD_CRC";
 	case MEDIA_ERR_BUSY:       return "BUSY";
+	case MEDIA_ERR_FULL:       return "FULL";
 	default:                   return "IO_ERR";
 	}
 }

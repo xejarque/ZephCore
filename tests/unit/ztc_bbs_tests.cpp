@@ -2190,11 +2190,11 @@ TEST(bbs_help_keeps_doors, "ZTC-BBS-052", "The help lists the door shortcuts in 
 
 /* Uploads data in one go; returns the new id, 0 with the reason in ec. */
 static uint32_t putMedia(bbs::BbsStore &store, const uint8_t *pub, const uint8_t *data, size_t len,
-			 uint32_t now, int &ec)
+			 uint32_t now, int &ec, bool sysop = false)
 {
 	ec = -1;
 	const int slot = store.beginMediaUpload(pub, "user", bbs::MEDIA_IMAGE, (uint16_t)len,
-						bbs::crc16Ccitt(data, len), "Item", now);
+						bbs::crc16Ccitt(data, len), "Item", now, sysop);
 	if (slot < 0) {
 		ec = slot;
 		return 0;
@@ -2230,7 +2230,7 @@ TEST(bbs_media_codec, "ZTC-BBS-053", "BbsMedia CRC-16/CCITT, Base64 encode/decod
 	CHECK(!bbs::parseMediaKind("exe", k));
 }
 
-TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upload validates completeness/CRC, persists across reload, and evicts oldest")
+TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upload validates completeness/CRC, persists across reload, and keeps a user to their quota")
 {
 	MemBackend backend;
 	uint8_t alice[32];
@@ -2249,7 +2249,7 @@ TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upl
 
 		// Incomplete upload fails commit with -2
 		int slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE,
-						  sizeof(payload), crc, "Logo", 100);
+						  sizeof(payload), crc, "Logo", 100, false);
 		CHECK(slot >= 0);
 		CHECK(store.putMediaChunk(slot, alice, 0, payload, 64, 100));
 		int ec = 0;
@@ -2257,7 +2257,7 @@ TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upl
 
 		// Bad CRC fails commit with -3
 		int slot2 = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE,
-						   sizeof(payload), (uint16_t)(crc ^ 1U), "BadCrc", 102);
+						   sizeof(payload), (uint16_t)(crc ^ 1U), "BadCrc", 102, false);
 		CHECK(slot2 >= 0);
 		CHECK(store.putMediaChunk(slot2, alice, 0, payload, 64, 100));
 		CHECK(store.putMediaChunk(slot2, alice, 1, payload + 64, 64, 100));
@@ -2266,7 +2266,7 @@ TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upl
 
 		// Complete valid upload succeeds
 		int slot3 = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE,
-						   sizeof(payload), crc, "Thumb", 104);
+						   sizeof(payload), crc, "Thumb", 104, false);
 		CHECK(slot3 >= 0);
 		CHECK(store.putMediaChunk(slot3, alice, 0, payload, 64, 100));
 		CHECK(store.putMediaChunk(slot3, alice, 1, payload + 64, 64, 100));
@@ -2274,28 +2274,29 @@ TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upl
 		mid = store.commitMediaUpload(slot3, alice, 105, ec);
 		CHECK(mid == 2 && ec == 0);
 
-		// Eviction when inserting > MAX_MEDIA_ITEMS keeps count == MAX_MEDIA_ITEMS
+		// A user keeps MEDIA_USER_QUOTA items: each new one replaces the user's own oldest
 		for (int n = 0; n < bbs::MAX_MEDIA_ITEMS; n++) {
 			uint8_t tiny[4] = { 1, 2, 3, (uint8_t)n };
 			uint16_t tcrc = bbs::crc16Ccitt(tiny, 4);
-			int s = store.beginMediaUpload(alice, "alice", bbs::MEDIA_AUDIO, 4, tcrc, "Clip", 200 + n);
+			int s = store.beginMediaUpload(alice, "alice", bbs::MEDIA_AUDIO, 4, tcrc, "Clip", 200 + n, false);
 			CHECK(s >= 0 && store.putMediaChunk(s, alice, 0, tiny, 4, 100));
 			CHECK(store.commitMediaUpload(s, alice, 200 + n, ec) > 0);
 		}
-		CHECK(store.countMedia() == bbs::MAX_MEDIA_ITEMS);
-		bbs::MediaRecord evicted{};
-		CHECK(!store.getMedia(1, evicted));
+		CHECK(store.countMedia() == 1 + bbs::MEDIA_USER_QUOTA);
+		bbs::MediaRecord kept{};
+		CHECK(store.getMedia(1, kept));
+		CHECK(!store.getMedia(mid, kept));
 	}
 
 	bbs::BbsStore reloaded;
 	CHECK(reloaded.begin(&backend, bbs::LANG_EN));
-	CHECK(reloaded.countMedia() == bbs::MAX_MEDIA_ITEMS);
+	CHECK(reloaded.countMedia() == 1 + bbs::MEDIA_USER_QUOTA);
 	bbs::MediaRecord list[4];
 	int pg = 1, tot = 0, tpg = 1;
 	int got = reloaded.listMediaPage(pg, 4, list, tot, tpg);
-	CHECK(got == 4 && tot == bbs::MAX_MEDIA_ITEMS);
+	CHECK(got == 3 && tot == 1 + bbs::MEDIA_USER_QUOTA);
 	CHECK(reloaded.deleteMedia(list[0].id));
-	CHECK(reloaded.countMedia() == bbs::MAX_MEDIA_ITEMS - 1);
+	CHECK(reloaded.countMedia() == bbs::MEDIA_USER_QUOTA);
 }
 
 TEST(bbs_engine_media_protocol_and_text, "ZTC-BBS-055", "BbsEngine runs @B1:MEDIA_PUT/LIST/INFO/GET/DEL end-to-end and TEXT /media|/art")
@@ -2509,7 +2510,7 @@ TEST(bbs_media_commit_rename, "ZTC-BBS-061", "A finished upload is moved into pl
 	for (size_t i = 0; i < sizeof(payload); i++) payload[i] = (uint8_t)(i * 5 + 1);
 	const int renames = backend.renames;
 	int slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(payload),
-					  bbs::crc16Ccitt(payload, sizeof(payload)), "Pic", 100);
+					  bbs::crc16Ccitt(payload, sizeof(payload)), "Pic", 100, false);
 	CHECK(slot >= 0);
 	CHECK(store.putMediaChunk(slot, alice, 0, payload, 64, 100));
 	CHECK(store.putMediaChunk(slot, alice, 1, payload + 64, 64, 100));
@@ -2524,7 +2525,7 @@ TEST(bbs_media_commit_rename, "ZTC-BBS-061", "A finished upload is moved into pl
 	CHECK(!backend.exists(tmp));
 	CHECK(backend.files["media/m_2.bin"] == std::vector<uint8_t>(payload, payload + sizeof(payload)));
 
-	slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, 4, bbs::crc16Ccitt(payload, 4), "Small", 102);
+	slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, 4, bbs::crc16Ccitt(payload, 4), "Small", 102, false);
 	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
 	CHECK(store.putMediaChunk(slot, alice, 0, payload, 4, 100));
 	CHECK(backend.fileSize(tmp) == 4);
@@ -2595,13 +2596,13 @@ TEST(bbs_media_upload_slots, "ZTC-BBS-063", "An author has one upload slot; anot
 	const uint8_t data[128] = {9};
 	const uint16_t crc = bbs::crc16Ccitt(data, sizeof(data));
 
-	const int a = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(data), crc, "A", 1000);
-	const int b = store.beginMediaUpload(bob, "bob", bbs::MEDIA_IMAGE, sizeof(data), crc, "B", 1000);
+	const int a = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(data), crc, "A", 1000, false);
+	const int b = store.beginMediaUpload(bob, "bob", bbs::MEDIA_IMAGE, sizeof(data), crc, "B", 1000, false);
 	CHECK(a >= 0 && b >= 0 && a != b);
-	CHECK(store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(data), crc, "A2", 1010) == a);
+	CHECK(store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(data), crc, "A2", 1010, false) == a);
 	CHECK(store.putMediaChunk(b, bob, 0, data, 64, 1100));
-	CHECK(store.beginMediaUpload(carol, "carol", bbs::MEDIA_IMAGE, sizeof(data), crc, "C", 1129) == bbs::MEDIA_ERR_BUSY);
-	CHECK(store.beginMediaUpload(carol, "carol", bbs::MEDIA_IMAGE, sizeof(data), crc, "C", 1130) == a);
+	CHECK(store.beginMediaUpload(carol, "carol", bbs::MEDIA_IMAGE, sizeof(data), crc, "C", 1129, false) == bbs::MEDIA_ERR_BUSY);
+	CHECK(store.beginMediaUpload(carol, "carol", bbs::MEDIA_IMAGE, sizeof(data), crc, "C", 1130, false) == a);
 	CHECK(!store.putMediaChunk(a, alice, 0, data, 64, 1131));
 	CHECK(store.putMediaChunk(b, bob, 1, data + 64, 64, 1131));
 	int ec = 0;
@@ -2614,7 +2615,75 @@ TEST(bbs_media_upload_slots, "ZTC-BBS-063", "An author has one upload slot; anot
 	eng.begin(&store, &cfg);
 	char reply[160] = "";
 	bbs::NotifyEvent nev{};
-	CHECK(store.beginMediaUpload(bob, "bob", bbs::MEDIA_IMAGE, sizeof(data), crc, "B2", 1140) >= 0);
+	CHECK(store.beginMediaUpload(bob, "bob", bbs::MEDIA_IMAGE, sizeof(data), crc, "B2", 1140, false) >= 0);
 	eng.handleMessage(alice, "alice", 1141, "@B1:MEDIA_PUT_START:1:img:128:0000:A3", sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply) == "@B1:ERR:1:0/0:BUSY");
+}
+
+TEST(bbs_media_quota, "ZTC-BBS-064", "Uploads evict only the uploader's own items: a user keeps 2, the SysOp has no quota, and with only others' items left the answer is FULL")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	const uint8_t data[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+	uint8_t sysop[32], alice[32], carol[32], admin2[32], pub[32];
+	makePub(0xE1, sysop);
+	makePub(0xE2, alice);
+	makePub(0xE3, carol);
+	makePub(0xE4, admin2);
+	int ec = 0;
+	uint32_t t = 1000;
+
+	for (int i = 0; i < 3; i++) CHECK(putMedia(store, sysop, data, sizeof(data), t++, ec, true) > 0);
+	for (int i = 0; i < 3; i++) CHECK(putMedia(store, alice, data, sizeof(data), t++, ec) > 0);
+	CHECK(store.countMedia() == 1 + 3 + bbs::MEDIA_USER_QUOTA);
+	bbs::MediaRecord rec{};
+	CHECK(store.getMedia(1, rec) && !store.getMedia(5, rec) && store.getMedia(6, rec) && store.getMedia(7, rec));
+
+	for (int n = 0; store.countMedia() < bbs::MAX_MEDIA_ITEMS; n++) {
+		makePub((uint8_t)(0x30 + n / 2), pub);
+		CHECK(putMedia(store, pub, data, sizeof(data), t++, ec) > 0);
+	}
+
+	auto ids = [&]() {
+		int pg = 1, tot = 0, tpg = 0;
+		bbs::MediaRecord items[bbs::MAX_MEDIA_ITEMS];
+		const int got = store.listMediaPage(pg, bbs::MAX_MEDIA_ITEMS, items, tot, tpg);
+		std::vector<uint32_t> v;
+		for (int i = 0; i < got; i++) v.push_back(items[i].id);
+		return v;
+	};
+	const std::vector<uint32_t> full = ids();
+
+	CHECK(store.beginMediaUpload(carol, "carol", bbs::MEDIA_IMAGE, sizeof(data), 0, "C", t, false) == bbs::MEDIA_ERR_FULL);
+	CHECK(store.beginMediaUpload(admin2, "admin2", bbs::MEDIA_IMAGE, sizeof(data), 0, "S", t, true) == bbs::MEDIA_ERR_FULL);
+	CHECK(ids() == full);
+
+	const uint32_t a = putMedia(store, alice, data, sizeof(data), t++, ec);
+	CHECK(a > 0 && !store.getMedia(6, rec) && store.getMedia(7, rec));
+	const uint32_t s = putMedia(store, sysop, data, sizeof(data), t++, ec, true);
+	CHECK(s > 0 && !store.getMedia(2, rec) && store.getMedia(1, rec) && store.getMedia(3, rec));
+	CHECK(store.countMedia() == bbs::MAX_MEDIA_ITEMS);
+	for (uint32_t id : full) {
+		if (id == 2 || id == 6) continue;
+		CHECK(store.getMedia(id, rec));
+	}
+
+	const int slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(data),
+						bbs::crc16Ccitt(data, sizeof(data)), "A", t, false);
+	CHECK(slot >= 0 && store.putMediaChunk(slot, alice, 0, data, sizeof(data), t));
+	CHECK(store.deleteMedia(7) && store.deleteMedia(a));
+	CHECK(putMedia(store, carol, data, sizeof(data), t++, ec) > 0);
+	CHECK(putMedia(store, carol, data, sizeof(data), t++, ec) > 0);
+	CHECK(store.commitMediaUpload(slot, alice, t, ec) == 0 && ec == bbs::MEDIA_ERR_FULL);
+
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+	eng.handleMessage(admin2, "admin2", t, "@B1:MEDIA_PUT_START:1:img:8:0000:X", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:ERR:1:0/0:FULL");
 }

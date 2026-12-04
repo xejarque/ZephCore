@@ -23,6 +23,8 @@ static constexpr int MAX_MEDIA_UPLOADS = 2;
 static constexpr size_t MEDIA_TITLE_MAX = 23;
 /* An upload slot with no chunk for this long may be taken by another author. */
 static constexpr uint32_t MEDIA_SLOT_IDLE_SECS = 120;
+/* Items one user may keep; the SysOp has no quota. */
+static constexpr int MEDIA_USER_QUOTA = 2;
 
 /* Why an upload failed; mediaErrorName() gives the B1 error. */
 enum MediaError : int {
@@ -30,6 +32,7 @@ enum MediaError : int {
 	MEDIA_ERR_INCOMPLETE = -2,
 	MEDIA_ERR_BAD_CRC = -3,
 	MEDIA_ERR_BUSY = -4,
+	MEDIA_ERR_FULL = -5,
 };
 
 enum MediaKind : uint8_t {
@@ -56,6 +59,7 @@ struct MediaRecord {
 struct MediaUploadSlot {
 	uint8_t active;
 	uint8_t kind;
+	uint8_t sysop;
 	uint16_t expected_size;
 	uint16_t chunk_count;
 	uint16_t expected_crc16;
