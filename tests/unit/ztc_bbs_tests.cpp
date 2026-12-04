@@ -1411,3 +1411,53 @@ TEST(bbs_users_migrated, "ZTC-BBS-029", "A schema-2 users.dat with shorter recor
 	bbs::BbsStore refused;
 	CHECK(!refused.begin(&backend, bbs::LANG_EN));
 }
+
+TEST(bbs_bot_turn_recovered, "ZTC-BBS-030", "A bot turn lost to a busy bot or a reboot is found in the match file and requeued")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	uint8_t alice[32];
+	makePub(0x73, alice);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+	bbs::PendingBotTask bot{};
+	{
+		bbs::BbsStore store;
+		CHECK(store.begin(&backend, bbs::LANG_EN));
+		bbs::BbsEngine eng;
+		eng.begin(&store, &cfg);
+		eng.handleMessage(alice, "alice", 1000, "@B1:GAME_NEW:1:checkers:bot:w", sampleNode(), false,
+				  reply, sizeof(reply), nev, &bot);
+		CHECK(!bot.valid);
+		CHECK(!store.findBotTurn(bot));
+		eng.handleMessage(alice, "alice", 1001, "@B1:GAME_MOVE:2:checkers:1:c3d4", sampleNode(), false,
+				  reply, sizeof(reply), nev, &bot);
+		CHECK(bot.valid);
+	}
+
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::PendingBotTask found{};
+	CHECK(store.findBotTurn(found));
+	CHECK(found.valid && found.game_kind == bbs::GAME_KIND_CHECKERS && found.match_id == 1);
+	CHECK(memcmp(found.reply_to_pub, alice, 32) == 0);
+
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	bot.clear();
+	eng.handleMessage(alice, "alice", 1002, "@B1:GAME_STATE:3:checkers:1", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(bot.valid && bot.match_id == 1 && std::string(bot.seq) == "3");
+	bot.clear();
+	eng.handleMessage(alice, "alice", 1003, "@B1:GAME_MOVE:4:checkers:1:e3f4", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply) == "@B1:ERR:4:0/0:NOT_YOUR_TURN");
+	CHECK(bot.valid);
+
+	char bot_reply[160];
+	CHECK(eng.runBotTask(found, 1004, bot_reply, sizeof(bot_reply)));
+	CHECK(!store.findBotTurn(found));
+	CHECK(!eng.runBotTask(bot, 1005, bot_reply, sizeof(bot_reply)));
+}

@@ -126,6 +126,8 @@ private:
 	void maybeQueueGameNotify(const UserRecord& mover, const uint8_t* opponent_pub,
 				    bool is_chess, uint32_t match_id, const char* move_str,
 				    uint32_t now_secs, NotifyEvent& notify_out);
+	static void queueBotTurn(PendingBotTask* out, uint8_t kind, uint32_t match_id,
+				 const uint8_t* player_pub, const char* seq);
 	static void safeFormat(char* out, size_t cap, const char* text);
 	static const char* skipSpaces(const char* s);
 	static bool startsWithCi(const char* s, const char* prefix);

@@ -145,6 +145,8 @@ public:
 	int listCheckersMatches(const uint8_t* pubkey, CheckersMatch* out, int max_out);
 
 	uint16_t countPendingTurns(const uint8_t* pubkey);
+	/* The first active match where the bot is to move, as a task for its player. */
+	bool findBotTurn(PendingBotTask& out);
 	void updateMatchElo(const uint8_t* white_pub, const uint8_t* black_pub, bool is_chess, uint8_t status);
 	void addDoorsScore(int user_idx, uint16_t pts);
 	int listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) const;

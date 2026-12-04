@@ -52,8 +52,11 @@ Two existing mechanisms shape the design:
   remote SysOp moderation. Settings live in `prefs.json` `bbs{}` (legacy `PrefsCodec` untouched). Bilingual ES/EN
   strings with per-user `lang es|en` preference and customizable handle/bio.
 - **Non-blocking games & autonomous WiFi feeds**: Correspondence Chess and Checkers (PvP async + bounded lightweight
-  minimax bot + ELO/Hall of Fame) and text doors (Wordle, Hangman, Blackjack, Trivia). Bot searches run time-bounded
-  in a low-priority work item so the radio main loop never stalls. When `ZephyrWiFiStation` is available, an optional
+  minimax bot + ELO/Hall of Fame) and text doors (Wordle, Hangman, Blackjack, Trivia). Bot searches are bounded by
+  node count (3500) and run on the BBS's own work queue at the lowest preemptible priority (3 KB stack), so the main
+  loop and the system/BLE work queue always preempt them. A bot turn is not kept in RAM as state: the match file says
+  whose turn it is, and the turn is queued again at start, after each bot move and on the player's `GAME_STATE` or
+  `GAME_MOVE`, so a busy bot or a reboot never leaves a match stuck. When `ZephyrWiFiStation` is available, an optional
   background worker polls Open-Meteo, NOAA/HamQSL solar data, and RSS feeds into `/bbs/feeds/`, degrading cleanly to
   cached or off-grid operation.
 - **Companion dual-BLE modem channel**: An opt-in companion Kconfig raises `CONFIG_BT_MAX_CONN` to `2` and adds a

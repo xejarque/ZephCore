@@ -1565,6 +1565,41 @@ uint16_t BbsStore::countPendingTurns(const uint8_t* pubkey)
 	return turns;
 }
 
+template <typename MatchT, int MaxSlots>
+static bool findBotTurnFile(Backend* b, const char* path, uint8_t kind, PendingBotTask& out)
+{
+	FileHeader hdr{};
+	if (!readGameHeader(b, path, sizeof(MatchT), hdr)) {
+		return false;
+	}
+	const int slots = (hdr.count < MaxSlots) ? (int)hdr.count : MaxSlots;
+	MatchT m;
+	for (int i = 0; i < slots; i++) {
+		uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)i * sizeof(MatchT));
+		size_t got = 0;
+		if (!b->readFile(path, ofs, &m, sizeof(m), &got) || got != sizeof(m) || !botToMove(m)) {
+			continue;
+		}
+		out.clear();
+		out.valid = true;
+		out.game_kind = kind;
+		out.match_id = m.id;
+		memcpy(out.reply_to_pub, m.bot_white ? m.black_pub : m.white_pub, PUBKEY_LEN);
+		out.client_mode = true;
+		out.seq[0] = '0';
+		return true;
+	}
+	return false;
+}
+
+bool BbsStore::findBotTurn(PendingBotTask& out)
+{
+	if (!_backend) return false;
+	return findBotTurnFile<ChessMatch, MAX_CHESS_MATCHES>(_backend, "games/chess.dat", GAME_KIND_CHESS, out) ||
+	       findBotTurnFile<CheckersMatch, MAX_CHECKERS_MATCHES>(_backend, "games/checkers.dat",
+								     GAME_KIND_CHECKERS, out);
+}
+
 void BbsStore::updateMatchElo(const uint8_t* white_pub, const uint8_t* black_pub,
 			      bool is_chess, uint8_t status)
 {

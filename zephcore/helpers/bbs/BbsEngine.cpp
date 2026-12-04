@@ -1241,6 +1241,19 @@ bool BbsEngine::applyBotMove(const PendingBotTask& task, const char* move_str,
 	return false;
 }
 
+void BbsEngine::queueBotTurn(PendingBotTask* out, uint8_t kind, uint32_t match_id,
+			     const uint8_t* player_pub, const char* seq)
+{
+	if (!out) return;
+	out->clear();
+	out->valid = true;
+	out->game_kind = kind;
+	out->match_id = match_id;
+	memcpy(out->reply_to_pub, player_pub, PUBKEY_LEN);
+	out->client_mode = true;
+	snprintf(out->seq, sizeof(out->seq), "%s", seq);
+}
+
 /* ── @B1: Structured Client Protocol ────────────────────────────────── */
 
 void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t now_secs,
@@ -1740,13 +1753,8 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "CREATE_ERR");
 			return;
 		}
-		if (vs_bot && !user_white && bot_task_out) {
-			bot_task_out->valid = true;
-			bot_task_out->game_kind = is_chess ? GAME_KIND_CHESS : GAME_KIND_CHECKERS;
-			bot_task_out->match_id = mid;
-			memcpy(bot_task_out->reply_to_pub, u.pubkey, PUBKEY_LEN);
-			bot_task_out->client_mode = true;
-			snprintf(bot_task_out->seq, sizeof(bot_task_out->seq), "%s", seq);
+		if (vs_bot && !user_white) {
+			queueBotTurn(bot_task_out, is_chess ? GAME_KIND_CHESS : GAME_KIND_CHECKERS, mid, u.pubkey, seq);
 		}
 		if (!vs_bot) {
 			maybeQueueGameNotify(u, opp_pub, is_chess, mid, "NEW", now_secs, notify_out);
@@ -1775,6 +1783,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			}
 			char fen[96];
 			chessToFen(m, fen, sizeof(fen));
+			if (botToMove(m) && matchSideOf(m, u.pubkey) >= 0) {
+				queueBotTurn(bot_task_out, GAME_KIND_CHESS, m.id, u.pubkey, seq);
+			}
 			const bool is_w = (matchSideOf(m, u.pubkey) == 0);
 			char payload[136];
 			snprintf(payload, sizeof(payload), "c;%u;%u;%c;%s;%s",
@@ -1791,6 +1802,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			}
 			char board[36];
 			checkersToCompactBoard(m, board, sizeof(board));
+			if (botToMove(m) && matchSideOf(m, u.pubkey) >= 0) {
+				queueBotTurn(bot_task_out, GAME_KIND_CHECKERS, m.id, u.pubkey, seq);
+			}
 			const bool is_w = (matchSideOf(m, u.pubkey) == 0);
 			char payload[136];
 			snprintf(payload, sizeof(payload), "k;%u;%u;%c;%c;%s;%s",
@@ -1827,6 +1841,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			const int side = matchSideOf(m, u.pubkey);
 			const bool is_w = (side == 0);
 			if (side != m.turn) {
+				if (side >= 0 && botToMove(m)) {
+					queueBotTurn(bot_task_out, GAME_KIND_CHESS, m.id, u.pubkey, seq);
+				}
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_YOUR_TURN");
 				return;
 			}
@@ -1837,13 +1854,8 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			_store->saveChessMatch(m);
 			if (m.status != GAME_ACTIVE) {
 				_store->updateMatchElo(m.white_pub, m.black_pub, true, m.status);
-			} else if (m.vs_bot && bot_task_out) {
-				bot_task_out->valid = true;
-				bot_task_out->game_kind = GAME_KIND_CHESS;
-				bot_task_out->match_id = m.id;
-				memcpy(bot_task_out->reply_to_pub, u.pubkey, PUBKEY_LEN);
-				bot_task_out->client_mode = true;
-				snprintf(bot_task_out->seq, sizeof(bot_task_out->seq), "%s", seq);
+			} else if (m.vs_bot) {
+				queueBotTurn(bot_task_out, GAME_KIND_CHESS, m.id, u.pubkey, seq);
 			} else if (!m.vs_bot) {
 				const uint8_t* opp = is_w ? m.black_pub : m.white_pub;
 				maybeQueueGameNotify(u, opp, true, m.id, mv_tok, now_secs, notify_out);
@@ -1866,6 +1878,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			const int side = matchSideOf(m, u.pubkey);
 			const bool is_w = (side == 0);
 			if (side != m.turn) {
+				if (side >= 0 && botToMove(m)) {
+					queueBotTurn(bot_task_out, GAME_KIND_CHECKERS, m.id, u.pubkey, seq);
+				}
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_YOUR_TURN");
 				return;
 			}
@@ -1876,13 +1891,8 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			_store->saveCheckersMatch(m);
 			if (m.status != GAME_ACTIVE) {
 				_store->updateMatchElo(m.white_pub, m.black_pub, false, m.status);
-			} else if (m.vs_bot && bot_task_out) {
-				bot_task_out->valid = true;
-				bot_task_out->game_kind = GAME_KIND_CHECKERS;
-				bot_task_out->match_id = m.id;
-				memcpy(bot_task_out->reply_to_pub, u.pubkey, PUBKEY_LEN);
-				bot_task_out->client_mode = true;
-				snprintf(bot_task_out->seq, sizeof(bot_task_out->seq), "%s", seq);
+			} else if (m.vs_bot) {
+				queueBotTurn(bot_task_out, GAME_KIND_CHECKERS, m.id, u.pubkey, seq);
 			} else if (!m.vs_bot) {
 				const uint8_t* opp = is_w ? m.black_pub : m.white_pub;
 				maybeQueueGameNotify(u, opp, false, m.id, mv_tok, now_secs, notify_out);

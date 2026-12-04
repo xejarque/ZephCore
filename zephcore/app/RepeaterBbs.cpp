@@ -231,6 +231,26 @@ static void bbs_bot_work_fn(struct k_work *work)
 
 K_WORK_DEFINE(s_bbs_bot_work, bbs_bot_work_fn);
 
+/* The search peaks near 2.3 KB (chess: three alphabeta frames with a board
+ * copy each, under chessGenerateLegalMoves' pseudo-move array). It runs at
+ * the lowest preemptible priority so the main loop and the BLE/system work
+ * items always preempt it. */
+static constexpr size_t BBS_BOT_STACK_SIZE = 3072;
+K_THREAD_STACK_DEFINE(s_bbs_bot_stack, BBS_BOT_STACK_SIZE);
+static struct k_work_q s_bbs_bot_wq;
+static bool s_bbs_bot_wq_started;
+
+static void bbsBotQueueStart()
+{
+	if (s_bbs_bot_wq_started) {
+		return;
+	}
+	const struct k_work_queue_config cfg = { .name = "bbs_bot", .no_yield = false };
+	k_work_queue_start(&s_bbs_bot_wq, s_bbs_bot_stack, K_THREAD_STACK_SIZEOF(s_bbs_bot_stack),
+			   K_LOWEST_APPLICATION_THREAD_PRIO, &cfg);
+	s_bbs_bot_wq_started = true;
+}
+
 static inline unsigned long bbsFutureMillis(uint32_t delta_ms)
 {
 	return (unsigned long)(k_uptime_get() + delta_ms);
@@ -356,6 +376,7 @@ bool RepeaterMesh::bbsBegin()
 	_bbs_engine.begin(&_bbs_store, &_prefs.bbs);
 	bbsSyncPeersFromStore();
 	_bbs_running = true;
+	bbsKickBot();
 	LOG_INF("Repeater BBS active on %s (%s, lang=%s)",
 		BBS_ROOT, bbs::accessName(_prefs.bbs.access),
 		bbs::langName(_prefs.bbs.default_lang));
@@ -691,21 +712,43 @@ void RepeaterMesh::bbsOnPeerDataRecv(mesh::Packet *packet, uint8_t type, int sen
 		bbsSendDirectNotify(notify_ev);
 	}
 
-	if (bot_task.valid && atomic_cas(&s_bot_busy, 0, 1)) {
-		bool loaded = false;
-		if (bot_task.game_kind == bbs::GAME_KIND_CHESS) {
-			loaded = _bbs_store.getChessMatch(bot_task.match_id, s_bot_job.chess);
-		} else if (bot_task.game_kind == bbs::GAME_KIND_CHECKERS) {
-			loaded = _bbs_store.getCheckersMatch(bot_task.match_id, s_bot_job.checkers);
-		}
-		if (loaded) {
-			s_bot_job.task = bot_task;
-			s_bot_job.mesh = this;
-			s_bot_job.reply_path_hash_size = packet->getPathHashSize();
-			k_work_submit(&s_bbs_bot_work);
-		} else {
-			atomic_set(&s_bot_busy, 0);
-		}
+	if (bot_task.valid) {
+		bbsSubmitBot(bot_task, packet->getPathHashSize());
+	}
+}
+
+/* A task met while the bot is busy is dropped: the bot's turn stays in the
+ * match file, and bbsKickBot() or the player's next GAME_STATE/GAME_MOVE
+ * brings it back. */
+void RepeaterMesh::bbsSubmitBot(const bbs::PendingBotTask &task, uint8_t path_hash_size)
+{
+	if (!atomic_cas(&s_bot_busy, 0, 1)) {
+		return;
+	}
+	bool loaded = false;
+	if (task.game_kind == bbs::GAME_KIND_CHESS) {
+		loaded = _bbs_store.getChessMatch(task.match_id, s_bot_job.chess) &&
+			 bbs::botToMove(s_bot_job.chess);
+	} else if (task.game_kind == bbs::GAME_KIND_CHECKERS) {
+		loaded = _bbs_store.getCheckersMatch(task.match_id, s_bot_job.checkers) &&
+			 bbs::botToMove(s_bot_job.checkers);
+	}
+	if (!loaded) {
+		atomic_set(&s_bot_busy, 0);
+		return;
+	}
+	s_bot_job.task = task;
+	s_bot_job.mesh = this;
+	s_bot_job.reply_path_hash_size = path_hash_size;
+	bbsBotQueueStart();
+	k_work_submit_to_queue(&s_bbs_bot_wq, &s_bbs_bot_work);
+}
+
+void RepeaterMesh::bbsKickBot()
+{
+	bbs::PendingBotTask task;
+	if (_bbs_store.findBotTurn(task)) {
+		bbsSubmitBot(task, 1);
 	}
 }
 
@@ -731,12 +774,14 @@ void RepeaterMesh::bbsLoop()
 		return;
 	}
 	if (atomic_cas(&s_bot_result_ready, 1, 0)) {
+		bool moved = false;
 		if (s_bot_result_ok) {
 			uint8_t temp[5 + bbs::MAX_REPLY_BYTES + 1];
 			char *reply_text = (char *)&temp[5];
 			uint32_t rtc_now = getRTCClock()->getCurrentTime();
-			if (_bbs_engine.applyBotMove(s_bot_job.task, s_bot_result_move, rtc_now,
-						     reply_text, bbs::MAX_REPLY_BYTES + 1)) {
+			moved = _bbs_engine.applyBotMove(s_bot_job.task, s_bot_result_move, rtc_now,
+							 reply_text, bbs::MAX_REPLY_BYTES + 1);
+			if (moved) {
 				int pidx = bbsFindPeer(s_bot_job.task.reply_to_pub);
 				size_t tlen = strlen(reply_text);
 				if (pidx >= 0 && tlen > 0) {
@@ -760,6 +805,9 @@ void RepeaterMesh::bbsLoop()
 			}
 		}
 		atomic_set(&s_bot_busy, 0);
+		if (moved) {
+			bbsKickBot();
+		}
 	}
 	if (_bbs_next_flood_advert && bbsMillisPassed(_bbs_next_flood_advert)) {
 		_bbs_next_flood_advert = 0;
