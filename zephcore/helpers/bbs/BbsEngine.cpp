@@ -771,6 +771,7 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		case MENU_WHO:
 			renderWho(s, u, pg, reply, cap);
 			return;
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 		case MENU_NEWS: {
 			int tot = 1;
 			formatNewsText(_store->feeds().rss, u.lang, now_secs, pg, reply, cap, tot);
@@ -778,6 +779,7 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 			s.page = pg;
 			return;
 		}
+#endif
 		default:
 			renderMainMenu(s, u, reply, cap);
 			return;
@@ -816,7 +818,11 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		case 6: renderBulletins(s, u, reply, cap); return;
 		case 7:
 			s.menu_state = MENU_ROOT;
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 			formatFeedsSummaryText(_store->feeds(), u.lang, now_secs, reply, cap);
+#else
+			safeFormat(reply, cap, tr(u.lang, STR_FEEDS_MSG));
+#endif
 			return;
 		case 0: renderWho(s, u, 1, reply, cap); return;
 		default: break;
@@ -1082,6 +1088,7 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		renderHallOfFame(u, kind, reply, cap);
 		return;
 	}
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	if (startsWithCi(input, "/feeds")) {
 		s.menu_state = MENU_ROOT;
 		formatFeedsSummaryText(_store->feeds(), u.lang, now_secs, reply, cap);
@@ -1108,6 +1115,14 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		s.page = (pg < 1) ? 1 : (pg > (uint32_t)tot ? (uint16_t)tot : (uint16_t)pg);
 		return;
 	}
+#else
+	if (startsWithCi(input, "/feeds") || startsWithCi(input, "/weather") || startsWithCi(input, "/meteo") ||
+	    startsWithCi(input, "/wx") || startsWithCi(input, "/solar") || startsWithCi(input, "/prop") ||
+	    startsWithCi(input, "/news") || startsWithCi(input, "/rss")) {
+		safeFormat(reply, cap, tr(u.lang, STR_FEEDS_MSG));
+		return;
+	}
+#endif
 	if (startsWithCi(input, "/sys ")) {
 		if (!is_sysop) {
 			safeFormat(reply, cap, tr(u.lang, STR_SYSOP_ONLY));
@@ -2023,6 +2038,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		return;
 	}
 
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	if (strcmp(cmd, "FEEDS") == 0) {
 		char what[16], pg_tok[12];
 		p = nextColonField(p, what, sizeof(what));
@@ -2056,8 +2072,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_FEED");
 		return;
 	}
+#endif
 
-	if (strncmp(cmd, "MEDIA_", 6) == 0) {
+	if (strcmp(cmd, "FEEDS") == 0 || strncmp(cmd, "MEDIA_", 6) == 0) {
 		formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_READY");
 		return;
 	}

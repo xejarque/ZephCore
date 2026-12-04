@@ -10,7 +10,9 @@
 #include "BbsTypes.h"
 #include "BbsChess.h"
 #include "BbsCheckers.h"
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 #include "BbsFeeds.h"
+#endif
 
 namespace bbs {
 
@@ -47,7 +49,9 @@ public:
 	static constexpr uint16_t SCHEMA_VERSION = 3;
 	/* Oldest version still loaded; an array file from it with a shorter record is migrated. */
 	static constexpr uint16_t MIN_SCHEMA_VERSION = 2;
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	static constexpr const char* FEEDS_PATH = "feeds/cache.dat";
+#endif
 
 	BbsStore();
 
@@ -155,12 +159,14 @@ public:
 	uint16_t addDoorsScore(int user_idx, uint16_t pts, uint32_t now);
 	int listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) const;
 
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	/* WiFi Feeds Cache (Phase 3) */
 	const FeedCache& feeds() const { return _feeds; }
 	bool setWeatherFeed(const WeatherFeed& w);
 	bool setSolarFeed(const SolarFeed& s);
 	bool setRssFeed(const RssFeed& r);
 	bool saveFeeds();
+#endif
 
 	/* Stats */
 	void getStats(BbsStats& out) const;
@@ -182,7 +188,9 @@ private:
 	WallEntry _wall[MAX_WALL];
 	PollRecord _polls[MAX_POLLS];
 	BulletinRecord _bulletins[MAX_BULLETINS];
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	FeedCache _feeds;
+#endif
 
 	template <typename T>
 	bool loadOrCreate(const char* path, T* arr, int cap, uint32_t& next_id, bool create);
@@ -191,7 +199,9 @@ private:
 	bool saveWall();
 	bool savePolls();
 	bool saveBulletins();
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	void loadFeeds();
+#endif
 
 	static void boardPath(uint8_t board_id, char* out, size_t cap);
 	/* Both create an absent file and never rewrite one that exists. */

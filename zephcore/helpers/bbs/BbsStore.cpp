@@ -198,10 +198,14 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	if (!_backend) {
 		return false;
 	}
-	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games") ||
-	    !_backend->ensureDir("feeds")) {
+	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games")) {
 		return false;
 	}
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
+	if (!_backend->ensureDir("feeds")) {
+		return false;
+	}
+#endif
 
 	uint32_t unused = 0;
 	if (!loadOrCreate("users.dat", _users, MAX_USERS, unused, true) ||
@@ -233,7 +237,9 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 		return false;
 	}
 
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	loadFeeds();
+#endif
 
 	seedDefaults(default_lang);
 	return true;
@@ -1685,6 +1691,7 @@ int BbsStore::listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) con
 	return n;
 }
 
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 /* The cache is rebuilt by the next poll, so one that cannot be read back is dropped. */
 void BbsStore::loadFeeds()
 {
@@ -1726,5 +1733,6 @@ bool BbsStore::setRssFeed(const RssFeed& r)
 	_feeds.rss = r;
 	return saveFeeds();
 }
+#endif
 
 }  // namespace bbs

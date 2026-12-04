@@ -377,7 +377,9 @@ bool RepeaterMesh::bbsBegin()
 	bbsSyncPeersFromStore();
 	_bbs_running = true;
 	bbsKickBot();
+#if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS)
 	bbsFeedsBegin();
+#endif
 	LOG_INF("Repeater BBS active on %s (%s, lang=%s)",
 		BBS_ROOT, bbs::accessName(_prefs.bbs.access),
 		bbs::langName(_prefs.bbs.default_lang));
@@ -774,7 +776,9 @@ void RepeaterMesh::bbsLoop()
 	if (!_bbs_running) {
 		return;
 	}
+#if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS)
 	bbsFeedsDrain();
+#endif
 	if (atomic_cas(&s_bot_result_ready, 1, 0)) {
 		bool moved = false;
 		if (s_bot_result_ok) {
@@ -867,6 +871,11 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 	char name[24];
 	const char *val = zcmd::splitValue(sub, name, sizeof(name));
 
+#if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS)
+	if (bbsFeedsHandleCommand(p.get, name, val, reply, cap)) {
+		return true;
+	}
+#endif
 	if (p.get) {
 		if (strcmp(name, "on") == 0 && *val == '\0') {
 			snprintf(reply, cap, "> %s", _prefs.bbs.enabled ? "on" : "off");
@@ -902,21 +911,6 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 				 (unsigned)_bbs_engine.activeSessionCount(),
 				 (unsigned)(st.fs_used_bytes / 1024),
 				 (unsigned)(st.fs_total_bytes / 1024));
-		} else if (strcmp(name, "feeds") == 0 && *val == '\0') {
-			snprintf(reply, cap, "> %s", _prefs.bbs.feeds_enabled ? "on" : "off");
-		} else if (strcmp(name, "feed.interval") == 0 && *val == '\0') {
-			snprintf(reply, cap, "> %u min", (unsigned)_prefs.bbs.feed_interval_min);
-		} else if (strcmp(name, "feed.ssid") == 0 && *val == '\0') {
-			snprintf(reply, cap, "> %s",
-				 _prefs.bbs.feed_wifi_ssid[0] ? _prefs.bbs.feed_wifi_ssid : "(none)");
-		} else if (strcmp(name, "feed.psk") == 0 && *val == '\0') {
-			snprintf(reply, cap, "> %s",
-				 _prefs.bbs.feed_wifi_psk[0] ? "(set)" : "(none)");
-		} else if (strcmp(name, "feed.rss") == 0 && *val == '\0') {
-			snprintf(reply, cap, "> %s",
-				 _prefs.bbs.feed_rss_url[0] ? _prefs.bbs.feed_rss_url : "(none)");
-		} else if (strcmp(name, "feed.status") == 0 && *val == '\0') {
-			bbsFeedsFormatStatus(reply, cap);
 		} else {
 			snprintf(reply, cap, "Error: unknown command %s", command);
 		}
@@ -1105,102 +1099,6 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 			snprintf(reply, cap, "OK - bbs flood advert sent");
 		} else {
 			snprintf(reply, cap, "Error: expected flood or empty");
-		}
-		return true;
-	}
-
-	if (strcmp(name, "feeds") == 0) {
-		uint8_t en = 0;
-		if (!zcmd::parseOnOff(val, en)) {
-			snprintf(reply, cap, "Error: expected on|off|1|0");
-			return true;
-		}
-		_prefs.bbs.feeds_enabled = en;
-		if (!savePrefs()) {
-			snprintf(reply, cap, "Error: failed to save prefs");
-			return true;
-		}
-		bbsFeedsBegin();
-		snprintf(reply, cap, "OK - bbs feeds %s", en ? "ON" : "OFF");
-		return true;
-	}
-
-	if (strcmp(name, "feed.interval") == 0) {
-		uint32_t mins = (uint32_t)strtoul(val, nullptr, 10);
-		if (mins < 10 || mins > 1440) {
-			snprintf(reply, cap, "Error: interval range 10-1440 min");
-			return true;
-		}
-		_prefs.bbs.feed_interval_min = (uint16_t)mins;
-		if (!savePrefs()) {
-			snprintf(reply, cap, "Error: failed to save prefs");
-			return true;
-		}
-		bbsFeedsBegin();
-		snprintf(reply, cap, "OK - interval=%u min", (unsigned)mins);
-		return true;
-	}
-
-	if ((strcmp(name, "feed.ssid") == 0 || strcmp(name, "feed.psk") == 0) && bbsFeedsWifiShared()) {
-		snprintf(reply, cap, "Error: WiFi is run by the uplink, set uplink.wifi.*");
-		return true;
-	}
-
-	if (strcmp(name, "feed.ssid") == 0) {
-		if (strcmp(val, "clear") == 0) {
-			_prefs.bbs.feed_wifi_ssid[0] = '\0';
-		} else {
-			StrHelper::strncpy(_prefs.bbs.feed_wifi_ssid, val, sizeof(_prefs.bbs.feed_wifi_ssid));
-		}
-		if (!savePrefs()) {
-			snprintf(reply, cap, "Error: failed to save prefs");
-			return true;
-		}
-		bbsFeedsBegin();
-		snprintf(reply, cap, "OK - feed ssid updated");
-		return true;
-	}
-
-	if (strcmp(name, "feed.psk") == 0) {
-		if (strcmp(val, "clear") == 0) {
-			_prefs.bbs.feed_wifi_psk[0] = '\0';
-		} else {
-			StrHelper::strncpy(_prefs.bbs.feed_wifi_psk, val, sizeof(_prefs.bbs.feed_wifi_psk));
-		}
-		if (!savePrefs()) {
-			snprintf(reply, cap, "Error: failed to save prefs");
-			return true;
-		}
-		bbsFeedsBegin();
-		snprintf(reply, cap, "OK - feed psk updated");
-		return true;
-	}
-
-	if (strcmp(name, "feed.rss") == 0) {
-		if (strcmp(val, "clear") == 0) {
-			_prefs.bbs.feed_rss_url[0] = '\0';
-		} else {
-			bbs::ParsedUrl pu;
-			if (!bbs::parseHttpUrl(val, pu)) {
-				snprintf(reply, cap, "Error: invalid http(s) URL");
-				return true;
-			}
-			StrHelper::strncpy(_prefs.bbs.feed_rss_url, val, sizeof(_prefs.bbs.feed_rss_url));
-		}
-		if (!savePrefs()) {
-			snprintf(reply, cap, "Error: failed to save prefs");
-			return true;
-		}
-		bbsFeedsBegin();
-		snprintf(reply, cap, "OK - feed rss updated");
-		return true;
-	}
-
-	if (strcmp(name, "feed.sync") == 0) {
-		if (bbsFeedsTriggerSync()) {
-			snprintf(reply, cap, "OK - feed sync queued");
-		} else {
-			snprintf(reply, cap, "Error: feeds disabled or not built");
 		}
 		return true;
 	}
