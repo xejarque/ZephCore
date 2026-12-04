@@ -77,6 +77,18 @@ inline size_t copyField(const char* in, char* out, size_t cap)
 	return n;
 }
 
+/* copyField, with ';' '=' and control characters also turned into spaces so the text
+ * stays one value of a k=v; payload. */
+inline size_t copyValueField(const char* in, char* out, size_t cap)
+{
+	const size_t n = copyField(in, out, cap);
+	for (size_t i = 0; i < n; i++) {
+		const uint8_t c = (uint8_t)out[i];
+		if (c == ';' || c == '=' || c < 0x20 || c == 0x7F) out[i] = ' ';
+	}
+	return n;
+}
+
 /* Appends an item snprintf wrote into a buffer of item_cap: whole, or not at all when
  * it was cut or does not fit in out. */
 inline void appendItem(char* out, size_t cap, size_t& used, const char* item, int len, size_t item_cap)

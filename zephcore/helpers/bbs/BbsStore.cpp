@@ -4,6 +4,7 @@
  */
 
 #include "BbsStore.h"
+#include "BbsText.h"
 #include <ctype.h>
 #include <stdio.h>
 
@@ -1888,7 +1889,7 @@ int BbsStore::beginMediaUpload(const uint8_t* author_pub, const char* author_nam
 	u.started_at = now;
 	memcpy(u.author_pub, author_pub, PUBKEY_LEN);
 	sanitizeHandle(author_name, u.author_name, sizeof(u.author_name));
-	safeCopy(u.title, sizeof(u.title), (title && title[0]) ? title : "media");
+	copyValueField((title && title[0]) ? title : "media", u.title, sizeof(u.title));
 	return slot;
 }
 

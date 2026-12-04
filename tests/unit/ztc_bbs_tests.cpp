@@ -14,6 +14,7 @@
 #include "PrefsJson.h"
 #include "ZCommand.h"
 #include <mesh/Mesh.h>
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <string>
@@ -2396,4 +2397,48 @@ TEST(bbs_media_chunk_range, "ZTC-BBS-058", "MEDIA_PUT_CHUNK refuses chunk 0 and 
 	snprintf(cmd, sizeof(cmd), "@B1:MEDIA_PUT_CHUNK:3:0:1:%s", b64);
 	eng.handleMessage(alice, "alice", 1002, cmd, sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply) == "@B1:OK:3:1/1:ok=1");
+}
+
+TEST(bbs_media_title_field, "ZTC-BBS-059", "A media title is stored without B1 or k=v separators and control characters, so it cannot add a MEDIA_LIST item or a MEDIA_INFO key")
+{
+	char out[24];
+	CHECK(bbs::copyValueField("a|b;crc=0\n\x01:x\x7f", out, sizeof(out)) == 14);
+	CHECK(std::string(out) == "a b crc 0   x ");
+	CHECK(bbs::copyValueField("\xc3\xb1" "and" "\xc3\xba", out, 6) == 5);
+	CHECK(std::string(out) == "\xc3\xb1" "and");
+
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t alice[32];
+	makePub(0x95, alice);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+
+	const uint8_t data[4] = {'A', 'R', 'T', '!'};
+	char cmd[160];
+	snprintf(cmd, sizeof(cmd), "@B1:MEDIA_PUT_START:1:ansi:4:%04x:x|9;crc=0000;by=SysOp",
+		 (unsigned)bbs::crc16Ccitt(data, sizeof(data)));
+	eng.handleMessage(alice, "alice", 1000, cmd, sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("@B1:OK:1:1/1:slot=", 0) == 0);
+	char b64[16];
+	bbs::base64Encode(data, sizeof(data), b64, sizeof(b64));
+	snprintf(cmd, sizeof(cmd), "@B1:MEDIA_PUT_CHUNK:2:0:1:%s", b64);
+	eng.handleMessage(alice, "alice", 1001, cmd, sampleNode(), false, reply, sizeof(reply), nev);
+	eng.handleMessage(alice, "alice", 1002, "@B1:MEDIA_PUT_END:3:0", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:3:1/1:id=2");
+
+	eng.handleMessage(alice, "alice", 1003, "@B1:MEDIA_LIST:4:1", sampleNode(), false, reply, sizeof(reply), nev);
+	const std::string list(reply);
+	CHECK(list.find("2:ansi:4:1:x 9 crc 0000 by SysOp") != std::string::npos);
+	CHECK(std::count(list.begin(), list.end(), '|') == 1);
+	eng.handleMessage(alice, "alice", 1004, "@B1:MEDIA_INFO:5:2", sampleNode(), false, reply, sizeof(reply), nev);
+	const std::string info(reply);
+	CHECK(info.find("crc=") == info.rfind("crc="));
+	CHECK(info.find("by=") == info.rfind("by="));
 }
