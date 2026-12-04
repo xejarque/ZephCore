@@ -328,32 +328,25 @@ bool RepeaterMesh::bbsBegin()
 
 bool RepeaterMesh::bbsEnsureIdentity()
 {
+	if (_bbs_id_loaded) {
+		return true;
+	}
 	const uint8_t *room_pub = nullptr;
 #if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_ROOM)
 	if (_room_id_loaded) {
 		room_pub = _room_id.pub_key;
 	}
 #endif
-	if (_bbs_id_loaded && bbs::isValidBbsHash(self_id.pub_key, room_pub, _bbs_id.pub_key)) {
-		return true;
+	const bbs::IdSource src = bbs::resolveIdentity(
+		_bbs_id, [this](mesh::LocalIdentity &id) { return _store->loadBbsIdentity(id); },
+		[this](mesh::LocalIdentity &id) { return _store->saveBbsIdentity(id); },
+		[this]() { return mesh::LocalIdentity(getRNG()); }, self_id.pub_key, room_pub);
+	if (src == bbs::IdSource::Failed) {
+		LOG_ERR("BBS: no usable bbs.id (none could be saved)");
+		return false;
 	}
-	if (_store && _store->loadBbsIdentity(_bbs_id) &&
-	    bbs::isValidBbsHash(self_id.pub_key, room_pub, _bbs_id.pub_key)) {
-		_bbs_id_loaded = true;
-		return true;
-	}
-	for (int attempt = 0; attempt < 64; attempt++) {
-		mesh::LocalIdentity candidate(getRNG());
-		if (bbs::isValidBbsHash(self_id.pub_key, room_pub, candidate.pub_key)) {
-			_bbs_id = candidate;
-			_bbs_id_loaded = true;
-			if (_store && !_store->saveBbsIdentity(_bbs_id)) {
-				LOG_WRN("BBS: failed to persist bbs.id");
-			}
-			return true;
-		}
-	}
-	return false;
+	_bbs_id_loaded = true;
+	return true;
 }
 
 int RepeaterMesh::bbsFindPeer(const uint8_t *pubkey) const

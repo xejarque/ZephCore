@@ -819,3 +819,42 @@ TEST(bbs_store_views, "ZTC-BBS-016", "Polls and bulletins are read in place: lat
 	CHECK(store.getBulletinByKey("ZRULES") == store.bulletinAt(before));
 	CHECK(store.getBulletin(200) == nullptr);
 }
+
+namespace {
+struct FakeId {
+	uint8_t pub_key[32];
+};
+}
+
+TEST(bbs_identity_kept, "ZTC-BBS-017", "A persisted BBS identity is never replaced; a new one avoids taken first bytes and is saved first")
+{
+	uint8_t self_pub[32] = {0x10};
+	uint8_t room_pub[32] = {0x20};
+	FakeId stored = {{0x10}};
+	FakeId id = {};
+	int made = 0, saved = 0;
+	auto load = [&](FakeId &out) {
+		if (stored.pub_key[0] == 0) return false;
+		out = stored;
+		return true;
+	};
+	auto save = [&](FakeId &) { saved++; return true; };
+	auto make = [&]() { made++; return FakeId{}; };
+
+	CHECK(bbs::resolveIdentity(id, load, save, make, self_pub, room_pub) == bbs::IdSource::Loaded);
+	CHECK(id.pub_key[0] == 0x10 && made == 0 && saved == 0);
+
+	stored.pub_key[0] = 0;
+	FakeId seq[] = {{{0x00}}, {{0xFF}}, {{0x10}}, {{0x20}}, {{0x42}}};
+	int k = 0;
+	auto make_seq = [&]() { made++; return seq[k++]; };
+	made = 0;
+	CHECK(bbs::resolveIdentity(id, load, save, make_seq, self_pub, room_pub) == bbs::IdSource::Created);
+	CHECK(id.pub_key[0] == 0x42 && made == 5 && saved == 1);
+
+	auto refuse = [&](FakeId &) { return false; };
+	k = 4;
+	FakeId untouched = {{0x77}};
+	CHECK(bbs::resolveIdentity(untouched, load, refuse, make_seq, self_pub, room_pub) == bbs::IdSource::Failed);
+	CHECK(untouched.pub_key[0] == 0x77);
+}

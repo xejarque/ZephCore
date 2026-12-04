@@ -168,4 +168,29 @@ inline bool isValidBbsHash(const uint8_t* primary_pub, const uint8_t* room_pub_o
 	return true;
 }
 
+enum class IdSource : uint8_t { Loaded, Created, Failed };
+
+/* A persisted identity is used as it is, so users keep their contact. A new
+ * one must pass isValidBbsHash() and be saved before it is used. */
+template <typename Id, typename Load, typename Save, typename Make>
+IdSource resolveIdentity(Id& id, Load load, Save save, Make make, const uint8_t* primary_pub,
+			 const uint8_t* room_pub_or_null, int attempts = 64)
+{
+	if (load(id)) {
+		return IdSource::Loaded;
+	}
+	for (int i = 0; i < attempts; i++) {
+		Id candidate = make();
+		if (!isValidBbsHash(primary_pub, room_pub_or_null, candidate.pub_key)) {
+			continue;
+		}
+		if (!save(candidate)) {
+			return IdSource::Failed;
+		}
+		id = candidate;
+		return IdSource::Created;
+	}
+	return IdSource::Failed;
+}
+
 }  // namespace bbs
