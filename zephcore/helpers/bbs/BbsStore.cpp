@@ -358,6 +358,11 @@ UserRecord* BbsStore::getUserMut(int idx)
 	return &_users[idx];
 }
 
+bool BbsStore::isReservedHandle(const char* handle)
+{
+	return ciCompare(handle, SYSOP_AUTHOR) == 0;
+}
+
 int BbsStore::upsertUser(const uint8_t* pubkey, const char* default_name, uint8_t default_lang,
 			 uint32_t now, bool* is_new)
 {
@@ -403,7 +408,7 @@ int BbsStore::upsertUser(const uint8_t* pubkey, const char* default_name, uint8_
 
 	char cand[HANDLE_MAX + 1];
 	sanitizeHandle(default_name, cand, sizeof(cand));
-	if (!cand[0] || findUserByHandle(cand) >= 0) {
+	if (!cand[0] || isReservedHandle(cand) || findUserByHandle(cand) >= 0) {
 		snprintf(cand, sizeof(cand), "u%02x%02x%02x",
 			 (unsigned)pubkey[0], (unsigned)pubkey[1], (unsigned)pubkey[2]);
 	}
@@ -426,6 +431,9 @@ bool BbsStore::setHandle(int idx, const char* handle)
 		if (!(isalnum(c) || c == '_' || c == '-' || c == '.')) {
 			return false;
 		}
+	}
+	if (isReservedHandle(handle)) {
+		return false;
 	}
 	int existing = findUserByHandle(handle);
 	if (existing >= 0 && existing != idx) {

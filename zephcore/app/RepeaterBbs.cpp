@@ -899,7 +899,7 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 		const char *txt = zcmd::splitValue(val, btok, sizeof(btok));
 		uint32_t bid = (uint32_t)strtoul(btok, nullptr, 10);
 		bool ok = false;
-		uint32_t seq = _bbs_store.addPost((uint8_t)bid, _bbs_id.pub_key, "SysOp",
+		uint32_t seq = _bbs_store.addPost((uint8_t)bid, _bbs_id.pub_key, bbs::SYSOP_AUTHOR,
 						  txt, getRTCClock()->getCurrentTime(), &ok);
 		snprintf(reply, cap, ok ? "OK - post #%u" : "Error: cannot post", (unsigned)seq);
 		return true;

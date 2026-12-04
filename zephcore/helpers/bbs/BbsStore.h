@@ -66,6 +66,7 @@ public:
 	/* A known user only has last_seen touched (written by flush()); a new one marks users dirty. */
 	int upsertUser(const uint8_t* pubkey, const char* default_name, uint8_t default_lang,
 		       uint32_t now, bool* is_new = nullptr);
+	/* Fails for an invalid, taken or reserved ("SysOp") handle. */
 	bool setHandle(int idx, const char* handle);
 	bool setBio(int idx, const char* bio);
 	bool setLang(int idx, uint8_t lang);
@@ -127,6 +128,8 @@ public:
 	void getStats(BbsStats& out) const;
 
 private:
+	static bool isReservedHandle(const char* handle);
+
 	Backend* _backend;
 	const char* _failed_file;
 	char _failed_path[24];

@@ -40,6 +40,9 @@ static constexpr int MAX_MAIL = 128;
 /* Unread mails one sender may have in the store; only read mail is ever evicted. */
 static constexpr int MAIL_UNREAD_PER_SENDER = MAX_MAIL / 8 > 0 ? MAX_MAIL / 8 : 1;
 
+/* Author name of posts made from the repeater CLI; no user may take it. */
+static constexpr const char* SYSOP_AUTHOR = "SysOp";
+
 enum class MailError : uint8_t { None, Full, Quota, Io };
 
 #ifdef CONFIG_ZEPHCORE_BBS_MAX_WALL

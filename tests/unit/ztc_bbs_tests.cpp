@@ -858,3 +858,20 @@ TEST(bbs_identity_kept, "ZTC-BBS-017", "A persisted BBS identity is never replac
 	CHECK(bbs::resolveIdentity(untouched, load, refuse, make_seq, self_pub, room_pub) == bbs::IdSource::Failed);
 	CHECK(untouched.pub_key[0] == 0x77);
 }
+
+TEST(bbs_sysop_reserved, "ZTC-BBS-018", "No user can be called SysOp, by /nick or by its advert name")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	uint8_t a[32], b[32];
+	makePub(0x31, a);
+	makePub(0x32, b);
+	const int ia = store.upsertUser(a, "sysop", bbs::LANG_EN, 100);
+	CHECK(ia >= 0 && std::string(store.getUser(ia)->handle) == "u313131");
+	const int ib = store.upsertUser(b, "Bob", bbs::LANG_EN, 100);
+	CHECK(!store.setHandle(ib, "SysOp"));
+	CHECK(!store.setHandle(ib, "@SYSOP"));
+	CHECK(std::string(store.getUser(ib)->handle) == "Bob");
+	CHECK(store.setHandle(ib, "SysOp2"));
+}
