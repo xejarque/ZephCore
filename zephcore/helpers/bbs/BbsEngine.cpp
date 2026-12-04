@@ -543,14 +543,13 @@ void BbsEngine::renderWall(Session& s, const UserRecord& u, uint16_t page, char*
 void BbsEngine::renderPolls(Session& s, const UserRecord& u, char* reply, size_t cap)
 {
 	s.menu_state = MENU_POLLS;
-	PollRecord polls[MAX_POLLS];
-	int n_polls = _store->listPolls(polls, MAX_POLLS);
-	if (n_polls == 0) {
+	const PollRecord* latest = _store->latestPoll();
+	if (!latest) {
 		safeFormat(reply, cap, tr(u.lang, STR_EMPTY));
 		return;
 	}
 	/* Show latest poll concisely in 1 packet. */
-	const PollRecord& p = polls[0];
+	const PollRecord& p = *latest;
 	int n = snprintf(reply, cap, "Poll #%u: %.56s\n", (unsigned)p.id, p.question);
 	size_t used = n < 0 ? 0 : (size_t)n;
 	for (uint8_t i = 0; i < p.option_count; i++) {
@@ -568,8 +567,7 @@ void BbsEngine::renderPolls(Session& s, const UserRecord& u, char* reply, size_t
 void BbsEngine::renderBulletins(Session& s, const UserRecord& u, char* reply, size_t cap)
 {
 	s.menu_state = MENU_INFO;
-	BulletinRecord list[MAX_BULLETINS];
-	int cnt = _store->listBulletins(list, MAX_BULLETINS);
+	const int cnt = _store->bulletinCount();
 	if (cnt == 0) {
 		safeFormat(reply, cap, tr(u.lang, STR_EMPTY));
 		return;
@@ -579,7 +577,8 @@ void BbsEngine::renderBulletins(Session& s, const UserRecord& u, char* reply, si
 	size_t used = n < 0 ? 0 : (size_t)n;
 	for (int i = 0; i < cnt; i++) {
 		char line[36];
-		int l = snprintf(line, sizeof(line), "%u.%s ", (unsigned)list[i].id, list[i].title);
+		const BulletinRecord* b = _store->bulletinAt(i);
+		int l = snprintf(line, sizeof(line), "%u.%s ", (unsigned)b->id, b->title);
 		if (l > 0 && used + (size_t)l < cap) {
 			memcpy(reply + used, line, (size_t)l);
 			used += (size_t)l;
@@ -800,9 +799,9 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 			return;
 		}
 		if (s.menu_state == MENU_INFO) {
-			BulletinRecord bul;
-			if (_store->getBulletin((uint8_t)num, bul)) {
-				int n = snprintf(reply, cap, "[%s] %s", bul.title, bul.body);
+			const BulletinRecord* bul = _store->getBulletin((uint8_t)num);
+			if (bul) {
+				int n = snprintf(reply, cap, "[%s] %s", bul->title, bul->body);
 				finishReply(reply, cap, n < 0 ? 0 : (size_t)n);
 			} else {
 				safeFormat(reply, cap, tr(u.lang, STR_EMPTY));
@@ -991,12 +990,11 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 			renderBulletins(s, u, reply, cap);
 			return;
 		}
-		BulletinRecord bul;
 		uint32_t bid = 0;
-		bool found = parseU32(arg, bid) ? _store->getBulletin((uint8_t)bid, bul)
-						: _store->getBulletinByKey(arg, bul);
-		if (found) {
-			int n = snprintf(reply, cap, "[%s] %s", bul.title, bul.body);
+		const BulletinRecord* bul = parseU32(arg, bid) ? _store->getBulletin((uint8_t)bid)
+							       : _store->getBulletinByKey(arg);
+		if (bul) {
+			int n = snprintf(reply, cap, "[%s] %s", bul->title, bul->body);
 			finishReply(reply, cap, n < 0 ? 0 : (size_t)n);
 		} else {
 			safeFormat(reply, cap, tr(u.lang, STR_EMPTY));
@@ -1221,13 +1219,13 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			return;
 		}
 		if (strcmp(what, "polls") == 0) {
-			PollRecord polls[MAX_POLLS];
-			int cnt = _store->listPolls(polls, MAX_POLLS);
-			if (cnt == 0) {
+			const PollRecord* latest = _store->latestPoll();
+			if (!latest) {
 				formatB1Reply(reply, cap, "OK", seq, 1, 1, "");
 				return;
 			}
-			const PollRecord& pr = polls[0];
+			const int cnt = _store->pollCount();
+			const PollRecord& pr = *latest;
 			char q[44];
 			stripNewlinesForField(pr.question, q, sizeof(q));
 			int l = snprintf(payload, sizeof(payload), "%u:%s:", (unsigned)pr.id, q);
@@ -1247,13 +1245,12 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			return;
 		}
 		if (strcmp(what, "bulletins") == 0) {
-			BulletinRecord buls[MAX_BULLETINS];
-			int cnt = _store->listBulletins(buls, MAX_BULLETINS);
+			const int cnt = _store->bulletinCount();
 			for (int i = 0; i < cnt; i++) {
+				const BulletinRecord* b = _store->bulletinAt(i);
 				char item[40];
 				int l = snprintf(item, sizeof(item), "%s%u:%s:%s",
-						 used ? "|" : "", (unsigned)buls[i].id,
-						 buls[i].key, buls[i].title);
+						 used ? "|" : "", (unsigned)b->id, b->key, b->title);
 				if (l > 0 && used + (size_t)l < sizeof(payload)) {
 					memcpy(payload + used, item, (size_t)l);
 					used += (size_t)l;
@@ -1320,15 +1317,15 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			return;
 		}
 		if (strcmp(what, "bulletin") == 0) {
-			BulletinRecord bul;
-			if (!_store->getBulletin((uint8_t)id, bul)) {
+			const BulletinRecord* bul = _store->getBulletin((uint8_t)id);
+			if (!bul) {
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 				return;
 			}
 			char body[108];
-			stripNewlinesForField(bul.body, body, sizeof(body));
+			stripNewlinesForField(bul->body, body, sizeof(body));
 			char payload[136];
-			snprintf(payload, sizeof(payload), "%s:%s", bul.title, body);
+			snprintf(payload, sizeof(payload), "%s:%s", bul->title, body);
 			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
 			return;
 		}

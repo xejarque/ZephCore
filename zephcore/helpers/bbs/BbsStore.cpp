@@ -1113,27 +1113,22 @@ uint32_t BbsStore::createPoll(const char* question, const char* const* options,
 	return id;
 }
 
-int BbsStore::listPolls(PollRecord* out_polls, int max_out) const
+int BbsStore::pollCount() const
 {
-	int indices[MAX_POLLS];
 	int count = 0;
 	for (int i = 0; i < MAX_POLLS; i++) {
-		if (_polls[i].valid) indices[count++] = i;
+		if (_polls[i].valid) count++;
 	}
-	for (int i = 1; i < count; i++) {
-		int k = indices[i];
-		int j = i - 1;
-		while (j >= 0 && _polls[indices[j]].id < _polls[k].id) {
-			indices[j + 1] = indices[j];
-			j--;
-		}
-		indices[j + 1] = k;
+	return count;
+}
+
+const PollRecord* BbsStore::latestPoll() const
+{
+	const PollRecord* latest = nullptr;
+	for (int i = 0; i < MAX_POLLS; i++) {
+		if (_polls[i].valid && (!latest || _polls[i].id > latest->id)) latest = &_polls[i];
 	}
-	int n = (count < max_out) ? count : max_out;
-	for (int i = 0; i < n; i++) {
-		out_polls[i] = _polls[indices[i]];
-	}
-	return n;
+	return latest;
 }
 
 int BbsStore::votePoll(uint32_t poll_id, uint8_t option_1based, const uint8_t* voter_pub)
@@ -1194,42 +1189,46 @@ bool BbsStore::setBulletin(const char* key, const char* title, const char* body,
 	return true;
 }
 
-int BbsStore::listBulletins(BulletinRecord* out_bulletins, int max_out) const
+int BbsStore::bulletinCount() const
 {
-	int n = 0;
-	for (int i = 0; i < MAX_BULLETINS && n < max_out; i++) {
-		if (_bulletins[i].valid) {
-			out_bulletins[n++] = _bulletins[i];
-		}
+	int count = 0;
+	for (int i = 0; i < MAX_BULLETINS; i++) {
+		if (_bulletins[i].valid) count++;
 	}
-	return n;
+	return count;
 }
 
-bool BbsStore::getBulletin(uint8_t id_or_1based, BulletinRecord& out) const
+const BulletinRecord* BbsStore::bulletinAt(int index) const
+{
+	for (int i = 0; i < MAX_BULLETINS; i++) {
+		if (_bulletins[i].valid && index-- == 0) return &_bulletins[i];
+	}
+	return nullptr;
+}
+
+const BulletinRecord* BbsStore::getBulletin(uint8_t id_or_1based) const
 {
 	int ordinal = 0;
 	for (int i = 0; i < MAX_BULLETINS; i++) {
 		if (_bulletins[i].valid) {
 			ordinal++;
 			if (_bulletins[i].id == id_or_1based || ordinal == id_or_1based) {
-				out = _bulletins[i];
-				return true;
+				return &_bulletins[i];
 			}
 		}
 	}
-	return false;
+	return nullptr;
 }
 
-bool BbsStore::getBulletinByKey(const char* key, BulletinRecord& out) const
+const BulletinRecord* BbsStore::getBulletinByKey(const char* key) const
 {
-	if (!key || !key[0]) return false;
+	if (!key || !key[0]) return nullptr;
 	for (int i = 0; i < MAX_BULLETINS; i++) {
 		if (_bulletins[i].valid && ciCompare(_bulletins[i].key, key) == 0) {
-			out = _bulletins[i];
-			return true;
+			return &_bulletins[i];
 		}
 	}
-	return false;
+	return nullptr;
 }
 
 /* ── Stats ──────────────────────────────────────────────────────────── */

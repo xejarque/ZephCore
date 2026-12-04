@@ -365,9 +365,8 @@ TEST(bbs_store_persistence, "ZTC-BBS-003", "BbsStore persists users, boards, pin
 		CHECK(store2.deleteMail(bob, 1));
 		CHECK(!store2.readMail(bob, 1, mr));
 
-		bbs::PollRecord polls[bbs::MAX_POLLS];
-		CHECK(store2.listPolls(polls, bbs::MAX_POLLS) == 1);
-		CHECK(polls[0].options[0].votes == 1);
+		CHECK(store2.pollCount() == 1);
+		CHECK(store2.latestPoll()->options[0].votes == 1);
 	}
 }
 
@@ -781,9 +780,7 @@ TEST(bbs_poll_full, "ZTC-BBS-014", "A vote beyond the voter list is refused and 
 	}
 	voter[2] = 0x99;
 	CHECK(store.votePoll(pid, 1, voter) == -3);
-	bbs::PollRecord polls[bbs::MAX_POLLS];
-	CHECK(store.listPolls(polls, bbs::MAX_POLLS) >= 1);
-	CHECK(polls[0].options[0].votes == bbs::POLL_MAX_VOTERS);
+	CHECK(store.latestPoll()->options[0].votes == bbs::POLL_MAX_VOTERS);
 }
 
 TEST(bbs_snapshot_location, "ZTC-BBS-015", "/node shows the location the adverts carry, following advert_loc_policy")
@@ -798,4 +795,27 @@ TEST(bbs_snapshot_location, "ZTC-BBS-015", "/node shows the location the adverts
 	CHECK(snap.has_gps && snap.lat == 40.0 && snap.lon == 3.0);
 	bbs::setSnapshotLocation(snap, ADVERT_LOC_SHARE, 41.5, 2.1, 0.0, 0.0);
 	CHECK(!snap.has_gps);
+}
+
+TEST(bbs_store_views, "ZTC-BBS-016", "Polls and bulletins are read in place: latest poll, bulletin by index, id, ordinal and key")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	CHECK(store.latestPoll() == nullptr && store.pollCount() == 0);
+	const char *opts[] = {"a", "b"};
+	store.createPoll("first", opts, 2, 100);
+	const uint32_t second = store.createPoll("second", opts, 2, 101);
+	CHECK(store.pollCount() == 2 && store.latestPoll()->id == second);
+
+	const int before = store.bulletinCount();
+	CHECK(store.setBulletin("zrules", "Rules", "be nice", 100));
+	CHECK(store.setBulletin("zfreq", "Freq", "869.6", 100));
+	CHECK(store.bulletinCount() == before + 2);
+	CHECK(store.bulletinAt(before + 2) == nullptr);
+	const bbs::BulletinRecord *b = store.bulletinAt(before + 1);
+	CHECK(b && std::string(b->key) == "zfreq");
+	CHECK(store.getBulletin(b->id) == b);
+	CHECK(store.getBulletinByKey("ZRULES") == store.bulletinAt(before));
+	CHECK(store.getBulletin(200) == nullptr);
 }

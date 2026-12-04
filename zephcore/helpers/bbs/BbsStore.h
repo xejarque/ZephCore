@@ -109,15 +109,19 @@ public:
 	/* Polls */
 	uint32_t createPoll(const char* question, const char* const* options,
 			    uint8_t option_count, uint32_t now);
-	int listPolls(PollRecord* out_polls, int max_out) const;
+	int pollCount() const;
+	/* The poll with the highest id, or null; points into the store. */
+	const PollRecord* latestPoll() const;
 	/* 0 voted, -1 no such poll or option, -2 closed or already voted, -3 voter list full. */
 	int votePoll(uint32_t poll_id, uint8_t option_1based, const uint8_t* voter_pub);
 
 	/* Bulletins */
 	bool setBulletin(const char* key, const char* title, const char* body, uint32_t now);
-	int listBulletins(BulletinRecord* out_bulletins, int max_out) const;
-	bool getBulletin(uint8_t id_or_1based, BulletinRecord& out) const;
-	bool getBulletinByKey(const char* key, BulletinRecord& out) const;
+	/* Bulletins are returned as pointers into the store, never copied. */
+	int bulletinCount() const;
+	const BulletinRecord* bulletinAt(int index) const;
+	const BulletinRecord* getBulletin(uint8_t id_or_1based) const;
+	const BulletinRecord* getBulletinByKey(const char* key) const;
 
 	/* Stats */
 	void getStats(BbsStats& out) const;
