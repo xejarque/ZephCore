@@ -1910,3 +1910,22 @@ TEST(bbs_feeds_station_owner, "ZTC-BBS-042", "The feeds start the WiFi station o
 	CHECK(bbs::stationUse(false, false, true, true) == StationUse::Owned);
 	CHECK(bbs::stationUse(true, true, true, true) == StationUse::Owned);
 }
+
+TEST(bbs_feeds_stale_wall_clock, "ZTC-BBS-043", "A feed stamped with the node's wall clock is fresh for 6 h and marked old after")
+{
+	const uint32_t stamp = 1790000000u;
+	bbs::WeatherFeed wf{};
+	wf.valid = 1;
+	wf.temp_c_x10 = 120;
+	wf.updated_at = stamp;
+	char out[160] = "";
+	bbs::formatWeatherText(wf, bbs::LANG_EN, stamp + 3600, out, sizeof(out));
+	CHECK(std::string(out).find("[OLD]") == std::string::npos);
+	bbs::formatWeatherB1(wf, stamp + 3600, out, sizeof(out));
+	CHECK(std::string(out).find("old=0") != std::string::npos);
+	CHECK(std::string(out).find("ts=1790000000") != std::string::npos);
+	bbs::formatWeatherText(wf, bbs::LANG_EN, stamp + bbs::FEED_STALE_SECS, out, sizeof(out));
+	CHECK(std::string(out).find("[OLD]") != std::string::npos);
+	bbs::formatWeatherB1(wf, stamp + bbs::FEED_STALE_SECS, out, sizeof(out));
+	CHECK(std::string(out).find("old=1") != std::string::npos);
+}

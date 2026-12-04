@@ -52,7 +52,7 @@ static bbs::SolarFeed s_pending_sol;
 static bool s_pending_rss_valid;
 static bbs::RssFeed s_pending_rss;
 static uint32_t s_pending_time;
-static uint32_t s_last_sync_ts;
+static uint32_t s_last_sync_ts;  /* main thread */
 static int s_last_err;
 
 /* Single static HTTP response buffer in BSS — zero heap allocation. */
@@ -180,7 +180,6 @@ static void pollOnce()
 	double lon = s_lon;
 	char rss_url[96];
 	snprintf(rss_url, sizeof(rss_url), "%s", s_rss_url);
-	uint32_t now_ts = s_pending_time;
 	k_mutex_unlock(&s_feeds_lock);
 
 	if (!enabled || !zc_wifi_station_is_connected()) {
@@ -188,7 +187,6 @@ static void pollOnce()
 	}
 
 	zc_wifi_station_session_up(true);
-	uint32_t stamp = now_ts ? now_ts : (uint32_t)(k_uptime_get() / 1000);
 	int errs = 0;
 	bool any = false;
 
@@ -202,7 +200,7 @@ static void pollOnce()
 		size_t blen = 0;
 		bbs::WeatherFeed wf{};
 		if (httpGetBody(wx_url, s_http_buf, sizeof(s_http_buf), blen) &&
-		    bbs::parseOpenMeteoJson(s_http_buf, blen, stamp, wf)) {
+		    bbs::parseOpenMeteoJson(s_http_buf, blen, 0, wf)) {
 			k_mutex_lock(&s_feeds_lock, K_FOREVER);
 			s_pending_wx = wf;
 			s_pending_wx_valid = true;
@@ -220,7 +218,7 @@ static void pollOnce()
 		size_t blen = 0;
 		bbs::SolarFeed sf{};
 		if (httpGetBody(sol_url, s_http_buf, sizeof(s_http_buf), blen) &&
-		    bbs::parseHamQslXml(s_http_buf, blen, stamp, sf)) {
+		    bbs::parseHamQslXml(s_http_buf, blen, 0, sf)) {
 			k_mutex_lock(&s_feeds_lock, K_FOREVER);
 			s_pending_sol = sf;
 			s_pending_sol_valid = true;
@@ -235,7 +233,7 @@ static void pollOnce()
 		size_t blen = 0;
 		bbs::RssFeed rf{};
 		if (httpGetBody(rss_url, s_http_buf, sizeof(s_http_buf), blen) &&
-		    bbs::parseRssXml(s_http_buf, blen, stamp, rf)) {
+		    bbs::parseRssXml(s_http_buf, blen, 0, rf)) {
 			k_mutex_lock(&s_feeds_lock, K_FOREVER);
 			s_pending_rss = rf;
 			s_pending_rss_valid = true;
@@ -247,7 +245,6 @@ static void pollOnce()
 	}
 
 	k_mutex_lock(&s_feeds_lock, K_FOREVER);
-	s_last_sync_ts = stamp;
 	s_last_err = errs;
 	k_mutex_unlock(&s_feeds_lock);
 
@@ -369,6 +366,13 @@ void RepeaterMesh::bbsFeedsDrain()
 	if (new_time > getRTCClock()->getCurrentTime()) {
 		getRTCClock()->setCurrentTime(new_time);
 	}
+	const uint32_t now = getRTCClock()->getCurrentTime();
+	if (do_wx || do_sol || do_rss) {
+		s_last_sync_ts = now;
+	}
+	wf.updated_at = now;
+	sf.updated_at = now;
+	rf.updated_at = now;
 	if (do_wx) {
 		bbs::copyField(_prefs.node_name, wf.location, sizeof(wf.location));
 		_bbs_store.setWeatherFeed(wf);
