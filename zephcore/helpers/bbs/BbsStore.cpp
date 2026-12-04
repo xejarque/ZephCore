@@ -212,6 +212,7 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 #endif
 
 	uint32_t unused = 0;
+	const bool new_media_index = !_backend->exists(MEDIA_INDEX_PATH);
 	if (!loadOrCreate("users.dat", _users, MAX_USERS, unused, true) ||
 	    !loadOrCreate("boards.dat", _boards, MAX_BOARDS, unused, false) ||
 	    !loadOrCreate("wall.dat", _wall, MAX_WALL, _next_wall_id, true) ||
@@ -248,6 +249,9 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 #endif
 
 	seedDefaults(default_lang);
+	if (new_media_index) {
+		seedMediaBanner();
+	}
 	return true;
 }
 
@@ -288,31 +292,34 @@ void BbsStore::seedDefaults(uint8_t default_lang)
 		}
 	}
 
-	if (countMedia() == 0 && _backend) {
-		static const char kBanner[] =
-			"+------------------+\n"
-			"|   ZEPHCORE BBS   |\n"
-			"| LoRa  868/915MHz |\n"
-			"|  73 de SysOp!    |\n"
-			"+------------------+\n";
-		const size_t blen = sizeof(kBanner) - 1;
-		uint16_t crc = crc16Ccitt((const uint8_t*)kBanner, blen);
-		uint8_t sys_pub[PUBKEY_LEN] = {};
-		int slot = beginMediaUpload(sys_pub, "SysOp", MEDIA_ANSI, (uint16_t)blen, crc,
-					    "ZephBBS Banner", 0);
-		if (slot >= 0) {
-			size_t ofs = 0;
-			uint16_t ch = 0;
-			while (ofs < blen) {
-				size_t chunk_len = (blen - ofs > MEDIA_CHUNK_BYTES)
-					? MEDIA_CHUNK_BYTES : (blen - ofs);
-				putMediaChunk(slot, sys_pub, ch++,
-					      (const uint8_t*)kBanner + ofs, chunk_len);
-				ofs += chunk_len;
-			}
-			int ec = 0;
-			commitMediaUpload(slot, sys_pub, 0, ec);
+}
+
+/* The banner goes only into a new index, so deleting it is kept across boots. */
+void BbsStore::seedMediaBanner()
+{
+	static const char kBanner[] =
+		"+------------------+\n"
+		"|   ZEPHCORE BBS   |\n"
+		"| LoRa  868/915MHz |\n"
+		"|  73 de SysOp!    |\n"
+		"+------------------+\n";
+	const size_t blen = sizeof(kBanner) - 1;
+	uint16_t crc = crc16Ccitt((const uint8_t*)kBanner, blen);
+	uint8_t sys_pub[PUBKEY_LEN] = {};
+	int slot = beginMediaUpload(sys_pub, "SysOp", MEDIA_ANSI, (uint16_t)blen, crc,
+				    "ZephBBS Banner", 0);
+	if (slot >= 0) {
+		size_t ofs = 0;
+		uint16_t ch = 0;
+		while (ofs < blen) {
+			size_t chunk_len = (blen - ofs > MEDIA_CHUNK_BYTES)
+				? MEDIA_CHUNK_BYTES : (blen - ofs);
+			putMediaChunk(slot, sys_pub, ch++,
+				      (const uint8_t*)kBanner + ofs, chunk_len);
+			ofs += chunk_len;
 		}
+		int ec = 0;
+		commitMediaUpload(slot, sys_pub, 0, ec);
 	}
 }
 

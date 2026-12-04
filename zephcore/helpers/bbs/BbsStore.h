@@ -222,6 +222,7 @@ private:
 	bool saveFeeds();
 #endif
 	bool saveMedia();
+	void seedMediaBanner();
 
 	static void boardPath(uint8_t board_id, char* out, size_t cap);
 	/* Both create an absent file and never rewrite one that exists. */

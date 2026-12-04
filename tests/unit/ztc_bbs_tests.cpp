@@ -2442,3 +2442,20 @@ TEST(bbs_media_title_field, "ZTC-BBS-059", "A media title is stored without B1 o
 	CHECK(info.find("crc=") == info.rfind("crc="));
 	CHECK(info.find("by=") == info.rfind("by="));
 }
+
+TEST(bbs_media_banner_once, "ZTC-BBS-060", "The media banner is seeded only into a new index: once deleted it stays deleted across reboots")
+{
+	MemBackend backend;
+	{
+		bbs::BbsStore store;
+		CHECK(store.begin(&backend, bbs::LANG_EN));
+		CHECK(store.countMedia() == 1);
+		bbs::MediaRecord banner{};
+		CHECK(store.getMedia(1, banner) && banner.kind == bbs::MEDIA_ANSI);
+		CHECK(store.deleteMedia(1));
+	}
+	bbs::BbsStore reloaded;
+	CHECK(reloaded.begin(&backend, bbs::LANG_EN));
+	CHECK(reloaded.countMedia() == 0);
+	CHECK(!backend.exists("media/m_2.bin"));
+}
