@@ -41,7 +41,7 @@ struct ChessMatch {
 	uint8_t castling;   // bit0=WK, bit1=WQ, bit2=BK, bit3=BQ
 	int8_t ep_sq;       // -1 or 0..63
 	uint8_t halfmove;
-	uint8_t reserved;
+	uint8_t bot_white;  // vs_bot only: 1 when the bot has White
 	uint16_t fullmove;
 	uint32_t id;
 	uint32_t updated_at;
@@ -54,6 +54,23 @@ struct ChessMatch {
 
 	void clear() { memset(this, 0, sizeof(*this)); ep_sq = -1; }
 };
+
+/* 0 when pub plays White, 1 Black, -1 neither; the bot's side matches no key. */
+template <typename MatchT>
+inline int matchSideOf(const MatchT& m, const uint8_t* pub)
+{
+	const bool bot_w = m.vs_bot && m.bot_white;
+	const bool bot_b = m.vs_bot && !m.bot_white;
+	if (!bot_w && memcmp(m.white_pub, pub, PUBKEY_LEN) == 0) return 0;
+	if (!bot_b && memcmp(m.black_pub, pub, PUBKEY_LEN) == 0) return 1;
+	return -1;
+}
+
+template <typename MatchT>
+inline bool botToMove(const MatchT& m)
+{
+	return m.valid && m.vs_bot && m.status == GAME_ACTIVE && m.turn == (m.bot_white ? 0 : 1);
+}
 
 void chessInit(ChessMatch& m, uint32_t id, const uint8_t* white_pub, const char* white_name,
 	       const uint8_t* black_pub, const char* black_name, bool vs_bot, uint32_t now);

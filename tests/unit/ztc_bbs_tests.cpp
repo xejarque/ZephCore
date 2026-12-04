@@ -1069,8 +1069,8 @@ TEST(bbs_games_persistence_and_hof, "ZTC-BBS-023", "BbsStore persists Chess/Chec
 		CHECK(aidx >= 0 && bidx >= 0);
 		store.addDoorsScore(bidx, 25);
 
-		cid = store.createChessMatch(alice, "alice", bob, "bob", false, 110);
-		kid = store.createCheckersMatch(alice, "alice", bob, "bob", false, 110);
+		cid = store.createChessMatch(alice, "alice", bob, "bob", false, false, 110);
+		kid = store.createCheckersMatch(alice, "alice", bob, "bob", false, false, 110);
 		CHECK(cid > 0 && kid > 0);
 		CHECK(store.countPendingTurns(alice) == 2);
 		CHECK(store.countPendingTurns(bob) == 0);
@@ -1247,4 +1247,69 @@ TEST(bbs_modem_framing, "ZTC-BBS-026", "BbsModemFraming detects @B1: frames and 
 	CHECK(used == 3 && buf[0] == bbs::MODEM_EVT_CONTACTS && buf[1] == 1 && buf[2] == 0);
 	CHECK(bbs::appendContactEntry(buf, sizeof(buf), used, pk, 2, "V43-Repeater"));
 	CHECK(buf[2] == 1 && used == 3 + 8 + 12);
+}
+
+TEST(bbs_bot_plays_white, "ZTC-BBS-027", "A user who takes Black against the bot moves after the bot, sees the turn and can resign")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+
+	uint8_t alice[32];
+	makePub(0x72, alice);
+	char reply[160] = "";
+	char bot_reply[160] = "";
+	bbs::NotifyEvent nev{};
+	bbs::PendingBotTask bot{};
+
+	eng.handleMessage(alice, "alice", 1000, "@B1:GAME_NEW:1:chess:bot:b", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply) == "@B1:OK:1:1/1:id=1;side=b;turn=w");
+	CHECK(bot.valid && bot.match_id == 1);
+	CHECK(eng.runBotTask(bot, 1001, bot_reply, sizeof(bot_reply)));
+	CHECK(std::string(bot_reply).rfind("@B1:OK:1:1/1:c;1;0;b;", 0) == 0);
+	CHECK(store.countPendingTurns(alice) == 1);
+
+	eng.handleMessage(alice, "alice", 1002, "@B1:GAME_STATE:2:chess:1", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).rfind("@B1:OK:2:1/1:c;1;0;b;", 0) == 0);
+	eng.handleMessage(alice, "alice", 1003, "@B1:LIST:3:games:1", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).find("c1*Bot:0") != std::string::npos);
+
+	bot.clear();
+	eng.handleMessage(alice, "alice", 1004, "@B1:GAME_MOVE:4:chess:1:a7a6", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).rfind("@B1:OK:4:1/1:c;1;0;w;a7a6;", 0) == 0);
+	CHECK(bot.valid);
+	CHECK(store.countPendingTurns(alice) == 0);
+	eng.handleMessage(alice, "alice", 1005, "@B1:GAME_MOVE:5:chess:1:b7b6", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply) == "@B1:ERR:5:0/0:NOT_YOUR_TURN");
+	eng.handleMessage(alice, "alice", 1006, "@B1:GAME_RESIGN:6:chess:1", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply) == "@B1:OK:6:1/1:resigned");
+
+	bot.clear();
+	eng.handleMessage(alice, "alice", 1010, "@B1:GAME_NEW:7:checkers:bot:b", sampleNode(), false,
+			  reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply) == "@B1:OK:7:1/1:id=1;side=b;turn=w");
+	CHECK(eng.runBotTask(bot, 1011, bot_reply, sizeof(bot_reply)));
+	bbs::CheckersMatch km;
+	CHECK(store.getCheckersMatch(1, km) && km.turn == 1);
+	bbs::CheckersMove legal[48];
+	CHECK(bbs::checkersGenerateLegalMoves(km, legal, 48) > 0);
+	char mv[20];
+	bbs::checkersMoveToStr(legal[0], mv, sizeof(mv));
+	char cmd[64];
+	snprintf(cmd, sizeof(cmd), "@B1:GAME_MOVE:8:checkers:1:%s", mv);
+	bot.clear();
+	eng.handleMessage(alice, "alice", 1012, cmd, sampleNode(), false, reply, sizeof(reply), nev, &bot);
+	CHECK(std::string(reply).rfind("@B1:OK:8:1/1:k;1;0;w;", 0) == 0);
+	CHECK(bot.valid);
 }

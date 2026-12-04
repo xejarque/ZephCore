@@ -1333,7 +1333,7 @@ bool BbsStore::ensureGameHeader(const char* path, size_t record_size, FileHeader
 template <typename MatchT, int MaxSlots>
 static uint32_t createMatchFile(Backend* b, const char* path, FileHeader hdr, const uint8_t* white_pub,
 				const char* white_name, const uint8_t* black_pub,
-				const char* black_name, bool vs_bot, uint32_t now,
+				const char* black_name, bool vs_bot, bool bot_white, uint32_t now,
 				void (*initFn)(MatchT&, uint32_t, const uint8_t*, const char*,
 					       const uint8_t*, const char*, bool, uint32_t))
 {
@@ -1376,6 +1376,7 @@ static uint32_t createMatchFile(Backend* b, const char* path, FileHeader hdr, co
 
 	MatchT rec;
 	initFn(rec, id, white_pub, white_name, black_pub, black_name, vs_bot, now);
+	rec.bot_white = (vs_bot && bot_white) ? 1 : 0;
 	uint32_t ofs = (uint32_t)(sizeof(hdr) + (size_t)target_slot * sizeof(MatchT));
 	if (!b->writeFileAt(path, ofs, &rec, sizeof(rec)) ||
 	    !b->writeFileAt(path, 0, &hdr, sizeof(hdr))) {
@@ -1420,9 +1421,7 @@ static int listMatchesFile(Backend* b, const char* path, const uint8_t* pubkey, 
 		if (!b->readFile(path, ofs, &tmp, sizeof(tmp), &got) || got != sizeof(tmp) || !tmp.valid) {
 			continue;
 		}
-		if (!pubkey ||
-		    memcmp(tmp.white_pub, pubkey, PUBKEY_LEN) == 0 ||
-		    (!tmp.vs_bot && memcmp(tmp.black_pub, pubkey, PUBKEY_LEN) == 0)) {
+		if (!pubkey || matchSideOf(tmp, pubkey) >= 0) {
 			out[count++] = tmp;
 		}
 	}
@@ -1444,13 +1443,13 @@ static int listMatchesFile(Backend* b, const char* path, const uint8_t* pubkey, 
 
 uint32_t BbsStore::createChessMatch(const uint8_t* white_pub, const char* white_name,
 				    const uint8_t* black_pub, const char* black_name,
-				    bool vs_bot, uint32_t now)
+				    bool vs_bot, bool bot_white, uint32_t now)
 {
 	FileHeader hdr{};
 	if (!ensureGameHeader("games/chess.dat", sizeof(ChessMatch), hdr)) return 0;
 	return createMatchFile<ChessMatch, MAX_CHESS_MATCHES>(
 		_backend, "games/chess.dat", hdr, white_pub, white_name, black_pub, black_name,
-		vs_bot, now, chessInit);
+		vs_bot, bot_white, now, chessInit);
 }
 
 bool BbsStore::getChessMatch(uint32_t match_id, ChessMatch& out)
@@ -1478,13 +1477,13 @@ int BbsStore::listChessMatches(const uint8_t* pubkey, ChessMatch* out, int max_o
 
 uint32_t BbsStore::createCheckersMatch(const uint8_t* white_pub, const char* white_name,
 				       const uint8_t* black_pub, const char* black_name,
-				       bool vs_bot, uint32_t now)
+				       bool vs_bot, bool bot_white, uint32_t now)
 {
 	FileHeader hdr{};
 	if (!ensureGameHeader("games/checkers.dat", sizeof(CheckersMatch), hdr)) return 0;
 	return createMatchFile<CheckersMatch, MAX_CHECKERS_MATCHES>(
 		_backend, "games/checkers.dat", hdr, white_pub, white_name, black_pub, black_name,
-		vs_bot, now, checkersInit);
+		vs_bot, bot_white, now, checkersInit);
 }
 
 bool BbsStore::getCheckersMatch(uint32_t match_id, CheckersMatch& out)
@@ -1525,9 +1524,7 @@ uint16_t BbsStore::countPendingTurns(const uint8_t* pubkey)
 			    got != sizeof(cm) || !cm.valid || cm.status != GAME_ACTIVE) {
 				continue;
 			}
-			bool is_w = (memcmp(cm.white_pub, pubkey, PUBKEY_LEN) == 0);
-			bool is_b = (!cm.vs_bot && memcmp(cm.black_pub, pubkey, PUBKEY_LEN) == 0);
-			if ((is_w && cm.turn == 0) || (is_b && cm.turn == 1)) {
+			if (matchSideOf(cm, pubkey) == cm.turn) {
 				turns++;
 			}
 		}
@@ -1542,9 +1539,7 @@ uint16_t BbsStore::countPendingTurns(const uint8_t* pubkey)
 			    got != sizeof(km) || !km.valid || km.status != GAME_ACTIVE) {
 				continue;
 			}
-			bool is_w = (memcmp(km.white_pub, pubkey, PUBKEY_LEN) == 0);
-			bool is_b = (!km.vs_bot && memcmp(km.black_pub, pubkey, PUBKEY_LEN) == 0);
-			if ((is_w && km.turn == 0) || (is_b && km.turn == 1)) {
+			if (matchSideOf(km, pubkey) == km.turn) {
 				turns++;
 			}
 		}

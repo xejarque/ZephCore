@@ -129,14 +129,14 @@ public:
 	/* Games & Hall of Fame (Phase 2) */
 	uint32_t createChessMatch(const uint8_t* white_pub, const char* white_name,
 				  const uint8_t* black_pub, const char* black_name,
-				  bool vs_bot, uint32_t now);
+				  bool vs_bot, bool bot_white, uint32_t now);
 	bool getChessMatch(uint32_t match_id, ChessMatch& out);
 	bool saveChessMatch(const ChessMatch& m);
 	int listChessMatches(const uint8_t* pubkey, ChessMatch* out, int max_out);
 
 	uint32_t createCheckersMatch(const uint8_t* white_pub, const char* white_name,
 				     const uint8_t* black_pub, const char* black_name,
-				     bool vs_bot, uint32_t now);
+				     bool vs_bot, bool bot_white, uint32_t now);
 	bool getCheckersMatch(uint32_t match_id, CheckersMatch& out);
 	bool saveCheckersMatch(const CheckersMatch& m);
 	int listCheckersMatches(const uint8_t* pubkey, CheckersMatch* out, int max_out);

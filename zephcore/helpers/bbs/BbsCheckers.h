@@ -34,7 +34,8 @@ struct CheckersMatch {
 	uint8_t turn;       // 0 = White, 1 = Black
 	uint8_t status;     // GameStatus
 	uint16_t fullmove;
-	uint16_t reserved;
+	uint8_t bot_white;  // vs_bot only: 1 when the bot has White
+	uint8_t reserved;
 	uint32_t id;
 	uint32_t updated_at;
 	uint8_t white_pub[PUBKEY_LEN];

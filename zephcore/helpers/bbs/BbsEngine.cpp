@@ -1148,7 +1148,7 @@ bool BbsEngine::runBotTask(const PendingBotTask& task, uint32_t now_secs,
 	if (task.game_kind == GAME_KIND_CHESS) {
 		ChessMatch m;
 		if (!_store->getChessMatch(task.match_id, m) || !m.valid ||
-		    m.status != GAME_ACTIVE || !m.vs_bot) {
+		    !botToMove(m)) {
 			return false;
 		}
 		char move_uci[8] = {};
@@ -1161,7 +1161,7 @@ bool BbsEngine::runBotTask(const PendingBotTask& task, uint32_t now_secs,
 	if (task.game_kind == GAME_KIND_CHECKERS) {
 		CheckersMatch m;
 		if (!_store->getCheckersMatch(task.match_id, m) || !m.valid ||
-		    m.status != GAME_ACTIVE || !m.vs_bot) {
+		    !botToMove(m)) {
 			return false;
 		}
 		char move_str[20] = {};
@@ -1184,7 +1184,7 @@ bool BbsEngine::applyBotMove(const PendingBotTask& task, const char* move_str,
 	if (task.game_kind == GAME_KIND_CHESS) {
 		ChessMatch m;
 		if (!_store->getChessMatch(task.match_id, m) || !m.valid ||
-		    m.status != GAME_ACTIVE || !m.vs_bot) {
+		    !botToMove(m)) {
 			return false;
 		}
 		if (!chessApplyUciMove(m, move_str, now_secs)) {
@@ -1213,7 +1213,7 @@ bool BbsEngine::applyBotMove(const PendingBotTask& task, const char* move_str,
 	if (task.game_kind == GAME_KIND_CHECKERS) {
 		CheckersMatch m;
 		if (!_store->getCheckersMatch(task.match_id, m) || !m.valid ||
-		    m.status != GAME_ACTIVE || !m.vs_bot) {
+		    !botToMove(m)) {
 			return false;
 		}
 		if (!checkersApplyMove(m, move_str, now_secs)) {
@@ -1425,9 +1425,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			ChessMatch cm[4];
 			int cn = _store->listChessMatches(u.pubkey, cm, 4);
 			for (int i = 0; i < cn; i++) {
-				bool is_w = (memcmp(cm[i].white_pub, u.pubkey, PUBKEY_LEN) == 0);
-				bool my_turn = (cm[i].status == GAME_ACTIVE) &&
-					       ((is_w && cm[i].turn == 0) || (!is_w && cm[i].turn == 1));
+				const int side = matchSideOf(cm[i], u.pubkey);
+				const bool is_w = (side == 0);
+				bool my_turn = (cm[i].status == GAME_ACTIVE) && side == cm[i].turn;
 				const char* opp = is_w ? cm[i].black_name : cm[i].white_name;
 				char item[36];
 				int l = snprintf(item, sizeof(item), "%sc%u%s%s:%u",
@@ -1441,9 +1441,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			CheckersMatch km[4];
 			int kn = _store->listCheckersMatches(u.pubkey, km, 4);
 			for (int i = 0; i < kn; i++) {
-				bool is_w = (memcmp(km[i].white_pub, u.pubkey, PUBKEY_LEN) == 0);
-				bool my_turn = (km[i].status == GAME_ACTIVE) &&
-					       ((is_w && km[i].turn == 0) || (!is_w && km[i].turn == 1));
+				const int side = matchSideOf(km[i], u.pubkey);
+				const bool is_w = (side == 0);
+				bool my_turn = (km[i].status == GAME_ACTIVE) && side == km[i].turn;
 				const char* opp = is_w ? km[i].black_name : km[i].white_name;
 				char item[36];
 				int l = snprintf(item, sizeof(item), "%sk%u%s%s:%u",
@@ -1734,8 +1734,8 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		const char* b_name = user_white ? opp_name : u.handle;
 
 		uint32_t mid = is_chess
-			? _store->createChessMatch(w_pub, w_name, b_pub, b_name, vs_bot, now_secs)
-			: _store->createCheckersMatch(w_pub, w_name, b_pub, b_name, vs_bot, now_secs);
+			? _store->createChessMatch(w_pub, w_name, b_pub, b_name, vs_bot, !user_white, now_secs)
+			: _store->createCheckersMatch(w_pub, w_name, b_pub, b_name, vs_bot, !user_white, now_secs);
 		if (mid == 0) {
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "CREATE_ERR");
 			return;
@@ -1775,7 +1775,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			}
 			char fen[96];
 			chessToFen(m, fen, sizeof(fen));
-			bool is_w = (memcmp(m.white_pub, u.pubkey, PUBKEY_LEN) == 0);
+			const bool is_w = (matchSideOf(m, u.pubkey) == 0);
 			char payload[136];
 			snprintf(payload, sizeof(payload), "c;%u;%u;%c;%s;%s",
 				 (unsigned)m.id, (unsigned)m.status,
@@ -1791,7 +1791,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			}
 			char board[36];
 			checkersToCompactBoard(m, board, sizeof(board));
-			bool is_w = (memcmp(m.white_pub, u.pubkey, PUBKEY_LEN) == 0);
+			const bool is_w = (matchSideOf(m, u.pubkey) == 0);
 			char payload[136];
 			snprintf(payload, sizeof(payload), "k;%u;%u;%c;%c;%s;%s",
 				 (unsigned)m.id, (unsigned)m.status,
@@ -1824,9 +1824,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 				return;
 			}
-			bool is_w = (memcmp(m.white_pub, u.pubkey, PUBKEY_LEN) == 0);
-			bool is_b = (!m.vs_bot && memcmp(m.black_pub, u.pubkey, PUBKEY_LEN) == 0);
-			if (!((is_w && m.turn == 0) || (is_b && m.turn == 1))) {
+			const int side = matchSideOf(m, u.pubkey);
+			const bool is_w = (side == 0);
+			if (side != m.turn) {
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_YOUR_TURN");
 				return;
 			}
@@ -1863,9 +1863,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 				return;
 			}
-			bool is_w = (memcmp(m.white_pub, u.pubkey, PUBKEY_LEN) == 0);
-			bool is_b = (!m.vs_bot && memcmp(m.black_pub, u.pubkey, PUBKEY_LEN) == 0);
-			if (!((is_w && m.turn == 0) || (is_b && m.turn == 1))) {
+			const int side = matchSideOf(m, u.pubkey);
+			const bool is_w = (side == 0);
+			if (side != m.turn) {
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_YOUR_TURN");
 				return;
 			}
@@ -1915,9 +1915,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 				return;
 			}
-			bool is_w = (memcmp(m.white_pub, u.pubkey, PUBKEY_LEN) == 0);
-			bool is_b = (!m.vs_bot && memcmp(m.black_pub, u.pubkey, PUBKEY_LEN) == 0);
-			if (!is_w && !is_b) {
+			const int side = matchSideOf(m, u.pubkey);
+			const bool is_w = (side == 0);
+			if (side < 0) {
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_PLAYER");
 				return;
 			}
@@ -1934,9 +1934,9 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 				return;
 			}
-			bool is_w = (memcmp(m.white_pub, u.pubkey, PUBKEY_LEN) == 0);
-			bool is_b = (!m.vs_bot && memcmp(m.black_pub, u.pubkey, PUBKEY_LEN) == 0);
-			if (!is_w && !is_b) {
+			const int side = matchSideOf(m, u.pubkey);
+			const bool is_w = (side == 0);
+			if (side < 0) {
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_PLAYER");
 				return;
 			}
