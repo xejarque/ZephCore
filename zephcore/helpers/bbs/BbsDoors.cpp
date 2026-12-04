@@ -45,7 +45,25 @@ struct TriviaQ {
 	char ans;
 };
 
-static constexpr TriviaQ kTrivEs[10] = {
+static constexpr uint8_t TRIVIA_COUNT = 10;
+static_assert(TRIVIA_COUNT <= 16, "triv_seen holds one bit per question");
+
+/* A question not asked yet in this session; all asked starts the round again. */
+uint8_t pickUnseen(uint16_t& seen, uint32_t rnd)
+{
+	const uint16_t all = (uint16_t)((1u << TRIVIA_COUNT) - 1u);
+	if ((seen & all) == all) {
+		seen = 0;
+	}
+	uint8_t idx = (uint8_t)(rnd % TRIVIA_COUNT);
+	while (seen & (1u << idx)) {
+		idx = (uint8_t)((idx + 1) % TRIVIA_COUNT);
+	}
+	seen = (uint16_t)(seen | (1u << idx));
+	return idx;
+}
+
+static constexpr TriviaQ kTrivEs[TRIVIA_COUNT] = {
 	{"Banda ISM LoRa EU?", "433", "868", "915", 'b'},
 	{"Modulacion de LoRa?", "CSS", "AM", "PSK", 'a'},
 	{"Firma en MeshCore?", "RSA", "Ed25519", "DES", 'b'},
@@ -58,7 +76,7 @@ static constexpr TriviaQ kTrivEs[10] = {
 	{"Ano primer IBM PC?", "1975", "1981", "1991", 'b'},
 };
 
-static constexpr TriviaQ kTrivEn[10] = {
+static constexpr TriviaQ kTrivEn[TRIVIA_COUNT] = {
 	{"EU LoRa ISM band?", "433", "868", "915", 'b'},
 	{"LoRa modulation?", "CSS", "AM", "PSK", 'a'},
 	{"MeshCore signature?", "RSA", "Ed25519", "DES", 'b'},
@@ -357,7 +375,7 @@ uint16_t BbsDoors::handleTrivia(const uint8_t* pubkey, uint8_t lang, uint32_t no
 		uint32_t r = seedFrom(pubkey, now ^ 0x3333u);
 		s->triv_active = 1;
 		s->triv_lang = (lang == LANG_EN) ? LANG_EN : LANG_ES;
-		s->triv_idx = (uint8_t)(nextRand(r) % 10u);
+		s->triv_idx = pickUnseen(s->triv_seen, nextRand(r));
 		const TriviaQ& q = bank[s->triv_idx];
 		snprintf(out, cap, "%s a)%s b)%s c)%s (/trivia a|b|c)", q.q, q.a, q.b, q.c);
 		return 0;

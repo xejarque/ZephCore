@@ -1636,16 +1636,23 @@ void BbsStore::updateMatchElo(const uint8_t* white_pub, const uint8_t* black_pub
 	}
 }
 
-void BbsStore::addDoorsScore(int user_idx, uint16_t pts)
+uint16_t BbsStore::addDoorsScore(int user_idx, uint16_t pts, uint32_t now)
 {
 	UserRecord* u = getUserMut(user_idx);
-	if (!u || pts == 0) return;
-	if (u->doors_score <= (uint16_t)(65535u - pts)) {
-		u->doors_score = (uint16_t)(u->doors_score + pts);
-	} else {
-		u->doors_score = 65535u;
+	if (!u || pts == 0) return 0;
+	const uint16_t day = (uint16_t)(now / 86400u);
+	if (u->doors_day != day) {
+		u->doors_day = day;
+		u->doors_day_pts = 0;
 	}
-	_users_dirty = true;
+	const uint16_t room = DOORS_DAILY_POINTS_MAX - u->doors_day_pts;
+	const uint16_t award = pts < room ? pts : room;
+	if (award == 0) return 0;
+	u->doors_day_pts = (uint16_t)(u->doors_day_pts + award);
+	u->doors_score = (u->doors_score <= (uint16_t)(65535u - award)) ? (uint16_t)(u->doors_score + award)
+									 : 65535u;
+	_users_touched = true;
+	return award;
 }
 
 int BbsStore::listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) const

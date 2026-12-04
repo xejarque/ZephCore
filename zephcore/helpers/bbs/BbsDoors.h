@@ -45,6 +45,7 @@ struct DoorSession {
 	uint8_t triv_lang;
 	uint8_t triv_idx;
 	uint8_t triv_streak;
+	uint16_t triv_seen;  // questions asked in this session, one bit each
 
 	void clear() { memset(this, 0, sizeof(*this)); }
 };

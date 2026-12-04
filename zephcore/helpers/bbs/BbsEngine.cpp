@@ -1104,7 +1104,7 @@ bool BbsEngine::playDoor(const char* game, const UserRecord& u, int user_idx, ui
 	} else {
 		return false;
 	}
-	_store->addDoorsScore(user_idx, pts);
+	_store->addDoorsScore(user_idx, pts, now_secs);
 	return true;
 }
 

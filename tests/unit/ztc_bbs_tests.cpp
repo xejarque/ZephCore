@@ -1067,7 +1067,7 @@ TEST(bbs_games_persistence_and_hof, "ZTC-BBS-023", "BbsStore persists Chess/Chec
 		int aidx = store.upsertUser(alice, "alice", bbs::LANG_ES, 100);
 		int bidx = store.upsertUser(bob, "bob", bbs::LANG_ES, 100);
 		CHECK(aidx >= 0 && bidx >= 0);
-		store.addDoorsScore(bidx, 25);
+		store.addDoorsScore(bidx, 25, 100);
 
 		cid = store.createChessMatch(alice, "alice", bob, "bob", false, false, 110);
 		kid = store.createCheckersMatch(alice, "alice", bob, "bob", false, false, 110);
@@ -1559,4 +1559,33 @@ TEST(bbs_doors_read_only, "ZTC-BBS-033", "Doors are refused to a guest of a read
 	CHECK(std::string(reply) == bbs::tr(cfg.default_lang, bbs::STR_READ_ONLY));
 	int idx = store.findUserByPubKey(guest);
 	CHECK(idx >= 0 && store.getUser(idx)->doors_score == 0);
+}
+
+TEST(bbs_doors_bounded, "ZTC-BBS-034", "Door points stop at the daily allowance, are written with the batched flush, and trivia does not repeat a question")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	uint8_t alice[32];
+	makePub(0x77, alice);
+	int idx = store.upsertUser(alice, "alice", bbs::LANG_EN, 100);
+	store.flush();
+	uint32_t day0 = 20000u * 86400u;
+	uint16_t total = 0;
+	for (int i = 0; i < 20; i++) total = (uint16_t)(total + store.addDoorsScore(idx, 15, day0 + (uint32_t)i));
+	CHECK(total == bbs::DOORS_DAILY_POINTS_MAX);
+	CHECK(store.getUser(idx)->doors_score == bbs::DOORS_DAILY_POINTS_MAX);
+	CHECK(!store.usersDirty() && store.usersTouched());
+	CHECK(store.addDoorsScore(idx, 15, day0 + 86400u) == 15);
+
+	bbs::BbsDoors doors;
+	char out[140];
+	std::vector<std::string> asked;
+	for (int i = 0; i < 10; i++) {
+		doors.handleTrivia(alice, bbs::LANG_EN, 500 + (uint32_t)i, "", out, sizeof(out));
+		std::string q(out);
+		for (const auto& prev : asked) CHECK(prev != q);
+		asked.push_back(q);
+		doors.handleTrivia(alice, bbs::LANG_EN, 500 + (uint32_t)i, "a", out, sizeof(out));
+	}
 }

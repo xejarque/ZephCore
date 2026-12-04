@@ -148,7 +148,9 @@ public:
 	/* The first active match where the bot is to move, as a task for its player. */
 	bool findBotTurn(PendingBotTask& out);
 	void updateMatchElo(const uint8_t* white_pub, const uint8_t* black_pub, bool is_chess, uint8_t status);
-	void addDoorsScore(int user_idx, uint16_t pts);
+	/* Adds at most what is left of the user's daily door allowance and returns it;
+	 * written with the batched last_seen flush, not at once. */
+	uint16_t addDoorsScore(int user_idx, uint16_t pts, uint32_t now);
 	int listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) const;
 
 	/* Stats */
