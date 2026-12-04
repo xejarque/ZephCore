@@ -33,7 +33,7 @@ int hexVal(char c)
 	return -1;
 }
 
-enum class Load { Ok, Absent, Bad };
+enum class Load { Ok, Migrated, Absent, Bad };
 
 FileHeader emptyHeader(size_t record_size)
 {
@@ -45,10 +45,15 @@ FileHeader emptyHeader(size_t record_size)
 	return hdr;
 }
 
+bool headerKnown(const FileHeader& hdr)
+{
+	return hdr.magic == BbsStore::FILE_MAGIC && hdr.version >= BbsStore::MIN_SCHEMA_VERSION &&
+	       hdr.version <= BbsStore::SCHEMA_VERSION;
+}
+
 bool headerValid(const FileHeader& hdr, size_t record_size)
 {
-	return hdr.magic == BbsStore::FILE_MAGIC && hdr.version == BbsStore::SCHEMA_VERSION &&
-	       hdr.record_size == record_size;
+	return headerKnown(hdr) && hdr.record_size == record_size;
 }
 
 template <typename T>
@@ -59,23 +64,29 @@ Load loadArrayFile(Backend* b, const char* path, T* arr, int cap, uint32_t& next
 	}
 	FileHeader hdr{};
 	size_t n = 0;
-	if (!b->readFile(path, 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr) || !headerValid(hdr, sizeof(T))) {
+	if (!b->readFile(path, 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr) || !headerKnown(hdr) ||
+	    hdr.record_size == 0 || hdr.record_size > sizeof(T)) {
 		return Load::Bad;
 	}
 	for (int i = 0; i < cap; i++) {
 		arr[i].clear();
 	}
+	/* Records only grow at the end: an older, shorter record fills the start of
+	 * a cleared one, so the fields it lacks keep their clear() values. */
+	const size_t old_size = hdr.record_size;
 	const int count = (hdr.count < cap) ? (int)hdr.count : cap;
-	const size_t bytes = (size_t)count * sizeof(T);
-	size_t got = 0;
-	if (count > 0 && (!b->readFile(path, sizeof(hdr), arr, bytes, &got) || got != bytes)) {
-		for (int i = 0; i < cap; i++) {
-			arr[i].clear();
+	for (int i = 0; i < count; i++) {
+		size_t got = 0;
+		if (!b->readFile(path, (uint32_t)(sizeof(hdr) + (size_t)i * old_size), &arr[i], old_size, &got) ||
+		    got != old_size) {
+			for (int k = 0; k < cap; k++) {
+				arr[k].clear();
+			}
+			return Load::Bad;
 		}
-		return Load::Bad;
 	}
 	next_id_out = hdr.next_id;
-	return Load::Ok;
+	return old_size == sizeof(T) ? Load::Ok : Load::Migrated;
 }
 
 bool readGameHeader(Backend* b, const char* path, size_t record_size, FileHeader& hdr)
@@ -164,6 +175,8 @@ bool BbsStore::loadOrCreate(const char* path, T* arr, int cap, uint32_t& next_id
 	switch (loadArrayFile(_backend, path, arr, cap, next_id)) {
 	case Load::Ok:
 		return true;
+	case Load::Migrated:
+		return saveArrayFile(_backend, path, arr, cap, next_id);
 	case Load::Absent:
 		for (int i = 0; i < cap; i++) {
 			arr[i].clear();

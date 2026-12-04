@@ -29,7 +29,8 @@ public:
 	virtual void getUsage(uint32_t& used_bytes, uint32_t& total_bytes) = 0;
 };
 
-/* record_size is sizeof the record type that wrote the file; a file with another size is not loaded. */
+/* record_size is sizeof the record type that wrote the file; only an array file
+ * with a shorter record from an older version is loaded (and migrated). */
 struct FileHeader {
 	uint32_t magic;
 	uint16_t version;
@@ -42,7 +43,9 @@ struct FileHeader {
 class BbsStore {
 public:
 	static constexpr uint32_t FILE_MAGIC = 0x5A424253;  // "ZBBS"
-	static constexpr uint16_t SCHEMA_VERSION = 2;
+	static constexpr uint16_t SCHEMA_VERSION = 3;
+	/* Oldest version still loaded; an array file from it with a shorter record is migrated. */
+	static constexpr uint16_t MIN_SCHEMA_VERSION = 2;
 
 	BbsStore();
 

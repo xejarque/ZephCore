@@ -1350,3 +1350,64 @@ TEST(bbs_active_matches_kept, "ZTC-BBS-028", "An active match is never evicted: 
 	CHECK(id == (uint32_t)bbs::MAX_CHESS_MATCHES + 1);
 	CHECK(!store.getChessMatch(3, done));
 }
+
+namespace {
+/* users.dat record of schema 2 (phase 1), before doors_score. */
+struct UserRecordV2 {
+	uint8_t valid;
+	uint8_t flags;
+	uint8_t lang;
+	uint8_t reserved;
+	uint8_t pubkey[32];
+	char handle[bbs::HANDLE_MAX + 1];
+	char bio[bbs::BIO_MAX + 1];
+	uint32_t last_seen;
+	uint32_t last_notify;
+	uint16_t chess_elo;
+	uint16_t checkers_elo;
+};
+}  // namespace
+
+TEST(bbs_users_migrated, "ZTC-BBS-029", "A schema-2 users.dat with shorter records is migrated, keeping bans and ratings")
+{
+	static_assert(sizeof(UserRecordV2) < sizeof(bbs::UserRecord), "UserRecord grew");
+	MemBackend backend;
+	{
+		bbs::BbsStore store;
+		CHECK(store.begin(&backend, bbs::LANG_EN));
+	}
+
+	UserRecordV2 old[2];
+	memset(old, 0, sizeof(old));
+	old[0].valid = 1;
+	old[0].flags = bbs::USER_FLAG_BANNED;
+	makePub(0x91, old[0].pubkey);
+	strcpy(old[0].handle, "mallory");
+	old[0].chess_elo = 1350;
+	old[0].checkers_elo = 1100;
+	bbs::FileHeader hdr{};
+	hdr.magic = bbs::BbsStore::FILE_MAGIC;
+	hdr.version = 2;
+	hdr.record_size = sizeof(UserRecordV2);
+	hdr.count = 2;
+	hdr.next_id = 1;
+	CHECK(backend.replaceFile("users.dat", &hdr, sizeof(hdr), old, sizeof(old)));
+
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	int idx = store.findUserByPubKey(old[0].pubkey);
+	CHECK(idx >= 0);
+	const bbs::UserRecord* u = store.getUser(idx);
+	CHECK(u && u->isBanned() && std::string(u->handle) == "mallory");
+	CHECK(u->chess_elo == 1350 && u->checkers_elo == 1100 && u->doors_score == 0);
+
+	bbs::FileHeader now{};
+	CHECK(backend.readFile("users.dat", 0, &now, sizeof(now), nullptr));
+	CHECK(now.version == bbs::BbsStore::SCHEMA_VERSION && now.record_size == sizeof(bbs::UserRecord));
+
+	hdr.record_size = sizeof(bbs::UserRecord) + 4;
+	backend.files.erase("users.dat");
+	CHECK(backend.replaceFile("users.dat", &hdr, sizeof(hdr), nullptr, 0));
+	bbs::BbsStore refused;
+	CHECK(!refused.begin(&backend, bbs::LANG_EN));
+}
