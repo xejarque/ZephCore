@@ -493,12 +493,12 @@ bool RepeaterMesh::bbsFeedsHandleCommand(bool get, const char *name, const char 
 	}
 
 	if (strcmp(name, "feed.interval") == 0) {
-		uint32_t mins = (uint32_t)strtoul(val, nullptr, 10);
-		if (mins < 10 || mins > 1440) {
+		uint16_t mins = 0;
+		if (!bbs::parseFeedInterval(val, mins)) {
 			snprintf(reply, cap, "Error: interval range 10-1440 min");
 			return true;
 		}
-		_prefs.bbs.feed_interval_min = (uint16_t)mins;
+		_prefs.bbs.feed_interval_min = mins;
 		if (!savePrefs()) {
 			snprintf(reply, cap, "Error: failed to save prefs");
 			return true;

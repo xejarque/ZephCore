@@ -87,6 +87,8 @@ inline StationUse stationUse(bool enabled, bool has_ssid, bool started, bool own
 	return (enabled && has_ssid) ? StationUse::Start : StationUse::Idle;
 }
 
+/* Minutes between polls, 10..1440, as digits only. */
+bool parseFeedInterval(const char* s, uint16_t& minutes);
 bool parseHttpUrl(const char* url, ParsedUrl& out);
 /* Where the body of the HTTP response in buf[0, len) starts and how long it is:
  * false unless the status line is HTTP/1.0 or HTTP/1.1 with code 200 and a blank

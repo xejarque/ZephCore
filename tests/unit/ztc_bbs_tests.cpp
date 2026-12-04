@@ -2104,3 +2104,15 @@ TEST(bbs_feeds_text_clean, "ZTC-BBS-049", "Feed text loses every control charact
 		}
 	}
 }
+
+TEST(bbs_feeds_interval_parse, "ZTC-BBS-050", "A feed interval is 10-1440 digits only: trailing text, signs and overflow are refused")
+{
+	uint16_t m = 0;
+	CHECK(bbs::parseFeedInterval("15", m) && m == 15);
+	CHECK(bbs::parseFeedInterval("1440", m) && m == 1440);
+	const char *bad[] = {"15abc", "9", "1441", "-15", "+15", " 15", "", "4294967311", "15 "};
+	for (const char *s : bad) {
+		m = 7;
+		CHECK(!bbs::parseFeedInterval(s, m) && m == 7);
+	}
+}

@@ -267,6 +267,14 @@ void sanitize(FeedCache& c)
 	}
 }
 
+bool parseFeedInterval(const char* s, uint16_t& minutes)
+{
+	uint32_t v = 0;
+	if (!parseU32(s, v) || v < 10 || v > 1440) return false;
+	minutes = (uint16_t)v;
+	return true;
+}
+
 bool parseHttpUrl(const char* url, ParsedUrl& out)
 {
 	memset(&out, 0, sizeof(out));
