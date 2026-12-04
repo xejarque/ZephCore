@@ -173,7 +173,31 @@ void stripTextBbs(char* out, size_t cap, int n)
 	out[len] = '\0';
 }
 
+template <size_t N>
+void terminate(char (&s)[N])
+{
+	s[N - 1] = '\0';
+}
+
 }  // namespace
+
+void sanitize(FeedCache& c)
+{
+	c.weather.valid = c.weather.valid ? 1 : 0;
+	terminate(c.weather.location);
+	c.solar.valid = c.solar.valid ? 1 : 0;
+	terminate(c.solar.xray);
+	terminate(c.solar.band_80m_40m);
+	terminate(c.solar.band_20m_17m);
+	terminate(c.solar.band_15m_10m);
+	c.rss.valid = c.rss.valid ? 1 : 0;
+	if (c.rss.count > MAX_RSS_ITEMS) c.rss.count = MAX_RSS_ITEMS;
+	terminate(c.rss.source);
+	for (RssItem& it : c.rss.items) {
+		terminate(it.title);
+		terminate(it.pub_date);
+	}
+}
 
 bool parseHttpUrl(const char* url, ParsedUrl& out)
 {

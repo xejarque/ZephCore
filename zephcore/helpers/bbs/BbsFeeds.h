@@ -64,6 +64,10 @@ struct FeedCache {
 	void clear() { memset(this, 0, sizeof(*this)); }
 };
 
+/* Bounds what a cache read from flash can make the formatters read: valid flags
+ * 0/1, the RSS count within MAX_RSS_ITEMS, every string NUL-terminated. */
+void sanitize(FeedCache& c);
+
 struct ParsedUrl {
 	bool tls;
 	uint16_t port;

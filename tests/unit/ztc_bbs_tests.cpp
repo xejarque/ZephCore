@@ -1929,3 +1929,40 @@ TEST(bbs_feeds_stale_wall_clock, "ZTC-BBS-043", "A feed stamped with the node's 
 	bbs::formatWeatherB1(wf, stamp + bbs::FEED_STALE_SECS, out, sizeof(out));
 	CHECK(std::string(out).find("old=1") != std::string::npos);
 }
+
+TEST(bbs_feeds_cache_sanitized, "ZTC-BBS-044", "A feed cache read from flash has its RSS count bounded and every string terminated")
+{
+	MemBackend backend;
+	bbs::FeedCache bad;
+	memset(&bad, 'A', sizeof(bad));
+	bad.weather.valid = 7;
+	bad.solar.valid = 1;
+	bad.rss.valid = 1;
+	bad.rss.count = 200;
+	bad.weather.updated_at = bad.solar.updated_at = bad.rss.updated_at = 1000;
+	bbs::FileHeader hdr{};
+	hdr.magic = bbs::BbsStore::FILE_MAGIC;
+	hdr.version = bbs::BbsStore::SCHEMA_VERSION;
+	hdr.record_size = sizeof(bbs::FeedCache);
+	hdr.count = 1;
+	CHECK(backend.replaceFile("feeds/cache.dat", &hdr, sizeof(hdr), &bad, sizeof(bad)));
+
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	const bbs::FeedCache &fc = store.feeds();
+	CHECK(fc.rss.count == bbs::MAX_RSS_ITEMS);
+	CHECK(fc.weather.valid == 1);
+	CHECK(strlen(fc.weather.location) == sizeof(fc.weather.location) - 1);
+	CHECK(strlen(fc.solar.band_15m_10m) == sizeof(fc.solar.band_15m_10m) - 1);
+	CHECK(strlen(fc.rss.source) == sizeof(fc.rss.source) - 1);
+	for (const bbs::RssItem &it : fc.rss.items) {
+		CHECK(strlen(it.title) == sizeof(it.title) - 1);
+		CHECK(strlen(it.pub_date) == sizeof(it.pub_date) - 1);
+	}
+	char out[160] = "";
+	int tot = 0;
+	bbs::formatNewsText(fc.rss, bbs::LANG_EN, 2000, 99, out, sizeof(out), tot);
+	CHECK(tot == 3 && strlen(out) <= 150);
+	bbs::formatSolarB1(fc.solar, 2000, out, sizeof(out));
+	CHECK(strlen(out) < sizeof(out));
+}

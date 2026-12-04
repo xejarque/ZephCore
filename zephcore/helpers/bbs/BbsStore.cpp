@@ -1704,6 +1704,7 @@ void BbsStore::loadFeeds()
 	}
 	FeedCache tmp;
 	if (_backend->readFile(FEEDS_PATH, sizeof(hdr), &tmp, sizeof(tmp), &n) && n == sizeof(tmp)) {
+		sanitize(tmp);
 		_feeds = tmp;
 	}
 }
