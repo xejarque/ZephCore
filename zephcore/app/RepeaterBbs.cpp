@@ -1135,12 +1135,17 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 
 	if (strcmp(name, "media.del") == 0) {
 		uint32_t id = 0;
+		bbs::MediaRecord rec;
 		if (!_bbs_running) {
 			snprintf(reply, cap, "Error: bbs is off");
 		} else if (!bbs::parseU32(val, id)) {
 			snprintf(reply, cap, "Error: expected <id>");
+		} else if (!_bbs_store.getMedia(id, rec)) {
+			snprintf(reply, cap, "Error: media not found");
+		} else if (!_bbs_store.deleteMedia(id)) {
+			snprintf(reply, cap, "Error: failed to save media index");
 		} else {
-			snprintf(reply, cap, _bbs_store.deleteMedia(id) ? "OK - media deleted" : "Error: media not found");
+			snprintf(reply, cap, "OK - media deleted");
 		}
 		return true;
 	}

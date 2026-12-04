@@ -1768,6 +1768,11 @@ bool BbsStore::updateFeeds(const WeatherFeed* w, const SolarFeed* s, const RssFe
 
 /* ── Rich media ─────────────────────────────────────────────────────── */
 
+static void mediaPath(uint32_t id, char* out, size_t cap)
+{
+	snprintf(out, cap, "media/m_%u.bin", (unsigned)id);
+}
+
 bool BbsStore::saveMedia()
 {
 	return saveArrayFile(_backend, MEDIA_INDEX_PATH, _media, MAX_MEDIA_ITEMS, _next_media_id);
@@ -1835,7 +1840,7 @@ bool BbsStore::readMediaChunk(uint32_t id, uint16_t chunk_idx_0based, uint8_t* o
 	if (want > MEDIA_CHUNK_BYTES) want = MEDIA_CHUNK_BYTES;
 
 	char path[32];
-	snprintf(path, sizeof(path), "media/m_%u.bin", (unsigned)id);
+	mediaPath(id, path, sizeof(path));
 	size_t got = 0;
 	if (!_backend->readFile(path, ofs, out, want, &got) || got != want) {
 		return false;
@@ -1849,11 +1854,15 @@ bool BbsStore::deleteMedia(uint32_t id)
 	if (!_backend) return false;
 	for (int i = 0; i < MAX_MEDIA_ITEMS; i++) {
 		if (_media[i].valid && _media[i].id == id) {
+			const MediaRecord removed = _media[i];
 			_media[i].clear();
+			if (!saveMedia()) {
+				_media[i] = removed;
+				return false;
+			}
 			char path[32];
-			snprintf(path, sizeof(path), "media/m_%u.bin", (unsigned)id);
+			mediaPath(id, path, sizeof(path));
 			_backend->removeFile(path);
-			saveMedia();
 			return true;
 		}
 	}
@@ -1969,14 +1978,14 @@ uint32_t BbsStore::commitMediaUpload(int slot, const uint8_t* author_pub, uint32
 	}
 	if (dst_slot < 0) {
 		dst_slot = oldest;
-		char old_path[32];
-		snprintf(old_path, sizeof(old_path), "media/m_%u.bin", (unsigned)_media[dst_slot].id);
-		_backend->removeFile(old_path);
 	}
 
-	uint32_t new_id = _next_media_id++;
+	/* The new file and the index are in place before the evicted file goes, so a
+	 * failure or a power cut leaves at worst an unlisted file, never a listed one missing. */
+	const MediaRecord evicted = _media[dst_slot];
+	const uint32_t new_id = _next_media_id;
 	char final_path[32];
-	snprintf(final_path, sizeof(final_path), "media/m_%u.bin", (unsigned)new_id);
+	mediaPath(new_id, final_path, sizeof(final_path));
 	if (!_backend->renameFile(tmp, final_path)) {
 		err_code = -1;
 		return 0;
@@ -1994,9 +2003,20 @@ uint32_t BbsStore::commitMediaUpload(int slot, const uint8_t* author_pub, uint32
 	memcpy(rec.author_pub, u.author_pub, PUBKEY_LEN);
 	safeCopy(rec.author_name, sizeof(rec.author_name), u.author_name);
 	safeCopy(rec.title, sizeof(rec.title), u.title);
-	saveMedia();
-
+	_next_media_id = new_id + 1;
 	u.clear();
+	if (!saveMedia()) {
+		_media[dst_slot] = evicted;
+		_next_media_id = new_id;
+		_backend->removeFile(final_path);
+		err_code = -1;
+		return 0;
+	}
+	if (evicted.valid) {
+		char old_path[32];
+		mediaPath(evicted.id, old_path, sizeof(old_path));
+		_backend->removeFile(old_path);
+	}
 	err_code = 0;
 	return new_id;
 }

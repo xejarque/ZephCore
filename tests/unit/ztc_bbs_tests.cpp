@@ -49,9 +49,12 @@ public:
 
 	std::map<std::string, int> writes;
 
+	std::string fail_path;
+
 	bool replaceFile(const char *rel_path, const void *head, size_t head_len,
 			 const void *body, size_t body_len) override
 	{
+		if (fail_path == rel_path) return false;
 		writes[rel_path]++;
 		std::vector<uint8_t> buf((const uint8_t *)head, (const uint8_t *)head + head_len);
 		if (body_len > 0) buf.insert(buf.end(), (const uint8_t *)body, (const uint8_t *)body + body_len);
@@ -63,6 +66,7 @@ public:
 
 	bool writeFileAt(const char *rel_path, uint32_t offset, const void *data, size_t len) override
 	{
+		if (fail_path == rel_path) return false;
 		writes_at[rel_path]++;
 		auto &buf = files[rel_path];
 		if ((size_t)offset + len > buf.size()) {
@@ -80,7 +84,7 @@ public:
 	bool renameFile(const char *from, const char *to) override
 	{
 		auto it = files.find(from);
-		if (it == files.end()) return false;
+		if (it == files.end() || fail_path == to) return false;
 		renames++;
 		files[to] = std::move(it->second);
 		files.erase(from);
@@ -2184,6 +2188,24 @@ TEST(bbs_help_keeps_doors, "ZTC-BBS-052", "The help lists the door shortcuts in 
 	}
 }
 
+/* Uploads data in one go; returns the new id, 0 with the reason in ec. */
+static uint32_t putMedia(bbs::BbsStore &store, const uint8_t *pub, const uint8_t *data, size_t len,
+			 uint32_t now, int &ec)
+{
+	ec = -1;
+	const int slot = store.beginMediaUpload(pub, "user", bbs::MEDIA_IMAGE, (uint16_t)len,
+						bbs::crc16Ccitt(data, len), "Item", now);
+	if (slot < 0) {
+		ec = slot;
+		return 0;
+	}
+	for (size_t ofs = 0, ch = 0; ofs < len; ofs += bbs::MEDIA_CHUNK_BYTES, ch++) {
+		const size_t n = (len - ofs > bbs::MEDIA_CHUNK_BYTES) ? bbs::MEDIA_CHUNK_BYTES : len - ofs;
+		if (!store.putMediaChunk(slot, pub, (uint16_t)ch, data + ofs, n)) return 0;
+	}
+	return store.commitMediaUpload(slot, pub, now, ec);
+}
+
 TEST(bbs_media_codec, "ZTC-BBS-053", "BbsMedia CRC-16/CCITT, Base64 encode/decode, and kind parsing handle edge cases safely")
 {
 	const char *vec = "123456789";
@@ -2506,4 +2528,57 @@ TEST(bbs_media_commit_rename, "ZTC-BBS-061", "A finished upload is moved into pl
 	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
 	CHECK(store.putMediaChunk(slot, alice, 0, payload, 4));
 	CHECK(backend.fileSize(tmp) == 4);
+}
+
+TEST(bbs_media_commit_io_failure, "ZTC-BBS-062", "A media commit or delete whose index write fails changes nothing: every listed item keeps its file and the id is not used up")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	const uint8_t data[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+	uint8_t pub[32];
+	int ec = 0;
+	for (int n = 0; n < bbs::MAX_MEDIA_ITEMS - 1; n++) {
+		makePub((uint8_t)(0x10 + n), pub);
+		CHECK(putMedia(store, pub, data, sizeof(data), 100 + n, ec) == (uint32_t)(2 + n));
+	}
+	CHECK(store.countMedia() == bbs::MAX_MEDIA_ITEMS);
+
+	auto allListedHaveFiles = [&]() {
+		int pg = 1, tot = 0, tpg = 0;
+		bbs::MediaRecord items[bbs::MAX_MEDIA_ITEMS];
+		const int got = store.listMediaPage(pg, bbs::MAX_MEDIA_ITEMS, items, tot, tpg);
+		for (int i = 0; i < got; i++) {
+			char path[32];
+			snprintf(path, sizeof(path), "media/m_%u.bin", (unsigned)items[i].id);
+			if (!backend.exists(path)) return false;
+		}
+		return got == tot;
+	};
+
+	makePub(0x10, pub);
+	backend.fail_path = "media/index.dat";
+	CHECK(putMedia(store, pub, data, sizeof(data), 200, ec) == 0 && ec == -1);
+	CHECK(store.countMedia() == bbs::MAX_MEDIA_ITEMS);
+	CHECK(allListedHaveFiles());
+	CHECK(!backend.exists("media/m_17.bin"));
+	CHECK(!store.deleteMedia(5));
+	bbs::MediaRecord rec{};
+	CHECK(store.getMedia(5, rec) && backend.exists("media/m_5.bin"));
+
+	backend.fail_path = "media/m_17.bin";
+	CHECK(putMedia(store, pub, data, sizeof(data), 201, ec) == 0 && ec == -1);
+	CHECK(store.countMedia() == bbs::MAX_MEDIA_ITEMS && allListedHaveFiles());
+
+	backend.fail_path.clear();
+	CHECK(putMedia(store, pub, data, sizeof(data), 202, ec) == 17 && ec == 0);
+	CHECK(store.countMedia() == bbs::MAX_MEDIA_ITEMS && allListedHaveFiles());
+	int files = 0;
+	for (const auto &kv : backend.files) files += kv.first.rfind("media/m_", 0) == 0 ? 1 : 0;
+	CHECK(files == bbs::MAX_MEDIA_ITEMS);
+
+	bbs::BbsStore reloaded;
+	CHECK(reloaded.begin(&backend, bbs::LANG_EN));
+	CHECK(reloaded.getMedia(17, rec));
+	CHECK(reloaded.deleteMedia(17) && !backend.exists("media/m_17.bin"));
 }

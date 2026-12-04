@@ -2310,7 +2310,10 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "FORBIDDEN");
 			return;
 		}
-		_store->deleteMedia(id);
+		if (!_store->deleteMedia(id)) {
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "IO_ERR");
+			return;
+		}
 		formatB1Reply(reply, cap, "OK", seq, 1, 1, "deleted");
 		return;
 	}
