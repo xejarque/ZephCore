@@ -59,6 +59,13 @@ Two existing mechanisms shape the design:
   `GAME_MOVE`, so a busy bot or a reboot never leaves a match stuck. When `ZephyrWiFiStation` is available, an optional
   background worker polls Open-Meteo, NOAA/HamQSL solar data, and RSS feeds into `/bbs/feeds/`, degrading cleanly to
   cached or off-grid operation.
+- **Feeds over unverified TLS**: HTTPS feeds set `TLS_PEER_VERIFY_NONE`, as the uplink's MQTT does. The node has no
+  CA store and the feeds are public data, so TLS gives privacy on the WiFi but no authenticity: whoever controls the
+  network can serve false weather, solar data or headlines, which the BBS then relays over LoRa. Replies carry the
+  mark (`verified=0` in `@B1:FEEDS`, `tls=unverified` in `mc.bbs.feed.status`). Records are capped at
+  `MBEDTLS_SSL_MAX_CONTENT_LEN=4096`: the client asks for a 4 KB maximum fragment (RFC 6066, on by default in
+  Zephyr); a server that ignores it and sends a larger record fails that feed. The handshake runs on the feeds
+  thread, whose stack is 8 KB.
 - **Companion dual-BLE modem channel**: Opt-in only, by building with `boards/common/bbs_modem.conf`
   (`CONFIG_ZEPHCORE_COMPANION_BBS_BLE=y`, `CONFIG_BT_MAX_CONN=2`; the symbol needs a second link and has no
   devicetree gate, since the modem uses no `bbs` storage). It adds a secondary GATT BBS-modem service (bumping `ZEPHCORE_GATT_LAYOUT_VERSION` for automatic Service Changed),

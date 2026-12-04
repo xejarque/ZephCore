@@ -558,7 +558,7 @@ void formatFeedsSummaryB1(const FeedCache& c, uint32_t now, char* out, size_t ca
 {
 	if (!out || cap == 0) return;
 	snprintf(out, cap,
-		 "wx=%u;wx_old=%u;sol=%u;sol_old=%u;rss=%u;rss_n=%u;rss_old=%u",
+		 "wx=%u;wx_old=%u;sol=%u;sol_old=%u;rss=%u;rss_n=%u;rss_old=%u;verified=0",
 		 (unsigned)c.weather.valid,
 		 (unsigned)isStale(c.weather.updated_at, now),
 		 (unsigned)c.solar.valid,

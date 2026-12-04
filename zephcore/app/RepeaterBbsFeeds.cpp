@@ -22,7 +22,8 @@
 
 LOG_MODULE_REGISTER(zephcore_bbs_feeds, CONFIG_ZEPHCORE_MAIN_LOG_LEVEL);
 
-#define FEEDS_STACK_SIZE 4096
+/* The TLS handshake runs on this thread (zsock_connect). */
+#define FEEDS_STACK_SIZE 8192
 /* Status line, headers and body share it; the body is cut where it fills up. */
 #define FEEDS_HTTP_BUF_SIZE 4096
 #define FEEDS_SOCK_TIMEOUT_SEC 10
@@ -109,6 +110,7 @@ static bool httpGetBody(const char *url, char *body_out, size_t body_cap, size_t
 	zsock_setsockopt(sock, ZSOCK_SOL_SOCKET, ZSOCK_SO_SNDTIMEO, &tv, sizeof(tv));
 
 	if (proto == NET_IPPROTO_TLS_1_2) {
+		/* No CA store on the node: encrypted, server not authenticated (ztc ADR 0032). */
 		int verify = ZSOCK_TLS_PEER_VERIFY_NONE;
 		zsock_setsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_PEER_VERIFY, &verify, sizeof(verify));
 		zsock_setsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_HOSTNAME, pu.host, strlen(pu.host));
@@ -387,7 +389,7 @@ bool RepeaterMesh::bbsFeedsTriggerSync()
 void RepeaterMesh::bbsFeedsFormatStatus(char *out, size_t cap) const
 {
 	const bbs::FeedCache &fc = _bbs_store.feeds();
-	snprintf(out, cap, "> feeds=%s wifi=%s%s wx=%u sol=%u rss=%u last=%u err=%d",
+	snprintf(out, cap, "> feeds=%s wifi=%s%s wx=%u sol=%u rss=%u last=%u err=%d tls=unverified",
 		 _prefs.bbs.feeds_enabled ? "on" : "off",
 		 zc_wifi_station_is_connected() ? "up" : "down",
 		 bbsFeedsWifiShared() ? "(uplink)" : "",

@@ -169,7 +169,7 @@ inline constexpr Help kHelp[] = {
 	{"mc.bbs.advert.zerohop", "Send a direct advert for the BBS.", Mode::Action, "bbs.advert"},
 	{"mc.bbs.stats", "BBS storage and usage statistics.", Mode::Report},
 #ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
-	{"mc.bbs.feeds", "on|off. Enable WiFi BBS feeds.", Mode::Setting},
+	{"mc.bbs.feeds", "on|off. WiFi feeds; HTTPS server not verified.", Mode::Setting},
 	{"mc.bbs.feed.interval", "<10-1440> min. Feed poll interval.", Mode::Setting},
 	{"mc.bbs.feed.ssid", "<ssid>|clear. WiFi SSID for BBS feeds.", Mode::Setting},
 	{"mc.bbs.feed.psk", "<psk>|clear. WiFi PSK for BBS feeds.", Mode::Setting},

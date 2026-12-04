@@ -1989,3 +1989,15 @@ TEST(bbs_feeds_http_200_only, "ZTC-BBS-045", "Only an HTTP/1.x 200 response with
 		CHECK(!bbs::httpBody(r, strlen(r), off, len));
 	}
 }
+
+TEST(bbs_feeds_unverified_mark, "ZTC-BBS-046", "The B1 feed summary says the feeds came over an unverified server")
+{
+	bbs::FeedCache c;
+	c.clear();
+	char out[136] = "";
+	bbs::formatFeedsSummaryB1(c, 1000, out, sizeof(out));
+	CHECK(std::string(out).find(";verified=0") != std::string::npos);
+	char help[161] = "";
+	CHECK(zcmd::helpReply("help mc.bbs.feeds", true, help, sizeof(help), false));
+	CHECK(std::string(help).find("not verified") != std::string::npos);
+}
