@@ -78,20 +78,6 @@ void formatB1Reply(char* reply, size_t cap, const char* status, const char* seq,
 	finishReply(reply, c, n < 0 ? 0 : (size_t)n);
 }
 
-void stripNewlinesForField(const char* in, char* out, size_t cap)
-{
-	if (!out || cap == 0) return;
-	size_t w = 0;
-	for (size_t i = 0; in && in[i] && w + 1 < cap; i++) {
-		char ch = in[i];
-		if (ch == '\r' || ch == '\n' || ch == '|') {
-			ch = ' ';
-		}
-		out[w++] = ch;
-	}
-	out[w] = '\0';
-}
-
 }  // namespace
 
 BbsEngine::BbsEngine()
@@ -380,10 +366,7 @@ void BbsEngine::renderBoards(Session& s, const UserRecord& u, char* reply, size_
 		char line[32];
 		int l = snprintf(line, sizeof(line), "%u.%s(%u) ",
 				 (unsigned)b->id, b->name, (unsigned)b->post_count);
-		if (l > 0 && used + (size_t)l < cap) {
-			memcpy(reply + used, line, (size_t)l);
-			used += (size_t)l;
-		}
+		appendItem(reply, cap, used, line, l, sizeof(line));
 	}
 	finishReply(reply, cap, used);
 }
@@ -419,16 +402,15 @@ void BbsEngine::renderBoardPosts(Session& s, const UserRecord& u, uint8_t board_
 	used = n < 0 ? 0 : (size_t)n;
 
 	for (int i = 0; i < got; i++) {
-		char line[72];
-		int l = snprintf(line, sizeof(line), "%s#%u @%s: %.40s\n",
+		char text[41];
+		copyText(posts[i].text, text, sizeof(text));
+		char line[80];
+		int l = snprintf(line, sizeof(line), "%s#%u @%s: %s\n",
 				 posts[i].pinned ? "*" : "",
 				 (unsigned)posts[i].seq,
 				 posts[i].author_name,
-				 posts[i].text);
-		if (l > 0 && used + (size_t)l < cap) {
-			memcpy(reply + used, line, (size_t)l);
-			used += (size_t)l;
-		}
+				 text);
+		appendItem(reply, cap, used, line, l, sizeof(line));
 	}
 	finishReply(reply, cap, used);
 }
@@ -452,16 +434,15 @@ void BbsEngine::renderInbox(Session& s, const UserRecord& u, uint16_t page, char
 	int n = snprintf(reply, cap, "Mail %d/%d (/mread #):\n", (int)page, total_pages);
 	size_t used = n < 0 ? 0 : (size_t)n;
 	for (int i = 0; i < got; i++) {
-		char line[72];
-		int l = snprintf(line, sizeof(line), "#%u%s @%s: %.36s\n",
+		char text[37];
+		copyText(mail[i].text, text, sizeof(text));
+		char line[76];
+		int l = snprintf(line, sizeof(line), "#%u%s @%s: %s\n",
 				 (unsigned)mail[i].id,
 				 mail[i].unread ? "*" : "",
 				 mail[i].from_name,
-				 mail[i].text);
-		if (l > 0 && used + (size_t)l < cap) {
-			memcpy(reply + used, line, (size_t)l);
-			used += (size_t)l;
-		}
+				 text);
+		appendItem(reply, cap, used, line, l, sizeof(line));
 	}
 	finishReply(reply, cap, used);
 }
@@ -516,12 +497,11 @@ void BbsEngine::renderWall(Session& s, const UserRecord& u, uint16_t page, char*
 	int n = snprintf(reply, cap, "Wall %d/%d (/wall txt, /polls):\n", (int)page, total_pages);
 	size_t used = n < 0 ? 0 : (size_t)n;
 	for (int i = 0; i < got; i++) {
-		char line[68];
-		int l = snprintf(line, sizeof(line), "@%s: %.40s\n", entries[i].author_name, entries[i].text);
-		if (l > 0 && used + (size_t)l < cap) {
-			memcpy(reply + used, line, (size_t)l);
-			used += (size_t)l;
-		}
+		char text[41];
+		copyText(entries[i].text, text, sizeof(text));
+		char line[64];
+		int l = snprintf(line, sizeof(line), "@%s: %s\n", entries[i].author_name, text);
+		appendItem(reply, cap, used, line, l, sizeof(line));
 	}
 	finishReply(reply, cap, used);
 }
@@ -536,16 +516,15 @@ void BbsEngine::renderPolls(Session& s, const UserRecord& u, char* reply, size_t
 	}
 	/* Show latest poll concisely in 1 packet. */
 	const PollRecord& p = *latest;
-	int n = snprintf(reply, cap, "Poll #%u: %.56s\n", (unsigned)p.id, p.question);
+	char question[57];
+	copyText(p.question, question, sizeof(question));
+	int n = snprintf(reply, cap, "Poll #%u: %s\n", (unsigned)p.id, question);
 	size_t used = n < 0 ? 0 : (size_t)n;
 	for (uint8_t i = 0; i < p.option_count; i++) {
 		char opt[36];
 		int l = snprintf(opt, sizeof(opt), "%u)%s(%u) ",
 				 (unsigned)(i + 1), p.options[i].label, (unsigned)p.options[i].votes);
-		if (l > 0 && used + (size_t)l < cap) {
-			memcpy(reply + used, opt, (size_t)l);
-			used += (size_t)l;
-		}
+		appendItem(reply, cap, used, opt, l, sizeof(opt));
 	}
 	finishReply(reply, cap, used);
 }
@@ -565,10 +544,7 @@ void BbsEngine::renderBulletins(Session& s, const UserRecord& u, char* reply, si
 		char line[36];
 		const BulletinRecord* b = _store->bulletinAt(i);
 		int l = snprintf(line, sizeof(line), "%u.%s ", (unsigned)b->id, b->title);
-		if (l > 0 && used + (size_t)l < cap) {
-			memcpy(reply + used, line, (size_t)l);
-			used += (size_t)l;
-		}
+		appendItem(reply, cap, used, line, l, sizeof(line));
 	}
 	finishReply(reply, cap, used);
 }
@@ -596,10 +572,7 @@ void BbsEngine::renderWho(Session& s, const UserRecord& u, uint16_t page, char* 
 		char line[40];
 		int l = snprintf(line, sizeof(line), "@%s%s ",
 				 rec->handle, rec->isSysOp() ? "*" : "");
-		if (l > 0 && used + (size_t)l < cap) {
-			memcpy(reply + used, line, (size_t)l);
-			used += (size_t)l;
-		}
+		appendItem(reply, cap, used, line, l, sizeof(line));
 	}
 	finishReply(reply, cap, used);
 }
@@ -1107,7 +1080,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		s.mode = MODE_CLIENT_B1;
 		uint16_t unread = _store->countUnreadMail(u.pubkey);
 		char motd_clean[48];
-		stripNewlinesForField(_cfg->motd, motd_clean, sizeof(motd_clean));
+		copyField(_cfg->motd, motd_clean, sizeof(motd_clean));
 		char payload[128];
 		snprintf(payload, sizeof(payload), "v=1;lang=%s;acc=%s;mail=%u;b=%d;n=%s;m=%s",
 			 langName(u.lang), accessName(_cfg->access), (unsigned)unread,
@@ -1142,14 +1115,13 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			for (int i = 0; i < MAX_BOARDS; i++) {
 				const BoardMeta* b = _store->getBoard(i);
 				if (!b) continue;
+				char name[HANDLE_MAX + 1];
+				copyField(b->name, name, sizeof(name));
 				char item[32];
 				int l = snprintf(item, sizeof(item), "%s%u:%s:%u",
-						 used ? "|" : "", (unsigned)b->id, b->name,
+						 used ? "|" : "", (unsigned)b->id, name,
 						 (unsigned)b->post_count);
-				if (l > 0 && used + (size_t)l < sizeof(payload)) {
-					memcpy(payload + used, item, (size_t)l);
-					used += (size_t)l;
-				}
+				appendItem(payload, sizeof(payload), used, item, l, sizeof(item));
 			}
 			payload[used] = '\0';
 			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
@@ -1161,16 +1133,13 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			int got = _store->listInboxPage(u.pubkey, (int)pg, 2, mail, total, total_pages);
 			for (int i = 0; i < got; i++) {
 				char txt[32];
-				stripNewlinesForField(mail[i].text, txt, sizeof(txt));
+				copyField(mail[i].text, txt, sizeof(txt));
 				char item[64];
 				int l = snprintf(item, sizeof(item), "%s%u%s%s:%s",
 						 used ? "|" : "", (unsigned)mail[i].id,
 						 mail[i].unread ? "*" : "_",
 						 mail[i].from_name, txt);
-				if (l > 0 && used + (size_t)l < sizeof(payload)) {
-					memcpy(payload + used, item, (size_t)l);
-					used += (size_t)l;
-				}
+				appendItem(payload, sizeof(payload), used, item, l, sizeof(item));
 			}
 			payload[used] = '\0';
 			formatB1Reply(reply, cap, "OK", seq, (int)pg, total_pages, payload);
@@ -1186,10 +1155,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 				int l = snprintf(item, sizeof(item), "%s%s:%c",
 						 used ? "|" : "", rec->handle,
 						 rec->isSysOp() ? 's' : '-');
-				if (l > 0 && used + (size_t)l < sizeof(payload)) {
-					memcpy(payload + used, item, (size_t)l);
-					used += (size_t)l;
-				}
+				appendItem(payload, sizeof(payload), used, item, l, sizeof(item));
 			}
 			payload[used] = '\0';
 			formatB1Reply(reply, cap, "OK", seq, (int)pg, total_pages, payload);
@@ -1201,15 +1167,12 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			int got = _store->listWallPage((int)pg, 2, entries, total, total_pages);
 			for (int i = 0; i < got; i++) {
 				char txt[36];
-				stripNewlinesForField(entries[i].text, txt, sizeof(txt));
-				char item[64];
+				copyField(entries[i].text, txt, sizeof(txt));
+				char item[72];
 				int l = snprintf(item, sizeof(item), "%s%u@%s:%s",
 						 used ? "|" : "", (unsigned)entries[i].id,
 						 entries[i].author_name, txt);
-				if (l > 0 && used + (size_t)l < sizeof(payload)) {
-					memcpy(payload + used, item, (size_t)l);
-					used += (size_t)l;
-				}
+				appendItem(payload, sizeof(payload), used, item, l, sizeof(item));
 			}
 			payload[used] = '\0';
 			formatB1Reply(reply, cap, "OK", seq, (int)pg, total_pages, payload);
@@ -1224,18 +1187,17 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			const int cnt = _store->pollCount();
 			const PollRecord& pr = *latest;
 			char q[44];
-			stripNewlinesForField(pr.question, q, sizeof(q));
+			copyField(pr.question, q, sizeof(q));
 			int l = snprintf(payload, sizeof(payload), "%u:%s:", (unsigned)pr.id, q);
 			used = l > 0 ? (size_t)l : 0;
 			for (uint8_t i = 0; i < pr.option_count; i++) {
-				char opt[30];
+				char label[POLL_OPT_MAX + 1];
+				copyField(pr.options[i].label, label, sizeof(label));
+				char opt[40];
 				int ol = snprintf(opt, sizeof(opt), "%s%u=%s(%u)",
 						  i ? "," : "", (unsigned)(i + 1),
-						  pr.options[i].label, (unsigned)pr.options[i].votes);
-				if (ol > 0 && used + (size_t)ol < sizeof(payload)) {
-					memcpy(payload + used, opt, (size_t)ol);
-					used += (size_t)ol;
-				}
+						  label, (unsigned)pr.options[i].votes);
+				appendItem(payload, sizeof(payload), used, opt, ol, sizeof(opt));
 			}
 			payload[used] = '\0';
 			formatB1Reply(reply, cap, "OK", seq, 1, cnt, payload);
@@ -1245,13 +1207,13 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			const int cnt = _store->bulletinCount();
 			for (int i = 0; i < cnt; i++) {
 				const BulletinRecord* b = _store->bulletinAt(i);
-				char item[40];
+				char key[BULLETIN_KEY_MAX + 1], title[BULLETIN_TITLE_MAX + 1];
+				copyField(b->key, key, sizeof(key));
+				copyField(b->title, title, sizeof(title));
+				char item[48];
 				int l = snprintf(item, sizeof(item), "%s%u:%s:%s",
-						 used ? "|" : "", (unsigned)b->id, b->key, b->title);
-				if (l > 0 && used + (size_t)l < sizeof(payload)) {
-					memcpy(payload + used, item, (size_t)l);
-					used += (size_t)l;
-				}
+						 used ? "|" : "", (unsigned)b->id, key, title);
+				appendItem(payload, sizeof(payload), used, item, l, sizeof(item));
 			}
 			payload[used] = '\0';
 			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
@@ -1290,16 +1252,13 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			size_t used = 0;
 			for (int i = 0; i < got; i++) {
 				char txt[40];
-				stripNewlinesForField(posts[i].text, txt, sizeof(txt));
-				char item[68];
+				copyField(posts[i].text, txt, sizeof(txt));
+				char item[80];
 				int l = snprintf(item, sizeof(item), "%s%u%s@%s:%s",
 						 used ? "|" : "", (unsigned)posts[i].seq,
 						 posts[i].pinned ? "*" : "",
 						 posts[i].author_name, txt);
-				if (l > 0 && used + (size_t)l < sizeof(payload)) {
-					memcpy(payload + used, item, (size_t)l);
-					used += (size_t)l;
-				}
+				appendItem(payload, sizeof(payload), used, item, l, sizeof(item));
 			}
 			payload[used] = '\0';
 			formatB1Reply(reply, cap, "OK", seq, (int)sub, total_pages, payload);
@@ -1312,7 +1271,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 				return;
 			}
 			char txt[108];
-			stripNewlinesForField(m.text, txt, sizeof(txt));
+			copyField(m.text, txt, sizeof(txt));
 			char payload[136];
 			snprintf(payload, sizeof(payload), "%u@%s:%s", (unsigned)m.id, m.from_name, txt);
 			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
@@ -1325,10 +1284,11 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 				return;
 			}
-			char body[108];
-			stripNewlinesForField(bul->body, body, sizeof(body));
+			char title[BULLETIN_TITLE_MAX + 1], body[108];
+			copyField(bul->title, title, sizeof(title));
+			copyField(bul->body, body, sizeof(body));
 			char payload[136];
-			snprintf(payload, sizeof(payload), "%s:%s", bul->title, body);
+			snprintf(payload, sizeof(payload), "%s:%s", title, body);
 			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
 			return;
 		}

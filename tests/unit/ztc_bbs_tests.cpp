@@ -908,3 +908,48 @@ TEST(bbs_board_id_range, "ZTC-BBS-019", "Board and bulletin ids outside 1..255 n
 	eng.handleMessage(alice, "alice", 1004, "@B1:POST:3:257:wrapped", sampleNode(), false, reply, sizeof(reply), nev);
 	CHECK(std::string(reply) == "@B1:ERR:3:0/0:BAD_ARG");
 }
+
+TEST(bbs_b1_fields, "ZTC-BBS-020", "B1 fields never carry a separator and no text is cut inside a UTF-8 sequence")
+{
+	char out[8];
+	CHECK(bbs::copyField("a:b|c\r\nd", out, sizeof(out)) == 7 && std::string(out) == "a b c  ");
+	CHECK(bbs::copyText("abcde\xC3\xB1", out, sizeof(out)) == 7);
+	CHECK(bbs::copyText("abcdef\xC3\xB1", out, sizeof(out)) == 6 && std::string(out) == "abcdef");
+	CHECK(bbs::copyText("\xE2\x82\xAC\xE2\x82\xAC\xE2\x82\xAC", out, sizeof(out)) == 6);
+
+	char buf[16];
+	size_t used = 0;
+	char item[6];
+	int l = snprintf(item, sizeof(item), "%s", "abcdefgh");
+	bbs::appendItem(buf, sizeof(buf), used, item, l, sizeof(item));
+	CHECK(used == 0);
+	l = snprintf(item, sizeof(item), "%s", "abc");
+	bbs::appendItem(buf, sizeof(buf), used, item, l, sizeof(item));
+	CHECK(used == 3 && memcmp(buf, "abc", 3) == 0);
+
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	CHECK(store.setBulletin("k:ey", "Ti|tle:x", "bo:dy|z", 100));
+	const char *opts[] = {"y:es", "n|o"};
+	CHECK(store.createPoll("q", opts, 2, 100) != 0);
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t alice[32];
+	makePub(0xA9, alice);
+	char reply[256];
+	bbs::NotifyEvent nev;
+	eng.handleMessage(alice, "alice", 1000, "@B1:LIST:1:polls", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("1=y es(0),2=n o(0)") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1001, "@B1:LIST:2:bulletins", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find(":k ey:Ti tle x") != std::string::npos);
+	const bbs::BulletinRecord *b = store.getBulletinByKey("k:ey");
+	CHECK(b != nullptr);
+	char cmd[32];
+	snprintf(cmd, sizeof(cmd), "@B1:READ:3:bulletin:%u", (unsigned)b->id);
+	eng.handleMessage(alice, "alice", 1002, cmd, sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:OK:3:1/1:Ti tle x:bo dy z");
+}
