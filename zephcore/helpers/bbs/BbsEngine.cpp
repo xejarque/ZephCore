@@ -4,6 +4,7 @@
  */
 
 #include "BbsEngine.h"
+#include "BbsText.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,21 +26,6 @@ void finishReply(char* out, size_t cap, size_t len)
 	if (len > max_chars) len = max_chars;
 	size_t safe = zcmd::utf8Cut(out, len);
 	out[safe] = '\0';
-}
-
-bool parseU32(const char* s, uint32_t& out)
-{
-	if (!s || !isdigit((unsigned char)*s)) return false;
-	uint32_t v = 0;
-	while (*s && isdigit((unsigned char)*s)) {
-		uint32_t d = (uint32_t)(*s - '0');
-		if (v > (0xFFFFFFFFu - d) / 10u) return false;
-		v = v * 10u + d;
-		s++;
-	}
-	if (*s != '\0') return false;
-	out = v;
-	return true;
 }
 
 const char* nextToken(const char* s, char* tok, size_t cap)
@@ -644,18 +630,19 @@ bool BbsEngine::handleSysOpText(UserRecord& u, uint32_t now_secs, const char* ar
 		char btok[12], stok[12];
 		const char* r2 = nextToken(rest, btok, sizeof(btok));
 		nextToken(r2, stok, sizeof(stok));
-		uint32_t bid = 0, seq = 0;
-		if (!parseU32(btok, bid) || !parseU32(stok, seq) || bid > 255) {
+		uint8_t bid = 0;
+		uint32_t seq = 0;
+		if (!parseId8(btok, bid) || !parseU32(stok, seq)) {
 			safeFormat(reply, cap, tr(u.lang, STR_BAD_CMD));
 			return true;
 		}
 		if (strcmp(sub, "del") == 0) {
 			safeFormat(reply, cap,
-				   _store->deletePost((uint8_t)bid, seq) ? tr(u.lang, STR_SYSOP_OK)
+				   _store->deletePost(bid, seq) ? tr(u.lang, STR_SYSOP_OK)
 									 : tr(u.lang, STR_POST_ERR));
 		} else {
 			bool pinned = false;
-			if (_store->togglePin((uint8_t)bid, seq, pinned)) {
+			if (_store->togglePin(bid, seq, pinned)) {
 				int n = snprintf(reply, cap, "Pin #%u: %s", (unsigned)seq, pinned ? "ON" : "OFF");
 				finishReply(reply, cap, n < 0 ? 0 : (size_t)n);
 			} else {
@@ -794,12 +781,18 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 	/* Numeric choice inside root or board list */
 	uint32_t num = 0;
 	if (parseU32(input, num)) {
+		uint8_t id8 = 0;
+		const bool is_id = toId8(num, id8);
 		if (s.menu_state == MENU_BOARDS) {
-			renderBoardPosts(s, u, (uint8_t)num, 1, reply, cap);
+			if (is_id) {
+				renderBoardPosts(s, u, id8, 1, reply, cap);
+			} else {
+				safeFormat(reply, cap, tr(u.lang, STR_BAD_CMD));
+			}
 			return;
 		}
 		if (s.menu_state == MENU_INFO) {
-			const BulletinRecord* bul = _store->getBulletin((uint8_t)num);
+			const BulletinRecord* bul = is_id ? _store->getBulletin(id8) : nullptr;
 			if (bul) {
 				int n = snprintf(reply, cap, "[%s] %s", bul->title, bul->body);
 				finishReply(reply, cap, n < 0 ? 0 : (size_t)n);
@@ -830,13 +823,14 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		char btok[12], stok[12];
 		const char* r2 = nextToken(args ? args + 1 : "", btok, sizeof(btok));
 		nextToken(r2, stok, sizeof(stok));
-		uint32_t bid = 0, seq = 0;
-		if (!parseU32(btok, bid) || !parseU32(stok, seq) || bid > 255) {
+		uint8_t bid = 0;
+		uint32_t seq = 0;
+		if (!parseId8(btok, bid) || !parseU32(stok, seq)) {
 			safeFormat(reply, cap, tr(u.lang, STR_BAD_CMD));
 			return;
 		}
 		BoardPost p;
-		if (_store->getPost((uint8_t)bid, seq, p)) {
+		if (_store->getPost(bid, seq, p)) {
 			int n = snprintf(reply, cap, "#%u @%s: %s", (unsigned)p.seq, p.author_name, p.text);
 			finishReply(reply, cap, n < 0 ? 0 : (size_t)n);
 		} else {
@@ -849,13 +843,14 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		char btok[12], ptok[12];
 		const char* r2 = nextToken(args, btok, sizeof(btok));
 		nextToken(r2, ptok, sizeof(ptok));
-		uint32_t bid = 1, pg = 1;
-		if (btok[0] && !parseU32(btok, bid)) {
+		uint8_t bid = 1;
+		uint32_t pg = 1;
+		if (btok[0] && !parseId8(btok, bid)) {
 			safeFormat(reply, cap, tr(u.lang, STR_BAD_CMD));
 			return;
 		}
 		if (ptok[0]) parseU32(ptok, pg);
-		renderBoardPosts(s, u, (uint8_t)bid, (uint16_t)pg, reply, cap);
+		renderBoardPosts(s, u, bid, (uint16_t)pg, reply, cap);
 		return;
 	}
 	if (startsWithCi(input, "/post ")) {
@@ -865,13 +860,13 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		}
 		char btok[12];
 		const char* text = nextToken(input + 6, btok, sizeof(btok));
-		uint32_t bid = 0;
-		if (!parseU32(btok, bid) || bid > 255 || !text[0]) {
+		uint8_t bid = 0;
+		if (!parseId8(btok, bid) || !text[0]) {
 			safeFormat(reply, cap, tr(u.lang, STR_POST_ERR));
 			return;
 		}
 		bool ok = false;
-		uint32_t seq = _store->addPost((uint8_t)bid, u.pubkey, u.handle, text, now_secs, &ok);
+		uint32_t seq = _store->addPost(bid, u.pubkey, u.handle, text, now_secs, &ok);
 		if (ok) {
 			int n = snprintf(reply, cap, tr(u.lang, STR_POST_OK), (unsigned)seq);
 			finishReply(reply, cap, n < 0 ? 0 : (size_t)n);
@@ -990,9 +985,11 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 			renderBulletins(s, u, reply, cap);
 			return;
 		}
-		uint32_t bid = 0;
-		const BulletinRecord* bul = parseU32(arg, bid) ? _store->getBulletin((uint8_t)bid)
-							       : _store->getBulletinByKey(arg);
+		uint32_t num = 0;
+		uint8_t bid = 0;
+		const BulletinRecord* bul = !parseU32(arg, num)  ? _store->getBulletinByKey(arg)
+					    : toId8(num, bid)    ? _store->getBulletin(bid)
+								 : nullptr;
 		if (bul) {
 			int n = snprintf(reply, cap, "[%s] %s", bul->title, bul->body);
 			finishReply(reply, cap, n < 0 ? 0 : (size_t)n);
@@ -1283,7 +1280,12 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		if (strcmp(what, "board") == 0) {
 			BoardPost posts[2];
 			int total = 0, total_pages = 1;
-			int got = _store->listPostsPage((uint8_t)id, (int)sub, 2, posts, total, total_pages);
+			uint8_t board = 0;
+			if (!toId8(id, board)) {
+				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_ARG");
+				return;
+			}
+			int got = _store->listPostsPage(board, (int)sub, 2, posts, total, total_pages);
 			char payload[136] = "";
 			size_t used = 0;
 			for (int i = 0; i < got; i++) {
@@ -1317,7 +1319,8 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			return;
 		}
 		if (strcmp(what, "bulletin") == 0) {
-			const BulletinRecord* bul = _store->getBulletin((uint8_t)id);
+			uint8_t bid = 0;
+			const BulletinRecord* bul = toId8(id, bid) ? _store->getBulletin(bid) : nullptr;
 			if (!bul) {
 				formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_FOUND");
 				return;
@@ -1340,13 +1343,13 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		}
 		char bid_tok[12];
 		const char* text = nextColonField(p, bid_tok, sizeof(bid_tok));
-		uint32_t bid = 0;
-		if (!parseU32(bid_tok, bid) || bid > 255 || !text[0]) {
+		uint8_t bid = 0;
+		if (!parseId8(bid_tok, bid) || !text[0]) {
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_ARG");
 			return;
 		}
 		bool ok = false;
-		uint32_t pseq = _store->addPost((uint8_t)bid, u.pubkey, u.handle, text, now_secs, &ok);
+		uint32_t pseq = _store->addPost(bid, u.pubkey, u.handle, text, now_secs, &ok);
 		if (!ok) {
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "POST_ERR");
 			return;

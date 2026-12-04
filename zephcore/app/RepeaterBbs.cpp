@@ -13,6 +13,7 @@
 #include <helpers/AdvertDataHelpers.h>
 #include <helpers/TxtDataHelpers.h>
 #include <helpers/bbs/BbsLocation.h>
+#include <helpers/bbs/BbsText.h>
 #include <math.h>
 #include <mesh/Utils.h>
 #include <stdio.h>
@@ -897,9 +898,13 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 		}
 		char btok[12];
 		const char *txt = zcmd::splitValue(val, btok, sizeof(btok));
-		uint32_t bid = (uint32_t)strtoul(btok, nullptr, 10);
+		uint8_t bid = 0;
+		if (!bbs::parseId8(btok, bid)) {
+			snprintf(reply, cap, "Error: board id is 1-255");
+			return true;
+		}
 		bool ok = false;
-		uint32_t seq = _bbs_store.addPost((uint8_t)bid, _bbs_id.pub_key, bbs::SYSOP_AUTHOR,
+		uint32_t seq = _bbs_store.addPost(bid, _bbs_id.pub_key, bbs::SYSOP_AUTHOR,
 						  txt, getRTCClock()->getCurrentTime(), &ok);
 		snprintf(reply, cap, ok ? "OK - post #%u" : "Error: cannot post", (unsigned)seq);
 		return true;
@@ -929,9 +934,13 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 		}
 		char btok[12];
 		const char *stok = zcmd::splitValue(val, btok, sizeof(btok));
-		uint32_t bid = (uint32_t)strtoul(btok, nullptr, 10);
-		uint32_t seq = (uint32_t)strtoul(stok, nullptr, 10);
-		bool ok = _bbs_store.deletePost((uint8_t)bid, seq);
+		uint8_t bid = 0;
+		uint32_t seq = 0;
+		if (!bbs::parseId8(btok, bid) || !bbs::parseU32(stok, seq)) {
+			snprintf(reply, cap, "Error: usage <board 1-255> <seq>");
+			return true;
+		}
+		bool ok = _bbs_store.deletePost(bid, seq);
 		snprintf(reply, cap, ok ? "OK - deleted" : "Error: post not found");
 		return true;
 	}

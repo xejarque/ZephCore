@@ -4,6 +4,7 @@
 #include "bbs/BbsStore.h"
 #include "bbs/BbsEngine.h"
 #include "bbs/BbsLocation.h"
+#include "bbs/BbsText.h"
 #include "PrefsJson.h"
 #include "ZCommand.h"
 #include <mesh/Mesh.h>
@@ -874,4 +875,36 @@ TEST(bbs_sysop_reserved, "ZTC-BBS-018", "No user can be called SysOp, by /nick o
 	CHECK(!store.setHandle(ib, "@SYSOP"));
 	CHECK(std::string(store.getUser(ib)->handle) == "Bob");
 	CHECK(store.setHandle(ib, "SysOp2"));
+}
+
+TEST(bbs_board_id_range, "ZTC-BBS-019", "Board and bulletin ids outside 1..255 name nothing instead of wrapping to another board")
+{
+	uint8_t id = 0;
+	CHECK(bbs::parseId8("1", id) && id == 1);
+	CHECK(bbs::parseId8("255", id) && id == 255);
+	CHECK(!bbs::parseId8("0", id) && !bbs::parseId8("256", id) && !bbs::parseId8("257", id));
+	CHECK(!bbs::parseId8("-1", id) && !bbs::parseId8("1x", id) && !bbs::parseId8("", id));
+
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t alice[32];
+	makePub(0xA7, alice);
+	char reply[256];
+	bbs::NotifyEvent nev;
+	eng.handleMessage(alice, "alice", 1000, "/post 1 hello", sampleNode(), false, reply, sizeof(reply), nev);
+
+	eng.handleMessage(alice, "alice", 1001, "/read 257", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("hello") == std::string::npos);
+	eng.handleMessage(alice, "alice", 1002, "@B1:READ:1:board:257", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:ERR:1:0/0:BAD_ARG");
+	eng.handleMessage(alice, "alice", 1003, "@B1:READ:2:board:1", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).find("hello") != std::string::npos);
+	eng.handleMessage(alice, "alice", 1004, "@B1:POST:3:257:wrapped", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:ERR:3:0/0:BAD_ARG");
 }
