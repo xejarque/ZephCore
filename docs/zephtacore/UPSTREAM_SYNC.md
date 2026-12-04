@@ -58,8 +58,8 @@ Every upstream-owned file modified by ZephtaCore is listed here with its reason.
 | `AGENTS.md` | Fork addendum pointing to ADR 0031 & this runbook | `docs/adr/ztc/0031-*`, `docs/zephtacore/UPSTREAM_SYNC.md` |
 | `docs/adr/README.md` | 1-line link to `ztc/README.md` | `docs/adr/ztc/README.md` |
 | `zephcore/CMakeLists.txt` | `include(zephtacore.cmake)` | `zephcore/zephtacore.cmake` |
-| `zephcore/zephtacore.cmake` | Compiles CLI sidecar, `MtKeyFile`, `RescueCopy`, `PowerPolicy`, `helpers/meshtastic/*`, `MtRelayPort`, `RepeaterMeshtastic`, `RepeaterRoom`, `RepeaterBbs` + `helpers/bbs/*` | Fork sidecar CMake |
-| `zephcore/Kconfig` | `rsource "Kconfig.zephtacore"` & `ZEPHCORE_MAX_UNSYNCED_POSTS` virtual room dep | `zephcore/Kconfig.zephtacore` |
+| `zephcore/zephtacore.cmake` | Compiles CLI sidecar, `MtKeyFile`, `RescueCopy`, `PowerPolicy`, `helpers/meshtastic/*`, `MtRelayPort`, `RepeaterMeshtastic`, `RepeaterRoom`, `RepeaterBbs` + `helpers/bbs/*`, `RepeaterBbsFeeds` + `ZephyrWiFiStation.c` for feeds-only builds | Fork sidecar CMake |
+| `zephcore/Kconfig` | `rsource "Kconfig.zephtacore"`, `ZEPHCORE_MAX_UNSYNCED_POSTS` virtual room dep, PSRAM WiFi heap and net buffers for `ZEPHCORE_REPEATER_BBS_FEEDS` (choice default ahead of `Kconfig.zephyr`) | `zephcore/Kconfig.zephtacore` |
 | `tests/CMakeLists.txt` | `include(CMakeLists.ztc.cmake)` | `tests/CMakeLists.ztc.cmake` |
 | `zephcore/patches/zephyr/0003-lora-sx126x-native.patch` | Per-direction sync words & TX preamble in `sx126x.{h,c}` | `LoRaRadio.{h,cpp}` |
 | `zephcore/patches/zephyr-new/drivers/lora/native/common/lora_radio_zc.{h,c}` | `lora_radio_zc_abort_tx()` (`RADIO-1`) | Upstream PR candidate |
@@ -81,6 +81,7 @@ Every upstream-owned file modified by ZephtaCore is listed here with its reason.
 | `zephcore/helpers/ClientACL.{h,cpp}` & `boot_prefs.h` | Configurable ACL filename (`/room_acl`), boot buzzer gate restore | `VirtualRoom.h`, `RepeaterRoom.cpp` |
 | `zephcore/helpers/compat/ZephyrFS.{h,cpp}` | Atomic `.tmp` + `fs_sync` + `fs_rename` commit in `"w"` mode | Upstream PR candidate |
 | `zephcore/adapters/datastore/{IdentityFile.cpp,ZephyrFsFormat.*,ZephyrDataStore.*}` & `RepeaterDataStore.*` | Unreadable identity guard, `format_keep_settings()`, `MtKeyFile`, `RescueCopy`, room and BBS identities, `/bbs` volume in the format | `MtKeyFile.*`, `RescueCopy.*`, `RescuePolicy.h` |
+| `zephcore/adapters/wifi/ZephyrWiFiStation.{h,c}` | `zc_wifi_station_is_started()`; a second `zc_wifi_station_start()` is ignored (the BBS feeds share the uplink's station) | `RepeaterBbsFeeds.cpp` |
 | `zephcore/helpers/oled_power.c` | `DT_HAS_COMPAT_STATUS_OKAY` + `I2C_DT_SPEC_GET` | Upstream PR candidate |
 | `zephcore/adapters/board/zephyr_poweroff.{c,h}` & `app/PowerPolicy.{h,cpp}` | `zephcore_power_off_low_battery()`, `ZEPHCORE_BATTERY_WAKE` LPCOMP prep, `msUntilNextCheck()`, `AutoShutdownCli` | `AutoShutdownCli.h` (ADR 0017) |
 | `zephcore/app/RepeaterMesh.{h,cpp}` & `RepeaterUplink.cpp` | Meshtastic repeater hooks, `mc.fw.*` firewall, `#pong` ping bot, virtual room and BBS secondary identities, `mc.neighbors`, `zc.stats`/`zc.tx.stalls`, rescue note, `uplink` reply cap | `MtRelayPort.{h,cpp}`, `RepeaterMeshtastic.cpp`, `RepeaterRoom.cpp`, `PingBot.h`, `McFirewall.h`, `RxStats.h`, `VirtualRoom.h` |
@@ -91,12 +92,12 @@ Every upstream-owned file modified by ZephtaCore is listed here with its reason.
 | `zephcore/adapters/ble/{ZephyrBLE.{h,cpp},ble_gatt_layout.cpp,ble_internal.h}` | BBS modem GATT service and its second link (`ZEPHCORE_COMPANION_BBS_BLE`) | `CompanionBbsModem.cpp` || `zephcore/helpers/ui*/` (`display.*`, `ui_pages.*`, `ui_task.*`, `ui_mesh_actions.cpp`, `joystick_ui_hooks.cpp`, `ui_headless_stubs.c`) | Repeater/companion dashboard metrics, Meshtastic node count & packet summary | `helpers/ui/ui_dash.h` |
 | `zephcore/CMakeLists.txt`, `cmake/zephyr_patches.cmake`, `scripts/board_manifest.py`, `boards/*` | Firmware version `"1.18.3-ztc.1"` (ADR 0020), auto-enabled `wifi_companion_zephtacore` & `zephcore,companion-uart` confs, patch lock, `zephtacore` manifest variant, 510 contacts, LPCOMP battery-wake, I2C BMP388 guard | `boards/common/zephtacore*.conf`, `wifi_companion_*` |
 | `tests/CMakeLists.txt`, `tests/support/dispatcher_fixture.h` | Include `CMakeLists.ztc.cmake`; foreign-frame fixture hooks (all 7 modified upstream test suites split into `ztc_*_tests.cpp`; obsolete `test_flashsize_choice.py` dropped on Zephyr `add26c03`) | `tests/CMakeLists.ztc.cmake`, `tests/unit/ztc_*_tests.cpp`, standalone `tests/unit/*.cpp`, `tests/harness_tests/test_oled_gate.py` |
-| `build.sh`, `gen_provider_catalog.py`, `.github/workflows/{build,tests,pages}.yml` | Build failure exit, `published_variants` & SHA-256 catalog digests, `zephtacore` prerelease/Pages deploy, web & harness CI jobs alongside `forwarder` and `bbs_modem` compile checks | `custom_builder_web/`, `tests/web/`, `.github/workflows/pages.yml` |
+| `build.sh`, `gen_provider_catalog.py`, `.github/workflows/{build,tests,pages}.yml` | Build failure exit, `published_variants` & SHA-256 catalog digests, `zephtacore` prerelease/Pages deploy, web & harness CI jobs alongside `forwarder`, `bbs_modem` and `bbs_feeds` compile checks | `custom_builder_web/`, `tests/web/`, `.github/workflows/pages.yml` |
 | `zephcore/app/ForwarderMesh.{h,cpp}` | `bool savePrefs()` to match the fork's `CommonCLICallbacks` | `CommonCLI.h` |
 | `README.md`, `SECURITY.md`, `LICENSE`, `.gitignore` | Fork identity, licence split (Apache-2.0 Zephyr code), ignores | `README.es.md`, `LICENSE-Apache-2.0.txt` |
 | `docs/{ARCHITECTURE,BUILDING,CLI_commands,DESIGN,PROVIDER_CATALOG}.md` | Pointers and CLI reference for behaviour the fork changes | `docs/zephtacore/` |
 
-*(Sidecars in `zephcore/app/`: `MtRelayPort.{h,cpp}`, `RepeaterMeshtastic.cpp`, `RepeaterRoom.cpp`, `RepeaterBbs.cpp`, `CompanionMeshtastic.cpp`, `CompanionBbsModem.cpp`.)*
+*(Sidecars in `zephcore/app/`: `MtRelayPort.{h,cpp}`, `RepeaterMeshtastic.cpp`, `RepeaterRoom.cpp`, `RepeaterBbs.cpp`, `RepeaterBbsFeeds.cpp`, `CompanionMeshtastic.cpp`, `CompanionBbsModem.cpp`.)*
 
 ---
 

@@ -47,7 +47,7 @@ flowchart TD
     Router --> ModFeeds["FeedCache (Weather / Solar / RSS)"]
 
     ModGames -->|"Bounded AI move search"| AIWork["Low-Priority Work Item"]
-    ModFeeds <--|"Async HTTPS fetch when WiFi up"| WifiWorker["BbsFeedWorker (ZephyrWiFiStation)"]
+    ModFeeds <--|"HTTP/HTTPS fetch when WiFi up"| WifiWorker["Feeds thread (RepeaterBbsFeeds, ZephyrWiFiStation)"]
 
     ModCore --> Store["BbsStore (LittleFS)"]
     ModSocial --> Store
@@ -65,7 +65,7 @@ flowchart TD
 - `BbsEngine` executes on the main loop alongside `RepeaterMesh` — **no heap allocation in the packet path** (`StaticPoolPacketManager`, fixed-size session table, fixed scratchpads).
 - Potentially longer tasks never stall LoRa RX/TX:
   - **Bot move computation** (Chess/Checkers minimax) runs in a time-bounded `k_work` item on a low-priority workqueue and enqueues the resulting move notification back to the main loop via an event bit.
-  - **WiFi HTTPS feed polling** runs in `BbsFeedWorker` on its own thread when `ZephyrWiFiStation` signals `WIFI_READY_BIT`, writing atomic snapshots to `/bbs/feeds/`.
+  - **WiFi feed polling** runs on the feeds thread (`RepeaterBbsFeeds.cpp`, 8 KB stack, lowest application priority) when `ZephyrWiFiStation` signals `WIFI_READY_BIT`. It hands each poll's results to the main loop in one step; the main loop stamps them with the node's clock and writes `/bbs/feeds/cache.dat` once.
 
 ---
 
@@ -124,7 +124,11 @@ record, widened with zeroed new fields and saved at once as version 3.
   place. A key may have `MAX_ACTIVE_MATCHES_PER_KEY` (4) active matches of each game; a new match takes a free or
   finished slot and never evicts an active one.
 
-Planned, not implemented: `/bbs/feeds/` (Phase 3), `/bbs/media/` (Phase 4).
+- `/bbs/feeds/cache.dat` (feeds builds only) — header plus one `FeedCache` (weather, solar, up to 6 RSS items), one
+  atomic replace per poll. It is derived data: one that cannot be read back is dropped and refetched, and a loaded one
+  is bounded (`bbs::sanitize`: RSS count, NUL in every string).
+
+Planned, not implemented: `/bbs/media/` (Phase 4).
 
 ### 3.4 Who gets an answer
 
@@ -168,7 +172,7 @@ with explicit sequence numbers and pagination cursors so the client can render r
   - `@B1:GAME_STATE:<SEQ>:<GAME_ID>` — returns compact FEN / packed Checkers board + legal/last move + turn + clocks.
   - `@B1:GAME_MOVE:<SEQ>:<GAME_ID>:<UCI_MOVE>` (e.g. `e2e4`, `e7e8q`, `12-16`) — validated server-side; rejects illegal moves cleanly.
   - `@B1:NODE:<SEQ>` — structured battery, I2C telemetry, GPS, caller SNR/RSSI/hops, neighbor summary.
-  - `@B1:FEEDS:<SEQ>:wx|solar|rss`
+  - `@B1:FEEDS:<SEQ>[:summary|weather|solar|news[:<PAGE>]]` — the news page is clamped and the reply names the page served; the summary ends with `verified=0` (unverified HTTPS, ztc ADR 0032). Builds without feeds answer `ERR` `NOT_READY`.
   - *(Phase 4)* `@B1:MEDIA_GET:<SEQ>:<MEDIA_ID>:<CHUNK>`
 - **Response**: `@B1:<OK|ERR>:<SEQ>:<PAGE>/<TOTAL>:<PAYLOAD>`
 
@@ -191,7 +195,7 @@ with explicit sequence numbers and pagination cursors so the client can render r
 | **Wall & Polls** | Full | Full | Global 1-line Shoutbox (FIFO ring) + SysOp/member polls with 1-vote-per-pubkey enforcement |
 | **Chess & Checkers** | Turn alerts `[App]` | **Full graphical board** | Legal-move validator, PvP async + bounded minimax bot on its own lowest-priority work queue (the user may take either colour), ELO & Hall of Fame. Draws: stalemate, 50-move rule and bare material (chess), 40 quiet moves each (checkers); threefold repetition is not detected. `GAME_STATE` answers only the players |
 | **Text Door Games** | Full | Full + CRT UI | Wordle (ES/EN), Hangman, Blackjack, LoRa/Ham Trivia (no repeated question in a session) + shared Hall of Fame. Need write access like posting; at most 100 points per user per UTC day, saved with the batched `last_seen` write |
-| **WiFi Feeds** | Full (summary) | Full | Open-Meteo (repeater lat/lon), HamQSL/NOAA solar indices, RSS headlines; clean off-grid fallback |
+| **WiFi Feeds** (opt-in build) | Full (summary) | Full | Open-Meteo (repeater lat/lon), HamQSL solar indices, RSS/Atom headlines; served from the cache with a stale mark after 6 h |
 | **Media Hooks** | Stub/tag `[Media]` | Future Phase 4 | Attachment IDs in posts/mail backed by `/bbs/media/` (ANSI art, mini-images, Codec2 audio) |
 
 ---
@@ -212,7 +216,7 @@ Mirrors `mc.room.*` (ADR 0026) in `helpers/CommonCLI.cpp` and `helpers/ZCommand.
 | `mc.bbs.post <board> <text>` | Post official SysOp announcement to a board. |
 | `mc.bbs.ban <pubkey_prefix>` / `mc.bbs.unban` | Ban or unban abusive pubkeys from posting/playing. |
 | `mc.bbs.del <board> <msg_id>` | Delete a board message (also available remotely to SysOp admins via DM). |
-| `mc.bbs.feeds [on\|off\|refresh]` | Enable/disable WiFi feed polling or trigger immediate refresh. |
+| `mc.bbs.feeds [on\|off]`, `mc.bbs.feed.*` | Feeds builds only: polling on/off, interval, own WiFi network (refused while the uplink runs the station), RSS URL, `sync`, `status`. |
 | `mc.bbs.advert` / `mc.bbs.advert.zerohop` | Trigger flood or zero-hop advert for `_bbs_id`. |
 | `mc.bbs.stats` | Show `/bbs` disk usage, registered users, boards/mail counts, active Chess/Checkers matches. |
 
@@ -275,9 +279,24 @@ Built as a static single-page PWA with **zero backend**:
 - The Retro CRT Web PWA in `zephcore/tools/retro_bbs_web/` (Web Bluetooth BLE Modem + NUS fallback, Web Serial, Offline `@B1:` Demo, graphical Chess/Checkers boards, Door games).
 - **Verification**: host unit tests `ZTC-BBS-021`..`037`; builds of the Heltec V4.3 repeater with the BBS, the Heltec V4.3 companion with the modem and the RAK4631 companion without it. Dual-BLE and end-to-end LoRa runs on hardware are pending.
 
-### Phase 3 — Autonomous WiFi Feeds *(Implemented)*
-- Implement `BbsFeeds` (zero-heap Open-Meteo JSON, HamQSL solar XML, RSS/Atom XML parsers & ES/EN formatters) + `RepeaterBbsFeeds.cpp` background worker on `ZephyrWiFiStation` (`CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS`, `boards/common/bbs_feeds.conf`) caching atomically into `/bbs/feeds/cache.dat` with off-grid stale-cache fallback (`>= 6 h`), exposed via `TEXT` (`/feeds`, `/weather`, `/solar`, `/news`), `@B1:FEEDS`, `mc.bbs.feed*` CLI, and the Retro CRT Web PWA Feeds tab.
-- **Verification**: host parser/formatter/engine/CLI unit tests (`ZTC-BBS-038`..`041`) + `heltec_wifi_lora32_v43` `repeater.conf;bbs_feeds.conf` firmware build; live WiFi pull pending on Heltec V4.3 hardware.
+### Phase 3 — Autonomous WiFi Feeds *(code done, hardware not verified)*
+- `BbsFeeds` (Open-Meteo JSON, HamQSL solar XML, RSS/Atom XML parsers and ES/EN formatters, no heap) and the
+  `RepeaterBbsFeeds.cpp` thread on `ZephyrWiFiStation`, exposed via `TEXT` (`/feeds`, `/weather`, `/solar`,
+  `/news`), `@B1:FEEDS`, `mc.bbs.feed*` and the PWA Feeds tab.
+- **Opt-in build:** `CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS` is set only by `boards/common/bbs_feeds.conf`; without it the
+  feed code, cache and settings are not built.
+- **One owner of the station:** the feeds decide from the main loop, after the uplink has started. A station the
+  uplink runs is shared (never restarted or reconnected, `mc.bbs.feed.ssid/psk` refused, the uplink's SNTP is the
+  only one); otherwise the feeds start it with their own network. Their SNTP time goes through the uplink's trusted
+  path (clock set and `MeshTimeSync::noteManualSync` on the main thread).
+- **Polling:** once the link is ready (DHCP and SNTP), every `mc.bbs.feed.interval` minutes, on `mc.bbs.feed.sync`
+  and again right after a reconnect. Only an `HTTP/1.x 200` response is parsed. The request is HTTP/1.0; status line,
+  headers and body share one 4 KB buffer, so a longer body is cut and the parsers keep what they find in its start
+  (the first RSS items; HamQSL bands past the cut are shown as `-`).
+- **TLS:** encrypted, server not verified (no CA store; public data); 4 KB records, MFL requested (ztc ADR 0032).
+- **Text:** titles lose control characters, decode named and numeric entities, and are cut on UTF-8 boundaries.
+- **Verification**: host tests `ZTC-BBS-038`..`052`; firmware builds of the Heltec V4.3 repeater with
+  `bbs_feeds.conf`, alone and with `repeater_uplink.conf`. No WiFi fetch has run on hardware.
 
 ### Phase 4 — Rich Media & Dedicated Mobile App
 - Add `/bbs/media/` chunked transfer hooks (`ANSI`/ASCII art, ultra-compressed thumbnails, Codec2 voice clips) over `@B1:` / MeshCore multipart packets.
