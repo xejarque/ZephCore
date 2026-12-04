@@ -201,6 +201,11 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 	if (!_backend->ensureDir("boards") || !_backend->ensureDir("games")) {
 		return false;
 	}
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
+	if (!_backend->ensureDir("feeds")) {
+		return false;
+	}
+#endif
 
 	uint32_t unused = 0;
 	if (!loadOrCreate("users.dat", _users, MAX_USERS, unused, true) ||
@@ -231,6 +236,10 @@ bool BbsStore::begin(Backend* backend, uint8_t default_lang)
 		_failed_file = "games/checkers.dat";
 		return false;
 	}
+
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
+	loadFeeds();
+#endif
 
 	seedDefaults(default_lang);
 	return true;
@@ -1681,5 +1690,40 @@ int BbsStore::listHallOfFame(int* out_indices, int max_out, uint8_t sort_by) con
 	for (int i = 0; i < n; i++) out_indices[i] = all[i];
 	return n;
 }
+
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
+/* The cache is rebuilt by the next poll, so one that cannot be read back is dropped. */
+void BbsStore::loadFeeds()
+{
+	_feeds.clear();
+	FileHeader hdr{};
+	size_t n = 0;
+	if (!_backend->readFile(FEEDS_PATH, 0, &hdr, sizeof(hdr), &n) || n != sizeof(hdr) ||
+	    !headerValid(hdr, sizeof(FeedCache)) || hdr.count != 1) {
+		return;
+	}
+	FeedCache tmp;
+	if (_backend->readFile(FEEDS_PATH, sizeof(hdr), &tmp, sizeof(tmp), &n) && n == sizeof(tmp)) {
+		sanitize(tmp);
+		_feeds = tmp;
+	}
+}
+
+bool BbsStore::saveFeeds()
+{
+	if (!_backend) return false;
+	FileHeader hdr = emptyHeader(sizeof(FeedCache));
+	hdr.count = 1;
+	return _backend->replaceFile(FEEDS_PATH, &hdr, sizeof(hdr), &_feeds, sizeof(_feeds));
+}
+
+bool BbsStore::updateFeeds(const WeatherFeed* w, const SolarFeed* s, const RssFeed* r)
+{
+	if (w) _feeds.weather = *w;
+	if (s) _feeds.solar = *s;
+	if (r) _feeds.rss = *r;
+	return saveFeeds();
+}
+#endif
 
 }  // namespace bbs

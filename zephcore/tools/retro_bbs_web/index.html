@@ -48,6 +48,7 @@
       <button data-tab="hof" type="button">6. Hall of Fame</button>
       <button data-tab="community" type="button">7. Bulletins / Wall / Polls</button>
       <button data-tab="node" type="button">8. Node &amp; SNR</button>
+      <button data-tab="feeds" type="button">9. Feeds (Wx/Solar/RSS)</button>
     </nav>
 
     <main class="main-grid">
@@ -247,6 +248,30 @@
           <button id="btn-load-node" type="button">Query @B1:NODE</button>
         </div>
         <div id="node-stats" class="door-output">Press Query @B1:NODE after connecting.</div>
+      </section>
+
+      <!-- Feeds Tab -->
+      <section class="panel tab-view hidden" id="tab-feeds">
+        <h2>Cached WiFi Feeds (Weather, Solar &amp; RSS)</h2>
+        <div class="flex-row" style="margin-bottom:8px;">
+          <button id="btn-load-feeds" type="button">Refresh All Feeds</button>
+          <button id="btn-news-prev" type="button">News &lt;</button>
+          <button id="btn-news-next" type="button">News &gt;</button>
+        </div>
+        <div class="split-2">
+          <div class="card-item">
+            <h3>Open-Meteo Weather</h3>
+            <div id="feeds-weather" class="door-output">No weather fetched.</div>
+          </div>
+          <div class="card-item">
+            <h3>HamQSL Solar &amp; HF Bands</h3>
+            <div id="feeds-solar" class="door-output">No solar data fetched.</div>
+          </div>
+        </div>
+        <div class="card-item" style="margin-top:10px;">
+          <h3>RSS / Atom News</h3>
+          <div id="feeds-news" class="door-output">No RSS items fetched.</div>
+        </div>
       </section>
     </main>
   </div>

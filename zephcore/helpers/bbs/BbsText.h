@@ -56,6 +56,17 @@ inline size_t copyText(const char* in, char* out, size_t cap)
 	return n;
 }
 
+/* The length of s[0, len) without a UTF-8 sequence left incomplete at its end. */
+inline size_t utf8Whole(const char* s, size_t len)
+{
+	size_t i = len;
+	while (i > 0 && len - i < 3 && ((uint8_t)s[i - 1] & 0xC0) == 0x80) i--;
+	if (i == 0) return len;
+	const uint8_t lead = (uint8_t)s[i - 1];
+	const size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+	return (len - (i - 1) >= need) ? len : i - 1;
+}
+
 /* copyText, with ':' '|' CR and LF turned into spaces so the text stays one B1 field. */
 inline size_t copyField(const char* in, char* out, size_t cap)
 {

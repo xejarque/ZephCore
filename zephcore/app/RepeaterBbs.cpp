@@ -377,6 +377,9 @@ bool RepeaterMesh::bbsBegin()
 	bbsSyncPeersFromStore();
 	_bbs_running = true;
 	bbsKickBot();
+#if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS)
+	bbsFeedsBegin();
+#endif
 	LOG_INF("Repeater BBS active on %s (%s, lang=%s)",
 		BBS_ROOT, bbs::accessName(_prefs.bbs.access),
 		bbs::langName(_prefs.bbs.default_lang));
@@ -773,6 +776,9 @@ void RepeaterMesh::bbsLoop()
 	if (!_bbs_running) {
 		return;
 	}
+#if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS)
+	bbsFeedsDrain();
+#endif
 	if (atomic_cas(&s_bot_result_ready, 1, 0)) {
 		bool moved = false;
 		if (s_bot_result_ok) {
@@ -865,6 +871,11 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 	char name[24];
 	const char *val = zcmd::splitValue(sub, name, sizeof(name));
 
+#if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS)
+	if (bbsFeedsHandleCommand(p.get, name, val, reply, cap)) {
+		return true;
+	}
+#endif
 	if (p.get) {
 		if (strcmp(name, "on") == 0 && *val == '\0') {
 			snprintf(reply, cap, "> %s", _prefs.bbs.enabled ? "on" : "off");

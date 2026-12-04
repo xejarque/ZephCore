@@ -771,6 +771,13 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		case MENU_WHO:
 			renderWho(s, u, pg, reply, cap);
 			return;
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
+		case MENU_NEWS: {
+			int tot = 1;
+			s.page = (uint16_t)formatNewsText(_store->feeds().rss, u.lang, now_secs, pg, reply, cap, tot);
+			return;
+		}
+#endif
 		default:
 			renderMainMenu(s, u, reply, cap);
 			return;
@@ -807,7 +814,14 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		case 4: renderWall(s, u, 1, reply, cap); return;
 		case 5: renderGamesSummary(u, reply, cap); return;
 		case 6: renderBulletins(s, u, reply, cap); return;
-		case 7: safeFormat(reply, cap, tr(u.lang, STR_FEEDS_MSG)); return;
+		case 7:
+			s.menu_state = MENU_ROOT;
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
+			formatFeedsSummaryText(_store->feeds(), u.lang, now_secs, reply, cap);
+#else
+			safeFormat(reply, cap, tr(u.lang, STR_FEEDS_MSG));
+#endif
+			return;
 		case 0: renderWho(s, u, 1, reply, cap); return;
 		default: break;
 		}
@@ -1072,11 +1086,40 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 		renderHallOfFame(u, kind, reply, cap);
 		return;
 	}
-	if (startsWithCi(input, "/feeds") || startsWithCi(input, "/wx") ||
-	    startsWithCi(input, "/solar")) {
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
+	if (startsWithCi(input, "/feeds")) {
+		s.menu_state = MENU_ROOT;
+		formatFeedsSummaryText(_store->feeds(), u.lang, now_secs, reply, cap);
+		return;
+	}
+	if (startsWithCi(input, "/weather") || startsWithCi(input, "/meteo") ||
+	    startsWithCi(input, "/wx")) {
+		s.menu_state = MENU_ROOT;
+		formatWeatherText(_store->feeds().weather, u.lang, now_secs, reply, cap);
+		return;
+	}
+	if (startsWithCi(input, "/solar") || startsWithCi(input, "/prop")) {
+		s.menu_state = MENU_ROOT;
+		formatSolarText(_store->feeds().solar, u.lang, now_secs, reply, cap);
+		return;
+	}
+	if (startsWithCi(input, "/news") || startsWithCi(input, "/rss")) {
+		const char* arg = strchr(input, ' ');
+		uint32_t pg = 1;
+		if (arg && !parseU32(skipSpaces(arg + 1), pg)) pg = 1;
+		int tot = 1;
+		s.menu_state = MENU_NEWS;
+		s.page = (uint16_t)formatNewsText(_store->feeds().rss, u.lang, now_secs, pg, reply, cap, tot);
+		return;
+	}
+#else
+	if (startsWithCi(input, "/feeds") || startsWithCi(input, "/weather") || startsWithCi(input, "/meteo") ||
+	    startsWithCi(input, "/wx") || startsWithCi(input, "/solar") || startsWithCi(input, "/prop") ||
+	    startsWithCi(input, "/news") || startsWithCi(input, "/rss")) {
 		safeFormat(reply, cap, tr(u.lang, STR_FEEDS_MSG));
 		return;
 	}
+#endif
 	if (startsWithCi(input, "/sys ")) {
 		if (!is_sysop) {
 			safeFormat(reply, cap, tr(u.lang, STR_SYSOP_ONLY));
@@ -1991,6 +2034,41 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		formatB1Reply(reply, cap, "OK", seq, 1, 1, out);
 		return;
 	}
+
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
+	if (strcmp(cmd, "FEEDS") == 0) {
+		char what[16], pg_tok[12];
+		p = nextColonField(p, what, sizeof(what));
+		nextColonField(p, pg_tok, sizeof(pg_tok));
+		char payload[136] = "";
+		if (!what[0] || strcmp(what, "summary") == 0) {
+			formatFeedsSummaryB1(_store->feeds(), now_secs, payload, sizeof(payload));
+			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+			return;
+		}
+		if (strcmp(what, "weather") == 0 || strcmp(what, "wx") == 0 ||
+		    strcmp(what, "meteo") == 0) {
+			formatWeatherB1(_store->feeds().weather, now_secs, payload, sizeof(payload));
+			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+			return;
+		}
+		if (strcmp(what, "solar") == 0 || strcmp(what, "prop") == 0) {
+			formatSolarB1(_store->feeds().solar, now_secs, payload, sizeof(payload));
+			formatB1Reply(reply, cap, "OK", seq, 1, 1, payload);
+			return;
+		}
+		if (strcmp(what, "news") == 0 || strcmp(what, "rss") == 0) {
+			uint32_t req = 1;
+			if (pg_tok[0] && !parseU32(pg_tok, req)) req = 1;
+			int tot = 1;
+			const int pg = formatNewsB1(_store->feeds().rss, now_secs, req, payload, sizeof(payload), tot);
+			formatB1Reply(reply, cap, "OK", seq, pg, tot, payload);
+			return;
+		}
+		formatB1Reply(reply, cap, "ERR", seq, 0, 0, "BAD_FEED");
+		return;
+	}
+#endif
 
 	if (strcmp(cmd, "FEEDS") == 0 || strncmp(cmd, "MEDIA_", 6) == 0) {
 		formatB1Reply(reply, cap, "ERR", seq, 0, 0, "NOT_READY");

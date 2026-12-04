@@ -35,6 +35,7 @@ target_sources(zephcore_unit PRIVATE
   ${PRODUCTION}/helpers/bbs/BbsChess.cpp
   ${PRODUCTION}/helpers/bbs/BbsCheckers.cpp
   ${PRODUCTION}/helpers/bbs/BbsDoors.cpp
+  ${PRODUCTION}/helpers/bbs/BbsFeeds.cpp
 )
 
 target_compile_definitions(zephcore_unit PRIVATE
@@ -43,6 +44,7 @@ target_compile_definitions(zephcore_unit PRIVATE
   CONFIG_ZEPHCORE_AUTO_SHUTDOWN_MILLIVOLTS=3200
   CONFIG_ZEPHCORE_REPEATER_ROOM=1
   CONFIG_ZEPHCORE_REPEATER_BBS=1
+  CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS=1
 )
 
 target_include_directories(zephcore_unit PRIVATE
