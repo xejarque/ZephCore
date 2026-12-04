@@ -2085,3 +2085,22 @@ TEST(bbs_feeds_utf8_cuts, "ZTC-BBS-048", "Feed text cut to a field or to 150 byt
 	CHECK(bbs::utf8Whole("ab\xC3\xA9", 4) == 4);
 	CHECK(bbs::utf8Whole("ab\xC3", 3) == 2);
 }
+
+TEST(bbs_feeds_text_clean, "ZTC-BBS-049", "Feed text loses every control character and shows numeric entities as UTF-8")
+{
+	const char *xml =
+		"<rss><channel><title>A\x1B[31mB\x07" "C\x7F</title>"
+		"<item><title>Caf&#233; &#x20AC;5 &#39;q&#39; &#58;x &amp;&#0; &#1; &#55357; &#9999999999; &#x1F4E1;</title></item>"
+		"<item><title>Tab\there\r\nline &#bad; &#12</title></item>"
+		"</channel></rss>";
+	bbs::RssFeed rf{};
+	CHECK(bbs::parseRssXml(xml, strlen(xml), 1000, rf));
+	CHECK(std::string(rf.source) == "A[31mBC");
+	CHECK(std::string(rf.items[0].title) == "Caf\xC3\xA9 \xE2\x82\xAC" "5 'q' -x & \xF0\x9F\x93\xA1");
+	CHECK(std::string(rf.items[1].title) == "Tab here line &#bad- &#12");
+	for (const char *s : {rf.source, rf.items[0].title, rf.items[1].title}) {
+		for (const char *p = s; *p; p++) {
+			CHECK((unsigned char)*p >= 0x20 && *p != 0x7F);
+		}
+	}
+}

@@ -83,6 +83,70 @@ bool findJsonNumberX10(const char* obj, size_t obj_len, const char* key, int32_t
 	return parseScaled10(p, end, out_x10);
 }
 
+/* UTF-8 bytes of a code point a feed may show: none for a control character,
+ * a surrogate or one out of range. */
+size_t encodeUtf8(uint32_t cp, char* out)
+{
+	if (cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || (cp >= 0xD800 && cp < 0xE000) || cp > 0x10FFFF) {
+		return 0;
+	}
+	if (cp < 0x80) {
+		out[0] = (char)cp;
+		return 1;
+	}
+	if (cp < 0x800) {
+		out[0] = (char)(0xC0 | (cp >> 6));
+		out[1] = (char)(0x80 | (cp & 0x3F));
+		return 2;
+	}
+	if (cp < 0x10000) {
+		out[0] = (char)(0xE0 | (cp >> 12));
+		out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+		out[2] = (char)(0x80 | (cp & 0x3F));
+		return 3;
+	}
+	out[0] = (char)(0xF0 | (cp >> 18));
+	out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+	out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+	out[3] = (char)(0x80 | (cp & 0x3F));
+	return 4;
+}
+
+/* The XML entity at p (named, &#NNN; or &#xHH;) as bytes in out[0, out_len);
+ * returns the characters it takes, 0 when p holds none. */
+size_t decodeEntity(const char* p, size_t rem, char* out, size_t& out_len)
+{
+	static constexpr struct {
+		const char* name;
+		char ch;
+	} kNamed[] = {{"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&apos;", '\''}};
+	for (const auto& e : kNamed) {
+		const size_t n = strlen(e.name);
+		if (rem >= n && memcmp(p, e.name, n) == 0) {
+			out[0] = e.ch;
+			out_len = 1;
+			return n;
+		}
+	}
+	if (rem < 4 || p[1] != '#') return 0;
+	const bool hex = (p[2] == 'x' || p[2] == 'X');
+	size_t i = hex ? 3 : 2;
+	uint32_t cp = 0;
+	size_t digits = 0;
+	for (; i < rem; i++, digits++) {
+		const char c = p[i];
+		int d = -1;
+		if (c >= '0' && c <= '9') d = c - '0';
+		else if (hex && c >= 'a' && c <= 'f') d = 10 + (c - 'a');
+		else if (hex && c >= 'A' && c <= 'F') d = 10 + (c - 'A');
+		if (d < 0) break;
+		cp = cp > 0x10FFFF ? cp : cp * (hex ? 16u : 10u) + (uint32_t)d;
+	}
+	if (digits == 0 || i >= rem || p[i] != ';') return 0;
+	out_len = encodeUtf8(cp, out);
+	return i + 1;
+}
+
 void copyTrimmedClean(const char* src, size_t src_len, char* dst, size_t cap)
 {
 	if (!dst || cap == 0) return;
@@ -105,33 +169,35 @@ void copyTrimmedClean(const char* src, size_t src_len, char* dst, size_t cap)
 
 	size_t w = 0;
 	bool prev_sp = false;
-	for (size_t i = s; i < e && w + 1 < cap; i++) {
-		char ch = src[i];
-		if (ch == '&') {
-			size_t rem = e - i;
-			if (rem >= 5 && memcmp(src + i, "&amp;", 5) == 0) {
-				ch = '&'; i += 4;
-			} else if (rem >= 4 && memcmp(src + i, "&lt;", 4) == 0) {
-				ch = '<'; i += 3;
-			} else if (rem >= 4 && memcmp(src + i, "&gt;", 4) == 0) {
-				ch = '>'; i += 3;
-			} else if (rem >= 6 && memcmp(src + i, "&quot;", 6) == 0) {
-				ch = '"'; i += 5;
-			} else if (rem >= 5 && memcmp(src + i, "&#39;", 5) == 0) {
-				ch = '\''; i += 4;
-			} else if (rem >= 6 && memcmp(src + i, "&apos;", 6) == 0) {
-				ch = '\''; i += 5;
-			}
+	for (size_t i = s; i < e; i++) {
+		char ch[4] = {src[i]};
+		size_t n = 1;
+		if (src[i] == '&') {
+			const size_t used = decodeEntity(src + i, e - i, ch, n);
+			if (used > 0) i += used - 1;
 		}
-		if (ch == '\r' || ch == '\n' || ch == '\t') ch = ' ';
-		if (ch == ':' || ch == '|' || ch == ';') ch = '-';
-		if (ch == ' ') {
-			if (prev_sp || w == 0) continue;
-			prev_sp = true;
+		if (n == 0) continue;
+		if (n == 1) {
+			const unsigned char c = (unsigned char)ch[0];
+			if (c == '\r' || c == '\n' || c == '\t') {
+				ch[0] = ' ';
+			} else if (c < 0x20 || c == 0x7F) {
+				continue;
+			} else if (c == ':' || c == '|' || c == ';') {
+				ch[0] = '-';
+			}
+			if (ch[0] == ' ') {
+				if (prev_sp || w == 0) continue;
+				prev_sp = true;
+			} else {
+				prev_sp = false;
+			}
 		} else {
 			prev_sp = false;
 		}
-		dst[w++] = ch;
+		if (w + n >= cap) break;
+		memcpy(dst + w, ch, n);
+		w += n;
 	}
 	w = utf8Whole(dst, w);
 	while (w > 0 && dst[w - 1] == ' ') w--;
