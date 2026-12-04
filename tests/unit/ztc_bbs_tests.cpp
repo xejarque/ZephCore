@@ -2253,8 +2253,8 @@ TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upl
 	CHECK(reloaded.begin(&backend, bbs::LANG_EN));
 	CHECK(reloaded.countMedia() == bbs::MAX_MEDIA_ITEMS);
 	bbs::MediaRecord list[4];
-	int tot = 0, tpg = 1;
-	int got = reloaded.listMediaPage(1, 4, list, tot, tpg);
+	int pg = 1, tot = 0, tpg = 1;
+	int got = reloaded.listMediaPage(pg, 4, list, tot, tpg);
 	CHECK(got == 4 && tot == bbs::MAX_MEDIA_ITEMS);
 	CHECK(reloaded.deleteMedia(list[0].id));
 	CHECK(reloaded.countMedia() == bbs::MAX_MEDIA_ITEMS - 1);
@@ -2334,4 +2334,32 @@ TEST(bbs_media_cli, "ZTC-BBS-056", "mc.bbs.media and mc.bbs.media.del route clea
 	CHECK(std::string(routed) == "set z.bbs.media.del 2");
 	CHECK(zcmd::helpReply("help mc.bbs.media", true, out, sizeof(out), false));
 	CHECK(strlen(out) < 158);
+}
+
+TEST(bbs_media_page_served, "ZTC-BBS-057", "/media and MEDIA_LIST answer with the page that was served, not the one asked for")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t alice[32];
+	makePub(0x93, alice);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+
+	int pg = 99, tot = 0, tpg = 0;
+	bbs::MediaRecord items[2];
+	CHECK(store.listMediaPage(pg, 2, items, tot, tpg) == 1);
+	CHECK(pg == 1 && tpg == 1);
+
+	eng.handleMessage(alice, "alice", 1000, "/media 99", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("Media 1/1", 0) == 0);
+	eng.handleMessage(alice, "alice", 1001, "@B1:MEDIA_LIST:1:99", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("@B1:OK:1:1/1:", 0) == 0);
+	eng.handleMessage(alice, "alice", 1002, "@B1:MEDIA_LIST:2:0", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply).rfind("@B1:OK:2:1/1:", 0) == 0);
 }

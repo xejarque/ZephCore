@@ -1774,7 +1774,7 @@ int BbsStore::countMedia() const
 	return c;
 }
 
-int BbsStore::listMediaPage(int page, int per_page, MediaRecord* out,
+int BbsStore::listMediaPage(int& page, int per_page, MediaRecord* out,
 			    int& total, int& total_pages) const
 {
 	int idxs[MAX_MEDIA_ITEMS];

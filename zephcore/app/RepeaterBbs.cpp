@@ -200,8 +200,8 @@ ZephyrBbsBackend s_bbs_backend;
 void formatMediaList(const bbs::BbsStore &store, char *reply, size_t cap)
 {
 	bbs::MediaRecord items[4];
-	int tot = 0, tot_pg = 1;
-	const int got = store.listMediaPage(1, 4, items, tot, tot_pg);
+	int pg = 1, tot = 0, tot_pg = 1;
+	const int got = store.listMediaPage(pg, 4, items, tot, tot_pg);
 	if (got == 0) {
 		snprintf(reply, cap, "> (none)");
 		return;

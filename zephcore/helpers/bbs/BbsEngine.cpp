@@ -1122,16 +1122,17 @@ void BbsEngine::handleText(Session& s, UserRecord& u, int user_idx, uint32_t now
 #endif
 	if (startsWithCi(input, "/media")) {
 		const char* arg = strchr(input, ' ');
-		uint32_t pg = 1;
-		if (arg) parseU32(skipSpaces(arg + 1), pg);
+		uint32_t req = 1;
+		if (arg && !parseU32(skipSpaces(arg + 1), req)) req = 1;
+		int pg = req > MAX_MEDIA_ITEMS ? MAX_MEDIA_ITEMS : (int)req;
 		MediaRecord items[2];
 		int tot = 0, tot_pg = 1;
-		int got = _store->listMediaPage((int)pg, 2, items, tot, tot_pg);
+		int got = _store->listMediaPage(pg, 2, items, tot, tot_pg);
 		if (got == 0) {
 			safeFormat(reply, cap, tr(u.lang, STR_EMPTY));
 			return;
 		}
-		int n = snprintf(reply, cap, "Media %d/%d (/art N):\n", (int)pg, tot_pg);
+		int n = snprintf(reply, cap, "Media %d/%d (/art N):\n", pg, tot_pg);
 		size_t used = n > 0 ? (size_t)n : 0;
 		for (int i = 0; i < got; i++) {
 			char line[60];
@@ -2136,11 +2137,12 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 	if (strcmp(cmd, "MEDIA_LIST") == 0) {
 		char pg_tok[12];
 		nextColonField(p, pg_tok, sizeof(pg_tok));
-		uint32_t pg = 1;
-		if (pg_tok[0]) parseU32(pg_tok, pg);
+		uint32_t req = 1;
+		if (pg_tok[0] && !parseU32(pg_tok, req)) req = 1;
+		int pg = req > MAX_MEDIA_ITEMS ? MAX_MEDIA_ITEMS : (int)req;
 		MediaRecord items[3];
 		int total = 0, total_pages = 1;
-		int got = _store->listMediaPage((int)pg, 3, items, total, total_pages);
+		int got = _store->listMediaPage(pg, 3, items, total, total_pages);
 		char payload[136] = "";
 		size_t used = 0;
 		for (int i = 0; i < got; i++) {
@@ -2156,7 +2158,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 			}
 		}
 		payload[used] = '\0';
-		formatB1Reply(reply, cap, "OK", seq, (int)pg, total_pages, payload);
+		formatB1Reply(reply, cap, "OK", seq, pg, total_pages, payload);
 		return;
 	}
 

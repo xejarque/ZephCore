@@ -170,7 +170,8 @@ public:
 
 	/* Rich media (Phase 4) */
 	int countMedia() const;
-	int listMediaPage(int page, int per_page, MediaRecord* out,
+	/* Newest first; page is clamped to 1..total_pages and left as the page served. */
+	int listMediaPage(int& page, int per_page, MediaRecord* out,
 			  int& total, int& total_pages) const;
 	bool getMedia(uint32_t id, MediaRecord& out) const;
 	bool readMediaChunk(uint32_t id, uint16_t chunk_idx_0based, uint8_t* out, size_t& out_len);
