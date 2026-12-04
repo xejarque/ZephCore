@@ -36,7 +36,8 @@ Built on **ZephCore `1.18.3-zephcore`** (`c6e4958c`) and Zephyr `add26c03`.
   `mc.bbs.enable on`; see `mc.bbs.*` in the CLI reference.
 - **Heltec V4.3: one flash over USB is needed.** The partition table changes (two 5.75 MB app slots, a 4.05 MB
   `/bbs` volume at `0xB90000`); an OTA update cannot change it. `storage` and `/lfs` keep their place, so settings
-  and keys stay unless the chip is erased.
+  and keys stay unless the chip is erased. This applies to every V4.3 build (companion and room server too), which
+  also mounts `/bbs` and erases it on a factory reset.
 - The BBS answers only users whose advert it has heard since it started: after a repeater reboot, a user may need to
   send an advert before the BBS replies. A busy BBS leaves some messages unanswered (16, then one every 4 s).
 - A factory reset also erases `/bbs`.
