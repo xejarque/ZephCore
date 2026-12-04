@@ -13,6 +13,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/net/net_ip.h>
+#include <zephyr/net/net_mgmt.h>
+#include <zephyr/net/wifi_mgmt.h>
 #include <zephyr/net/socket.h>
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/timeutil.h>
@@ -246,17 +248,29 @@ static void pollOnce()
 	}
 }
 
+static struct net_mgmt_event_callback s_link_cb;
+
+/* A (re)connected link ends the worker's interval wait. */
+static void linkEventFn(struct net_mgmt_event_callback *cb, uint64_t event, struct net_if *iface)
+{
+	ARG_UNUSED(cb);
+	ARG_UNUSED(event);
+	ARG_UNUSED(iface);
+	k_sem_give(&s_feeds_sync_sem);
+}
+
 static void feedsWorkerFn(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
 
+	/* Polls once the link is ready (DHCP and SNTP done), then every interval, on
+	 * mc.bbs.feed.sync, and as soon as the link is ready again after a reconnect. */
 	for (;;) {
-		k_event_wait(&g_wifi_events, WIFI_READY_BIT, false, K_SECONDS(30));
-		if (zc_wifi_station_is_connected()) {
-			pollOnce();
-		}
+		k_event_wait(&g_wifi_events, WIFI_READY_BIT, false, K_FOREVER);
+		k_sem_reset(&s_feeds_sync_sem);
+		pollOnce();
 		k_mutex_lock(&s_feeds_lock, K_FOREVER);
 		uint32_t wait_min = s_interval_min ? s_interval_min : 60;
 		k_mutex_unlock(&s_feeds_lock);
@@ -286,6 +300,8 @@ void applyStation()
 	}
 	if (!s_worker_started) {
 		s_worker_started = true;
+		net_mgmt_init_event_callback(&s_link_cb, linkEventFn, NET_EVENT_WIFI_CONNECT_RESULT);
+		net_mgmt_add_event_callback(&s_link_cb);
 		k_thread_create(&s_feeds_thread, s_feeds_stack,
 				K_THREAD_STACK_SIZEOF(s_feeds_stack),
 				feedsWorkerFn, NULL, NULL, NULL,
