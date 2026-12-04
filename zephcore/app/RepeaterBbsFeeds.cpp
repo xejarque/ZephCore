@@ -187,7 +187,10 @@ static void pollOnce()
 	}
 
 	int errs = 0;
-	bool any = false;
+	bool got_wx = false, got_sol = false, got_rss = false;
+	bbs::WeatherFeed wf{};
+	bbs::SolarFeed sf{};
+	bbs::RssFeed rf{};
 
 	if (lat != 0.0 || lon != 0.0) {
 		char wx_url[192];
@@ -197,17 +200,9 @@ static void pollOnce()
 			 IS_ENABLED(CONFIG_NET_SOCKETS_SOCKOPT_TLS) ? "https" : "http",
 			 lat, lon);
 		size_t blen = 0;
-		bbs::WeatherFeed wf{};
-		if (httpGetBody(wx_url, s_http_buf, sizeof(s_http_buf), blen) &&
-		    bbs::parseOpenMeteoJson(s_http_buf, blen, 0, wf)) {
-			k_mutex_lock(&s_feeds_lock, K_FOREVER);
-			s_pending_wx = wf;
-			s_pending_wx_valid = true;
-			k_mutex_unlock(&s_feeds_lock);
-			any = true;
-		} else {
-			errs++;
-		}
+		got_wx = httpGetBody(wx_url, s_http_buf, sizeof(s_http_buf), blen) &&
+			 bbs::parseOpenMeteoJson(s_http_buf, blen, 0, wf);
+		errs += got_wx ? 0 : 1;
 	}
 
 	{
@@ -215,39 +210,36 @@ static void pollOnce()
 			? "https://www.hamqsl.com/solarxml.php"
 			: "http://www.hamqsl.com/solarxml.php";
 		size_t blen = 0;
-		bbs::SolarFeed sf{};
-		if (httpGetBody(sol_url, s_http_buf, sizeof(s_http_buf), blen) &&
-		    bbs::parseHamQslXml(s_http_buf, blen, 0, sf)) {
-			k_mutex_lock(&s_feeds_lock, K_FOREVER);
-			s_pending_sol = sf;
-			s_pending_sol_valid = true;
-			k_mutex_unlock(&s_feeds_lock);
-			any = true;
-		} else {
-			errs++;
-		}
+		got_sol = httpGetBody(sol_url, s_http_buf, sizeof(s_http_buf), blen) &&
+			  bbs::parseHamQslXml(s_http_buf, blen, 0, sf);
+		errs += got_sol ? 0 : 1;
 	}
 
 	if (rss_url[0]) {
 		size_t blen = 0;
-		bbs::RssFeed rf{};
-		if (httpGetBody(rss_url, s_http_buf, sizeof(s_http_buf), blen) &&
-		    bbs::parseRssXml(s_http_buf, blen, 0, rf)) {
-			k_mutex_lock(&s_feeds_lock, K_FOREVER);
-			s_pending_rss = rf;
-			s_pending_rss_valid = true;
-			k_mutex_unlock(&s_feeds_lock);
-			any = true;
-		} else {
-			errs++;
-		}
+		got_rss = httpGetBody(rss_url, s_http_buf, sizeof(s_http_buf), blen) &&
+			  bbs::parseRssXml(s_http_buf, blen, 0, rf);
+		errs += got_rss ? 0 : 1;
 	}
 
+	/* One hand-over per poll, so the main thread writes the cache once. */
 	k_mutex_lock(&s_feeds_lock, K_FOREVER);
+	if (got_wx) {
+		s_pending_wx = wf;
+		s_pending_wx_valid = true;
+	}
+	if (got_sol) {
+		s_pending_sol = sf;
+		s_pending_sol_valid = true;
+	}
+	if (got_rss) {
+		s_pending_rss = rf;
+		s_pending_rss_valid = true;
+	}
 	s_last_err = errs;
 	k_mutex_unlock(&s_feeds_lock);
 
-	if (any && s_feeds_mesh) {
+	if ((got_wx || got_sol || got_rss) && s_feeds_mesh) {
 		s_feeds_mesh->notifyWake();
 	}
 }
@@ -407,13 +399,9 @@ void RepeaterMesh::bbsFeedsDrain()
 	rf.updated_at = now;
 	if (do_wx) {
 		bbs::copyField(_prefs.node_name, wf.location, sizeof(wf.location));
-		_bbs_store.setWeatherFeed(wf);
 	}
-	if (do_sol) {
-		_bbs_store.setSolarFeed(sf);
-	}
-	if (do_rss) {
-		_bbs_store.setRssFeed(rf);
+	if (do_wx || do_sol || do_rss) {
+		_bbs_store.updateFeeds(do_wx ? &wf : nullptr, do_sol ? &sf : nullptr, do_rss ? &rf : nullptr);
 	}
 }
 

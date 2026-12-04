@@ -45,9 +45,12 @@ public:
 		return true;
 	}
 
+	std::map<std::string, int> writes;
+
 	bool replaceFile(const char *rel_path, const void *head, size_t head_len,
 			 const void *body, size_t body_len) override
 	{
+		writes[rel_path]++;
 		std::vector<uint8_t> buf((const uint8_t *)head, (const uint8_t *)head + head_len);
 		if (body_len > 0) buf.insert(buf.end(), (const uint8_t *)body, (const uint8_t *)body + body_len);
 		files[rel_path] = std::move(buf);
@@ -1777,9 +1780,9 @@ TEST(bbs_feeds_format_and_persistence, "ZTC-BBS-039", "BbsFeeds formats ES/EN <=
 	{
 		bbs::BbsStore store;
 		CHECK(store.begin(&backend, bbs::LANG_ES));
-		CHECK(store.setWeatherFeed(wf));
-		CHECK(store.setSolarFeed(sf));
-		CHECK(store.setRssFeed(rf));
+		CHECK(store.updateFeeds(&wf, nullptr, nullptr));
+		CHECK(store.updateFeeds(nullptr, &sf, nullptr));
+		CHECK(store.updateFeeds(nullptr, nullptr, &rf));
 	}
 
 	bbs::BbsStore reloaded;
@@ -1820,20 +1823,20 @@ TEST(bbs_engine_feeds_e2e, "ZTC-BBS-040", "BbsEngine serves TEXT /feeds|/weather
 	wf.valid = 1; wf.temp_c_x10 = 224; wf.humidity_pct = 50; wf.wind_kmh_x10 = 80;
 	wf.weather_code = 1; wf.precip_prob = 10; wf.updated_at = 1000;
 	strcpy(wf.location, "V43-Node");
-	store.setWeatherFeed(wf);
+	store.updateFeeds(&wf, nullptr, nullptr);
 
 	bbs::SolarFeed sf{};
 	sf.valid = 1; sf.sfi = 180; sf.sunspots = 155; sf.a_index = 5; sf.k_index = 1;
 	sf.updated_at = 1000; strcpy(sf.xray, "C1.0");
 	strcpy(sf.band_80m_40m, "Good"); strcpy(sf.band_20m_17m, "Good"); strcpy(sf.band_15m_10m, "Good");
-	store.setSolarFeed(sf);
+	store.updateFeeds(nullptr, &sf, nullptr);
 
 	bbs::RssFeed rf{};
 	rf.valid = 1; rf.count = 3; rf.updated_at = 1000; strcpy(rf.source, "LoRaNet");
 	strcpy(rf.items[0].title, "Item A");
 	strcpy(rf.items[1].title, "Item B");
 	strcpy(rf.items[2].title, "Item C");
-	store.setRssFeed(rf);
+	store.updateFeeds(nullptr, nullptr, &rf);
 
 	bbs::BbsEngine eng;
 	eng.begin(&store, &cfg);
@@ -2015,7 +2018,7 @@ TEST(bbs_feeds_news_page_bounds, "ZTC-BBS-047", "A news page past the end or pas
 	strcpy(rf.items[0].title, "Item A");
 	strcpy(rf.items[1].title, "Item B");
 	strcpy(rf.items[2].title, "Item C");
-	store.setRssFeed(rf);
+	store.updateFeeds(nullptr, nullptr, &rf);
 	bbs::BbsEngine eng;
 	eng.begin(&store, &cfg);
 	uint8_t alice[32];
@@ -2115,4 +2118,26 @@ TEST(bbs_feeds_interval_parse, "ZTC-BBS-050", "A feed interval is 10-1440 digits
 		m = 7;
 		CHECK(!bbs::parseFeedInterval(s, m) && m == 7);
 	}
+}
+
+TEST(bbs_feeds_one_write, "ZTC-BBS-051", "Storing a poll's weather, solar and news writes the feed cache once")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	const int before = backend.writes["feeds/cache.dat"];
+	bbs::WeatherFeed wf{};
+	wf.valid = 1;
+	bbs::SolarFeed sf{};
+	sf.valid = 1;
+	bbs::RssFeed rf{};
+	rf.valid = 1;
+	rf.count = 1;
+	strcpy(rf.items[0].title, "One");
+	CHECK(store.updateFeeds(&wf, &sf, &rf));
+	CHECK(backend.writes["feeds/cache.dat"] == before + 1);
+	CHECK(store.feeds().weather.valid && store.feeds().solar.valid && store.feeds().rss.count == 1);
+	CHECK(store.updateFeeds(nullptr, &sf, nullptr));
+	CHECK(backend.writes["feeds/cache.dat"] == before + 2);
+	CHECK(store.feeds().rss.count == 1);
 }

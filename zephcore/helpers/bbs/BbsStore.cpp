@@ -1717,21 +1717,11 @@ bool BbsStore::saveFeeds()
 	return _backend->replaceFile(FEEDS_PATH, &hdr, sizeof(hdr), &_feeds, sizeof(_feeds));
 }
 
-bool BbsStore::setWeatherFeed(const WeatherFeed& w)
+bool BbsStore::updateFeeds(const WeatherFeed* w, const SolarFeed* s, const RssFeed* r)
 {
-	_feeds.weather = w;
-	return saveFeeds();
-}
-
-bool BbsStore::setSolarFeed(const SolarFeed& s)
-{
-	_feeds.solar = s;
-	return saveFeeds();
-}
-
-bool BbsStore::setRssFeed(const RssFeed& r)
-{
-	_feeds.rss = r;
+	if (w) _feeds.weather = *w;
+	if (s) _feeds.solar = *s;
+	if (r) _feeds.rss = *r;
 	return saveFeeds();
 }
 #endif

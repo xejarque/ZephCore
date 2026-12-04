@@ -162,10 +162,8 @@ public:
 #ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	/* WiFi Feeds Cache (Phase 3) */
 	const FeedCache& feeds() const { return _feeds; }
-	bool setWeatherFeed(const WeatherFeed& w);
-	bool setSolarFeed(const SolarFeed& s);
-	bool setRssFeed(const RssFeed& r);
-	bool saveFeeds();
+	/* Takes the feeds that are not null and writes the cache once. */
+	bool updateFeeds(const WeatherFeed* w, const SolarFeed* s, const RssFeed* r);
 #endif
 
 	/* Stats */
@@ -201,6 +199,7 @@ private:
 	bool saveBulletins();
 #ifdef CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS
 	void loadFeeds();
+	bool saveFeeds();
 #endif
 
 	static void boardPath(uint8_t board_id, char* out, size_t cap);
