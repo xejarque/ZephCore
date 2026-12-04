@@ -566,11 +566,13 @@
         demoReply(seq, 'wx=1;wx_old=0;sol=1;sol_old=0;rss=1;rss_n=2;rss_old=0');
       }
     } else if (cmd === 'MEDIA_LIST') {
-      const list = demoDb.media.map((m) => {
+      const tot = Math.max(1, Math.ceil(demoDb.media.length / 3));
+      const pg = Math.min(Math.max(Number(parts[2]) || 1, 1), tot);
+      const list = demoDb.media.slice((pg - 1) * 3, pg * 3).map((m) => {
         const ch = Math.ceil(m.bytes.length / 64);
         return `${m.id}:${m.kind}:${m.bytes.length}:${ch}:${m.title}`;
       }).join('|');
-      demoReply(seq, list);
+      demoReply(seq, list, true, `${pg}/${tot}`);
     } else if (cmd === 'MEDIA_INFO') {
       const m = demoDb.media.find((x) => x.id === Number(parts[2]));
       if (!m) demoReply(seq, 'NOT_FOUND', false, '0/0');
@@ -1090,14 +1092,21 @@
   el('btn-news-next').onclick = () => { newsPage++; loadFeeds().catch(() => {}); };
 
   async function loadMediaList() {
-    const res = await sendB1('MEDIA_LIST:1');
+    const entries = [];
+    let pages = 1;
+    for (let pg = 1; pg <= pages; pg++) {
+      const res = await sendB1(`MEDIA_LIST:${pg}`);
+      if (!res.ok) break;
+      pages = Number(res.pageStr.split('/')[1]) || 1;
+      if (res.payload) entries.push(...res.payload.split('|'));
+    }
     const box = el('media-list');
     box.innerHTML = '';
-    if (!res.ok || !res.payload) {
+    if (!entries.length) {
       box.textContent = 'No media stored.';
       return;
     }
-    for (const entry of res.payload.split('|')) {
+    for (const entry of entries) {
       const [id, kind, sz, ch, ...titleParts] = entry.split(':');
       const d = document.createElement('div');
       d.className = 'card-item clickable';
@@ -1105,6 +1114,15 @@
       d.onclick = () => downloadMedia(Number(id));
       box.appendChild(d);
     }
+  }
+
+  let mediaUrl = null;
+
+  function showMediaBlob(target, bytes) {
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    mediaUrl = URL.createObjectURL(new Blob([bytes]));
+    el(target).src = mediaUrl;
+    el(target).classList.remove('hidden');
   }
 
   async function downloadMedia(id) {
@@ -1136,12 +1154,10 @@
       el('media-viewer').textContent = new TextDecoder().decode(full);
     } else if (kv.k === 'img') {
       el('media-viewer').textContent = `${kv.t} (${totalLen} B)`;
-      el('media-img').src = URL.createObjectURL(new Blob([full]));
-      el('media-img').classList.remove('hidden');
+      showMediaBlob('media-img', full);
     } else {
       el('media-viewer').textContent = `${kv.t} audio (${totalLen} B)`;
-      el('media-aud').src = URL.createObjectURL(new Blob([full]));
-      el('media-aud').classList.remove('hidden');
+      showMediaBlob('media-aud', full);
     }
   }
 
@@ -1149,7 +1165,7 @@
   el('btn-media-upload').onclick = async () => {
     try {
       const kind = el('sel-media-kind').value;
-      const title = (el('txt-media-title').value.trim() || 'upload').replace(/[:|;]/g, '-');
+      const title = (el('txt-media-title').value.trim() || 'upload').replace(/[:|;=]/g, '-');
       const fileInput = el('file-media');
       let bytes;
       if (fileInput.files && fileInput.files[0]) {
