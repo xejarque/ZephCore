@@ -14,6 +14,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/net/net_ip.h>
 #include <zephyr/net/socket.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/sys/timeutil.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,20 +52,18 @@ static bool s_pending_sol_valid;
 static bbs::SolarFeed s_pending_sol;
 static bool s_pending_rss_valid;
 static bbs::RssFeed s_pending_rss;
-static uint32_t s_pending_time;
+static atomic_t s_sntp_ts;
 static uint32_t s_last_sync_ts;  /* main thread */
 static int s_last_err;
 
 /* Single static HTTP response buffer in BSS — zero heap allocation. */
 static char s_http_buf[FEEDS_HTTP_BUF_SIZE];
 
+/* Runs on the WiFi thread; the clock and the time-sync module are set on the
+ * main thread, as for the uplink's SNTP. */
 static void feeds_sntp_cb(uint32_t unix_ts)
 {
-	k_mutex_lock(&s_feeds_lock, K_FOREVER);
-	if (unix_ts > s_pending_time) {
-		s_pending_time = unix_ts;
-	}
-	k_mutex_unlock(&s_feeds_lock);
+	atomic_set(&s_sntp_ts, (atomic_val_t)unix_ts);
 	if (s_feeds_mesh) {
 		s_feeds_mesh->notifyWake();
 	}
@@ -335,17 +334,12 @@ void RepeaterMesh::bbsFeedsDrain()
 		applyStation();
 	}
 
-	uint32_t new_time = 0;
 	bool do_wx = false, do_sol = false, do_rss = false;
 	bbs::WeatherFeed wf{};
 	bbs::SolarFeed sf{};
 	bbs::RssFeed rf{};
 
 	k_mutex_lock(&s_feeds_lock, K_FOREVER);
-	if (s_pending_time > 0) {
-		new_time = s_pending_time;
-		s_pending_time = 0;
-	}
 	if (s_pending_wx_valid) {
 		wf = s_pending_wx;
 		s_pending_wx_valid = false;
@@ -363,8 +357,10 @@ void RepeaterMesh::bbsFeedsDrain()
 	}
 	k_mutex_unlock(&s_feeds_lock);
 
-	if (new_time > getRTCClock()->getCurrentTime()) {
-		getRTCClock()->setCurrentTime(new_time);
+	const uint32_t sntp_ts = (uint32_t)atomic_set(&s_sntp_ts, 0);
+	if (sntp_ts) {
+		getRTCClock()->setCurrentTime(sntp_ts);
+		_timesync.noteManualSync((uint32_t)(k_uptime_get() / 1000));
 	}
 	const uint32_t now = getRTCClock()->getCurrentTime();
 	if (do_wx || do_sol || do_rss) {
