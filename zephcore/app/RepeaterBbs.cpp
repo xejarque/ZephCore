@@ -975,6 +975,9 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 			_bbs_dirty_expiry = 0;
 			_bbs_next_local_advert = 0;
 			_bbs_next_flood_advert = 0;
+#if IS_ENABLED(CONFIG_ZEPHCORE_REPEATER_BBS_FEEDS)
+			bbsFeedsBegin();
+#endif
 			if (!savePrefs()) {
 				snprintf(reply, cap, "Error: failed to save prefs");
 				return true;
