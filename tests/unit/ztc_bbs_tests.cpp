@@ -2141,3 +2141,28 @@ TEST(bbs_feeds_one_write, "ZTC-BBS-051", "Storing a poll's weather, solar and ne
 	CHECK(backend.writes["feeds/cache.dat"] == before + 2);
 	CHECK(store.feeds().rss.count == 1);
 }
+
+TEST(bbs_help_keeps_doors, "ZTC-BBS-052", "The help lists the door shortcuts in both languages and fits one reply")
+{
+	MemBackend backend;
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	uint8_t alice[32];
+	makePub(0x83, alice);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+	for (const char *lang : {"/lang en", "/lang es"}) {
+		eng.handleMessage(alice, "alice", 1000, lang, sampleNode(), false, reply, sizeof(reply), nev);
+		eng.handleMessage(alice, "alice", 1001, "?", sampleNode(), false, reply, sizeof(reply), nev);
+		const std::string r(reply);
+		for (const char *door : {"/wordle", "/hangman", "/bj", "/trivia", "/hof"}) {
+			CHECK(r.find(door) != std::string::npos);
+		}
+		CHECK(r.size() <= 150);
+	}
+}
