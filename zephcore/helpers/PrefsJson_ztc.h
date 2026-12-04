@@ -106,6 +106,7 @@ public:
 	explicit VRoomJson(NodePrefs *p) : _p(p) {}
 };
 
+#ifdef CONFIG_ZEPHCORE_REPEATER_BBS
 class BbsJson : public ConfigSerializer {
 	NodePrefs *_p;
 
@@ -122,3 +123,4 @@ protected:
 public:
 	explicit BbsJson(NodePrefs *p) : _p(p) {}
 };
+#endif
