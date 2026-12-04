@@ -1141,6 +1141,11 @@ bool RepeaterMesh::bbsHandleCommand(uint32_t sender_timestamp, const char *comma
 		return true;
 	}
 
+	if ((strcmp(name, "feed.ssid") == 0 || strcmp(name, "feed.psk") == 0) && bbsFeedsWifiShared()) {
+		snprintf(reply, cap, "Error: WiFi is run by the uplink, set uplink.wifi.*");
+		return true;
+	}
+
 	if (strcmp(name, "feed.ssid") == 0) {
 		if (strcmp(val, "clear") == 0) {
 			_prefs.bbs.feed_wifi_ssid[0] = '\0';

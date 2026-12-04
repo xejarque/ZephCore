@@ -33,6 +33,9 @@ static K_SEM_DEFINE(s_feeds_sync_sem, 0, 1);
 static K_MUTEX_DEFINE(s_feeds_lock);
 
 static bool s_worker_started;
+static bool s_station_pending;
+static bool s_own_station;
+static bool s_creds_changed;
 static RepeaterMesh *s_feeds_mesh;
 static bool s_feeds_enabled;
 static uint16_t s_interval_min = 60;
@@ -271,31 +274,24 @@ static void feedsWorkerFn(void *p1, void *p2, void *p3)
 	}
 }
 
-}  // namespace
-
-void RepeaterMesh::bbsFeedsBegin()
+/* Runs on the main thread from the loop, after begin() has started the uplink,
+ * so a station the uplink uses is already started and is only shared. */
+void applyStation()
 {
-	k_mutex_lock(&s_feeds_lock, K_FOREVER);
-	s_feeds_mesh = this;
-	s_feeds_enabled = (_prefs.bbs.enabled != 0 && _prefs.bbs.feeds_enabled != 0);
-	s_interval_min = _prefs.bbs.feed_interval_min;
-	s_lat = _prefs.node_lat;
-	s_lon = _prefs.node_lon;
-	snprintf(s_ssid, sizeof(s_ssid), "%s", _prefs.bbs.feed_wifi_ssid);
-	snprintf(s_psk, sizeof(s_psk), "%s", _prefs.bbs.feed_wifi_psk);
-	snprintf(s_rss_url, sizeof(s_rss_url), "%s", _prefs.bbs.feed_rss_url);
-	k_mutex_unlock(&s_feeds_lock);
+	const bbs::StationUse use = bbs::stationUse(s_feeds_enabled, s_ssid[0] != '\0',
+						     zc_wifi_station_is_started(), s_own_station);
 
-	if (!s_feeds_enabled || !s_ssid[0]) {
-		return;
-	}
-
-	if (!zc_wifi_station_is_started()) {
+	if (use == bbs::StationUse::Start) {
 		zc_wifi_station_start(s_ssid, s_psk, feeds_sntp_cb, true);
-	} else {
+		s_own_station = true;
+	} else if (use == bbs::StationUse::Owned && s_creds_changed) {
 		zc_wifi_station_reconnect();
 	}
+	s_creds_changed = false;
 
+	if (!s_feeds_enabled || use == bbs::StationUse::Idle) {
+		return;
+	}
 	if (!s_worker_started) {
 		s_worker_started = true;
 		k_thread_create(&s_feeds_thread, s_feeds_stack,
@@ -308,8 +304,40 @@ void RepeaterMesh::bbsFeedsBegin()
 	}
 }
 
+}  // namespace
+
+void RepeaterMesh::bbsFeedsBegin()
+{
+	k_mutex_lock(&s_feeds_lock, K_FOREVER);
+	s_feeds_mesh = this;
+	s_feeds_enabled = (_prefs.bbs.enabled != 0 && _prefs.bbs.feeds_enabled != 0);
+	s_interval_min = _prefs.bbs.feed_interval_min;
+	s_lat = _prefs.node_lat;
+	s_lon = _prefs.node_lon;
+	if (strcmp(s_ssid, _prefs.bbs.feed_wifi_ssid) != 0 || strcmp(s_psk, _prefs.bbs.feed_wifi_psk) != 0) {
+		s_creds_changed = true;
+	}
+	snprintf(s_ssid, sizeof(s_ssid), "%s", _prefs.bbs.feed_wifi_ssid);
+	snprintf(s_psk, sizeof(s_psk), "%s", _prefs.bbs.feed_wifi_psk);
+	snprintf(s_rss_url, sizeof(s_rss_url), "%s", _prefs.bbs.feed_rss_url);
+	k_mutex_unlock(&s_feeds_lock);
+
+	s_station_pending = true;
+	notifyWake();
+}
+
+bool RepeaterMesh::bbsFeedsWifiShared() const
+{
+	return zc_wifi_station_is_started() && !s_own_station;
+}
+
 void RepeaterMesh::bbsFeedsDrain()
 {
+	if (s_station_pending) {
+		s_station_pending = false;
+		applyStation();
+	}
+
 	uint32_t new_time = 0;
 	bool do_wx = false, do_sol = false, do_rss = false;
 	bbs::WeatherFeed wf{};
@@ -365,9 +393,10 @@ bool RepeaterMesh::bbsFeedsTriggerSync()
 void RepeaterMesh::bbsFeedsFormatStatus(char *out, size_t cap) const
 {
 	const bbs::FeedCache &fc = _bbs_store.feeds();
-	snprintf(out, cap, "> feeds=%s wifi=%s wx=%u sol=%u rss=%u last=%u err=%d",
+	snprintf(out, cap, "> feeds=%s wifi=%s%s wx=%u sol=%u rss=%u last=%u err=%d",
 		 _prefs.bbs.feeds_enabled ? "on" : "off",
 		 zc_wifi_station_is_connected() ? "up" : "down",
+		 bbsFeedsWifiShared() ? "(uplink)" : "",
 		 (unsigned)fc.weather.valid,
 		 (unsigned)fc.solar.valid,
 		 (unsigned)fc.rss.count,
@@ -380,6 +409,7 @@ void RepeaterMesh::bbsFeedsFormatStatus(char *out, size_t cap) const
 void RepeaterMesh::bbsFeedsBegin() {}
 void RepeaterMesh::bbsFeedsDrain() {}
 bool RepeaterMesh::bbsFeedsTriggerSync() { return false; }
+bool RepeaterMesh::bbsFeedsWifiShared() const { return false; }
 void RepeaterMesh::bbsFeedsFormatStatus(char *out, size_t cap) const
 {
 	const bbs::FeedCache &fc = _bbs_store.feeds();

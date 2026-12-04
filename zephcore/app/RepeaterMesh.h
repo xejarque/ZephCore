@@ -351,6 +351,7 @@ class RepeaterMesh : public mesh::Mesh, public CommonCLICallbacks {
   void bbsFeedsDrain();
   bool bbsFeedsTriggerSync();
   void bbsFeedsFormatStatus(char* out, size_t cap) const;
+  bool bbsFeedsWifiShared() const;
 #endif
 
   void putNeighbour(const mesh::Identity& id, uint32_t timestamp, float snr);

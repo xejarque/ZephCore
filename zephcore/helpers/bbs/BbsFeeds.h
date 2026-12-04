@@ -71,6 +71,18 @@ struct ParsedUrl {
 	char path[128];
 };
 
+/* Who runs the WiFi station for the feeds: nobody yet (Idle), the feeds about to
+ * start it with their own network (Start) or already running it (Owned), or the
+ * uplink, which started it first (Shared): then the feeds only use it. */
+enum class StationUse : uint8_t { Idle, Start, Owned, Shared };
+
+inline StationUse stationUse(bool enabled, bool has_ssid, bool started, bool owned)
+{
+	if (owned) return StationUse::Owned;
+	if (started) return StationUse::Shared;
+	return (enabled && has_ssid) ? StationUse::Start : StationUse::Idle;
+}
+
 bool parseHttpUrl(const char* url, ParsedUrl& out);
 bool parseOpenMeteoJson(const char* json, size_t len, uint32_t now, WeatherFeed& out);
 bool parseHamQslXml(const char* xml, size_t len, uint32_t now, SolarFeed& out);

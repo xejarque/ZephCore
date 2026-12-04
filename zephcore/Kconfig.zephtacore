@@ -127,11 +127,12 @@ config ZEPHCORE_BBS_MAX_SESSIONS
 config ZEPHCORE_REPEATER_BBS_FEEDS
 	bool "BBS: autonomous WiFi HTTP/HTTPS feeds worker"
 	depends on WIFI && NET_SOCKETS && DNS_RESOLVER
-	default y
 	help
 	  Polls Open-Meteo weather, HamQSL solar propagation, and an optional
 	  RSS/Atom feed on a low-priority background thread whenever WiFi STA
 	  is up, caching snapshots atomically to /bbs/feeds/cache.dat.
+	  Opt-in: build with boards/common/bbs_feeds.conf. With the uplink in
+	  the same build, the uplink runs the WiFi station and the feeds use it.
 
 endif # ZEPHCORE_REPEATER_BBS
 

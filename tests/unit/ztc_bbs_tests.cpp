@@ -1898,3 +1898,15 @@ TEST(bbs_feeds_prefs_and_cli, "ZTC-BBS-041", "prefs.json round-trips bbs feed se
 	CHECK(zcmd::helpReply("help mc.bbs.feeds", true, out, sizeof(out), false));
 	CHECK(strlen(out) < 158);
 }
+
+TEST(bbs_feeds_station_owner, "ZTC-BBS-042", "The feeds start the WiFi station only when nobody has; a station the uplink started is only shared")
+{
+	using bbs::StationUse;
+	CHECK(bbs::stationUse(true, true, false, false) == StationUse::Start);
+	CHECK(bbs::stationUse(true, false, false, false) == StationUse::Idle);
+	CHECK(bbs::stationUse(false, true, false, false) == StationUse::Idle);
+	CHECK(bbs::stationUse(true, true, true, false) == StationUse::Shared);
+	CHECK(bbs::stationUse(true, false, true, false) == StationUse::Shared);
+	CHECK(bbs::stationUse(false, false, true, true) == StationUse::Owned);
+	CHECK(bbs::stationUse(true, true, true, true) == StationUse::Owned);
+}
