@@ -210,7 +210,7 @@ The table records individual bench and build checks.
 | Firmware build `t1000_e` (LR1110) | OK. Companion with Meshtastic: flash 413284 B, RAM 222376 B (85 %); without it: flash 385556 B, RAM 218024 B |
 | Firmware build `promicro_lr2021` (LR2021) | OK. Flash 383532 B |
 | Firmware build `wio_tracker_l1` repeater, feature off | OK |
-| SX126x patch | Applies to the pinned Zephyr (`0534e997e`) |
+| SX126x patch | Applies to the pinned Zephyr (`add26c03`) |
 | Receive limits and reception statistics (repeater) | Host tests (`UNIT-FW-*`, `UNIT-RX-*`) and builds of `wio_tracker_l1` as repeater with and without Meshtastic and as companion. Not run on hardware |
 | **Recorded radio measurements** | ThinkNode M1 (SX1262, hybrid `0x14B4`) hears nearby MeshCore and Meshtastic frames. T1000-E (LR1110, hybrid `0x22`) hears nearby MeshCore again; whether `0x22` loses weak MeshCore frames is open. Not done: text and direct messages exchanged with a Meshtastic node and its app, frames over 184 bytes, echo backoff, any LR2021 board, and a loss measurement against a build without the feature |
 

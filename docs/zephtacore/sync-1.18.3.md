@@ -76,11 +76,33 @@ release notes), MeshCore re-contention (ztc ADR 0019 amendment: upstream LBT rep
 - Hardware: T1000-E companion upgraded by UF2 from `1.18.2-ztc.1` to `1.18.3-ztc.1`: same identity, name, radio
   settings, 8 channels (5 `#mt-`) and 66 contacts; `max_contacts` 350 as before (internal 128 KB `/lfs`).
 
+## Review after landing (2026-12-04)
+
+Independent read-only review of `fork/dev` at `d61cf305` against `master` (`97ea30b1`, still `1.18.2-ztc.3`) and
+against `1.18.3-zephcore` (`c6e4958c`). Nothing was found lost: the only differences are the ones this file and
+[sync-audit-allow.txt](sync-audit-allow.txt) already state.
+
+- Line-level audit re-run on the landed tree: `sync_audit.py --old-base de9471be --old-fork ec8a46eb --new-base
+  1.18.3-zephcore --new-fork d61cf305` exits 0 — 0 fork lines, 0 upstream lines, 0 fork test cases and 0 upstream
+  test cases missing. 1250 fork lines are reported as found in another file, which is the re-port moving code.
+- Host tests re-run on the same tree: 501/501.
+- All 254 paths upstream changed between `1.18.2-zephcore` and `1.18.3-zephcore` are accounted for: 174 are
+  byte-identical to upstream, 79 are re-based fork seams, and 1 is `README.md`, which the fork replaces with its
+  own landing page.
+- The Zephyr patch set is upstream's own (`0001`, `0003`-`0010`, `0019`-`0021`). Upstream has no `0002` and no
+  `0011`-`0018`, so the numbering gap is not a dropped patch.
+- The 30 files `.editorconfig` lists as ported from MeshCore all exist, and the 11 that differ from upstream carry
+  a `// ZEPHCORE:` fence.
+- `zephcore/west.yml` is byte-identical to `1.18.3-zephcore` (Zephyr `add26c03`).
+- `tests/harness_tests/test_runner.py` and `docs/REGRESSION_TEST_PLAN.md` are gone because upstream 1.18.3 deletes
+  them, not because the rebuild dropped them.
+- Not re-run: firmware builds, which this review left out, and the bench tests in Open item 1.
+
 ## Open
 
 1. Bench tests: mixed MeshCore/Meshtastic traffic, `get password` from the web backup, LR11xx/LR20xx reception under
    load, RX duty cycle, nRF52 BLE/power, ESP32 boot/OTA.
-2. Landed on `fork/dev` (`107b70eb`, `Merge ZephCore 1.18.3 (rebuild)`); `master` still remains to be updated the same way after the bench tests:
+2. Landed on `fork/dev` (`107b70eb`, `Merge ZephCore 1.18.3 (rebuild)`), tip `d61cf305`; `master` still remains to be updated the same way after the bench tests:
    ```sh
    M=$(git commit-tree 'fork/dev^{tree}' -p fork/master -p fork/dev -m "Merge ZephCore 1.18.3 (rebuild)")
    git diff --quiet "$M" fork/dev && git merge-base --is-ancestor 1.18.3-zephcore "$M"
