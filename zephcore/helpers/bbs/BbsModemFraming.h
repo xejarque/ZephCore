@@ -78,7 +78,7 @@ inline size_t encodeSendAck(uint8_t *out, size_t cap,
 	return 10;
 }
 
-/* [0x83][pubkey6(6)][ts_le4][snr_i8(1)][text_len(1)][text...] */
+/* [0x83][pubkey6(6)][ts_le4][snr_i8(1)][text_len(1)][text...]; 0 when the text does not fit whole. */
 inline size_t encodeRxDm(uint8_t *out, size_t cap,
 			 const uint8_t pubkey6[6], uint32_t timestamp,
 			 int8_t snr_q4, const char *text)
@@ -88,11 +88,8 @@ inline size_t encodeRxDm(uint8_t *out, size_t cap,
 	}
 	const char *t = text ? text : "";
 	size_t tlen = strlen(t);
-	if (tlen > cap - 13) {
-		tlen = cap - 13;
-	}
-	if (tlen > 255) {
-		tlen = 255;
+	if (tlen > cap - 13 || tlen > 255) {
+		return 0;
 	}
 	out[0] = MODEM_EVT_RX_DM;
 	memcpy(out + 1, pubkey6, 6);

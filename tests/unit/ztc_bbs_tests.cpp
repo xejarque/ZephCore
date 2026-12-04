@@ -1589,3 +1589,17 @@ TEST(bbs_doors_bounded, "ZTC-BBS-034", "Door points stop at the daily allowance,
 		doors.handleTrivia(alice, bbs::LANG_EN, 500 + (uint32_t)i, "a", out, sizeof(out));
 	}
 }
+
+TEST(bbs_modem_rx_dm_whole, "ZTC-BBS-035", "A DM too long for one modem frame is refused whole, never cut")
+{
+	uint8_t pk[6] = { 1, 2, 3, 4, 5, 6 };
+	uint8_t buf[172];
+	std::string fits(sizeof(buf) - 13, 'x');
+	CHECK(bbs::encodeRxDm(buf, sizeof(buf), pk, 1, 0, fits.c_str()) == sizeof(buf));
+	CHECK(buf[12] == fits.size());
+	std::string longer = fits + "y";
+	CHECK(bbs::encodeRxDm(buf, sizeof(buf), pk, 1, 0, longer.c_str()) == 0);
+	uint8_t big[300];
+	std::string over255(256, 'z');
+	CHECK(bbs::encodeRxDm(big, sizeof(big), pk, 1, 0, over255.c_str()) == 0);
+}

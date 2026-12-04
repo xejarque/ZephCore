@@ -16,6 +16,8 @@
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zephcore_companion, CONFIG_ZEPHCORE_MAIN_LOG_LEVEL);
 
+/* False leaves the DM to the app's path: no subscribed client, a full
+ * queue, or a text that does not fit one modem frame whole. */
 bool CompanionMesh::bbsModemTakeMessage(const ContactInfo &contact, mesh::Packet *pkt,
 					uint32_t sender_timestamp, const char *text)
 {
