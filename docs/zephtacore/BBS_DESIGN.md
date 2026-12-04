@@ -97,17 +97,36 @@ Per `AGENTS.md`, firmware code **never checks board or SoC names**:
 
 ### 3.3 `/bbs/` File Layout & Wear Leveling
 
-- `/lfs/repeater/bbs.id` — `LocalIdentity` for `_bbs_id` (kept alongside `room.id` so identity survives even if `/bbs` is wiped).
-- `/bbs/users.dat` — Fixed-stride user records: 32-byte pubkey, 16-char handle, 64-char bio, role/ban flags, `lang` (`es`/`en`), `notify` opt-in, `last_seen`, ELO ratings.
-- `/bbs/boards/<id>.log` — Compact binary message records with sequence ID, timestamp, author prefix, subject/text (ring-buffered at per-board cap, SysOp pin flag preserved).
-- `/bbs/mail/<pubkey_hex8>.mbx` — Per-recipient inbox records (unread flag, timestamp, sender prefix, text).
-- `/bbs/games/chess_<id>.dat` & `checkers_<id>.dat` — Compact packed board state (≤64 bytes), move history tail, turn owner, clock/timestamps, status.
-- `/bbs/wall.log` & `/bbs/polls.dat` — Shoutbox ring buffer and active community polls + voter hashes (1 vote per pubkey).
-- `/bbs/bulletins/` — SysOp static bulletins (`motd.txt`, `emerg.txt`, custom `.txt` guides).
-- `/bbs/feeds/` — Cached `weather.bin`, `solar.bin`, `rss.bin` snapshots with `fetched_at` epoch.
-- `/bbs/media/` *(Phase 4)* — Content-addressed blob store (`<id>.ans`, `<id>.img`, `<id>.c2`) referenced by attachment IDs.
+Implemented today (Phase 1). Every file starts with a 16-byte `FileHeader` (`magic`, `version` = 2, `record_size`,
+`count`, `next_id`); a file whose header or size does not match the build is never loaded or rewritten: the BBS
+does not start and the log names the file.
 
-Writes are debounced / batched where appropriate (e.g. session `last_seen` updates flush lazily on idle/timer, matching `LAZY_CONTACTS_WRITE_DELAY` in `RepeaterRoom.cpp`), whereas new posts, mail, and game moves flush immediately with atomic write-rename where needed.
+- `/lfs/repeater/bbs.id` — `LocalIdentity` for `_bbs_id`, beside `room.id`. Once saved it is never replaced.
+- `/bbs/users.dat` — `CONFIG_ZEPHCORE_BBS_MAX_USERS` fixed `UserRecord`s: pubkey, handle, bio, SysOp/ban flags,
+  `lang`, `notify`, `last_seen`, ELO. Banned users and SysOps are never evicted.
+- `/bbs/boards.dat` — up to `CONFIG_ZEPHCORE_BBS_MAX_BOARDS` `BoardMeta` (id 1-255, name, post count, next seq).
+- `/bbs/boards/b<id>.dat` — one per board: header plus a ring of `CONFIG_ZEPHCORE_BBS_MAX_POSTS_PER_BOARD`
+  `BoardPost`s (seq, timestamp, author, text, pin flag).
+- `/bbs/mail.dat` — header plus up to `CONFIG_ZEPHCORE_BBS_MAX_MAIL` `MailRecord`s for every recipient (unread
+  flag, sender, recipient, text). Only read mail is replaced when it is full; one sender may hold `MAX_MAIL/8`
+  unread mails.
+- `/bbs/wall.dat`, `/bbs/polls.dat`, `/bbs/bulletins.dat` — the wall ring
+  (`CONFIG_ZEPHCORE_BBS_MAX_WALL`), polls with up to `POLL_MAX_VOTERS` voter hashes (`CONFIG_ZEPHCORE_BBS_MAX_POLLS`;
+  a full poll takes no more votes) and SysOp bulletins (`CONFIG_ZEPHCORE_BBS_MAX_BULLETINS`).
+
+`users.dat`, `boards.dat`, `wall.dat`, `polls.dat` and `bulletins.dat` are written whole in one atomic replace
+(temporary file, sync, rename). Posts and mail are written in place, record by record. A user record is written
+5 s after it is created or edited; `last_seen` alone at most every 10 minutes. Adverts write nothing.
+
+Planned, not implemented: `/bbs/games/` (Phase 2), `/bbs/feeds/` (Phase 3), `/bbs/media/` (Phase 4).
+
+### 3.4 Who gets an answer
+
+The BBS decrypts only messages from keys in its RAM peer table (`BbsPeer`, `CONFIG_ZEPHCORE_BBS_MAX_USERS`
+entries), which is filled from the `ADV_TYPE_CHAT` adverts it hears and is empty after a reboot. A user whose
+advert the repeater has not heard since it started gets no ACK and no reply until their app sends an advert
+again. Replies, and their ACKs, also come out of one bucket for the whole BBS (16, then one every 4 s); a message
+beyond it is left unanswered. Repeater admins are not limited.
 
 ---
 
@@ -191,7 +210,7 @@ Mirrors `mc.room.*` (ADR 0026) in `helpers/CommonCLI.cpp` and `helpers/ZCommand.
 | `mc.bbs.advert` / `mc.bbs.advert.zerohop` | Trigger flood or zero-hop advert for `_bbs_id`. |
 | `mc.bbs.stats` | Show `/bbs` disk usage, registered users, boards/mail counts, active Chess/Checkers matches. |
 
-Anti-spam protection reuses `helpers/RateLimiter.h` for failed private passwords and per-pubkey request/post throttling.
+Anti-spam: 12 requests per 30 s per key, 4 failed passwords per 180 s per key and 16 per 180 s for the whole BBS, and the shared reply bucket of §3.4.
 
 ---
 
@@ -236,7 +255,7 @@ Built as a static single-page PWA with **zero backend**:
 - Resize `heltec_wifi_lora32_v43/partitions.overlay` to add 4.05 MB `bbs_partition` at `0xB90000` (preserving `storage`/`lfs` offsets).
 - Add `CONFIG_ZEPHCORE_REPEATER_BBS` Kconfig (depends on the `bbs` mount), `BbsStore` on `/bbs`, `prefs.json` `bbs{}` persistence, `_bbs_id` (`ADV_TYPE_CHAT`), and `mc.bbs.*` CLI.
 - Implement `BbsEngine` (LRU sessions, ES/EN i18n, `TEXT` mode + initial `@B1:` parser, rate limiter) and core modules: **Boards, Private Mail, Directory, Repeater Status/Telemetry/Neighbors/SNR, Bulletins, Wall, Polls**, and opt-in notifications.
-- **Verification**: host unit tests in `tests/` + `tests/catalog.json` (codec, ACL/rate limit, store, session router, i18n), build + flash on Heltec V4.3, verify OTA preservation of `/bbs` and `/lfs`.
+- **Verification**: host unit tests in `tests/unit/ztc_bbs_tests.cpp` (`ZTC-BBS-*`: store, limits, session router, i18n, B1 fields), build + flash on Heltec V4.3, verify OTA preservation of `/bbs` and `/lfs`.
 
 ### Phase 2 — Chess, Checkers, Text Doors, Retro Web PWA & Companion Dual-BLE
 - Implement Chess and Checkers engines (packed state, full legal-move validation, bounded minimax bot on `k_work`, ELO/Hall of Fame) plus Wordle/Hangman/Blackjack/Trivia.
