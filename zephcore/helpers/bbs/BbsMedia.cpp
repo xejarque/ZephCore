@@ -135,6 +135,16 @@ const char* mediaKindName(uint8_t kind)
 	}
 }
 
+const char* mediaErrorName(int err)
+{
+	switch (err) {
+	case MEDIA_ERR_INCOMPLETE: return "INCOMPLETE";
+	case MEDIA_ERR_BAD_CRC:    return "BAD_CRC";
+	case MEDIA_ERR_BUSY:       return "BUSY";
+	default:                   return "IO_ERR";
+	}
+}
+
 bool parseMediaKind(const char* s, uint8_t& out)
 {
 	if (!s || !s[0]) return false;

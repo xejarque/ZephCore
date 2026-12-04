@@ -178,11 +178,13 @@ public:
 	bool getMedia(uint32_t id, MediaRecord& out) const;
 	bool readMediaChunk(uint32_t id, uint16_t chunk_idx_0based, uint8_t* out, size_t& out_len);
 	bool deleteMedia(uint32_t id);
+	/* The upload slot, or a MediaError. An author has one slot: starting again reuses it. */
 	int beginMediaUpload(const uint8_t* author_pub, const char* author_name, uint8_t kind,
 			     uint16_t size_bytes, uint16_t expected_crc16, const char* title,
 			     uint32_t now);
 	bool putMediaChunk(int slot, const uint8_t* author_pub, uint16_t chunk_idx_0based,
-			   const uint8_t* data, size_t len);
+			   const uint8_t* data, size_t len, uint32_t now);
+	/* The new id, or 0 with a MediaError in err_code. */
 	uint32_t commitMediaUpload(int slot, const uint8_t* author_pub, uint32_t now, int& err_code);
 
 	/* Stats */
@@ -225,6 +227,7 @@ private:
 #endif
 	bool saveMedia();
 	void seedMediaBanner();
+	int pickUploadSlot(const uint8_t* author_pub, uint32_t now) const;
 
 	static void boardPath(uint8_t board_id, char* out, size_t cap);
 	/* Both create an absent file and never rewrite one that exists. */

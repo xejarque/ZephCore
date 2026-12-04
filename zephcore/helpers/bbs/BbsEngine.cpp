@@ -2232,7 +2232,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		int slot = _store->beginMediaUpload(u.pubkey, u.handle, kind, (uint16_t)sz,
 						    (uint16_t)crc, title_tok, now_secs);
 		if (slot < 0) {
-			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "UPLOAD_ERR");
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, mediaErrorName(slot));
 			return;
 		}
 		uint16_t ch = (uint16_t)((sz + MEDIA_CHUNK_BYTES - 1) / MEDIA_CHUNK_BYTES);
@@ -2262,7 +2262,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		uint8_t raw[MEDIA_CHUNK_BYTES + 4];
 		int dec = base64Decode(b64_tok, strlen(b64_tok), raw, sizeof(raw));
 		if (dec <= 0 || dec > (int)MEDIA_CHUNK_BYTES ||
-		    !_store->putMediaChunk((int)slot, u.pubkey, (uint16_t)(ch - 1), raw, (size_t)dec)) {
+		    !_store->putMediaChunk((int)slot, u.pubkey, (uint16_t)(ch - 1), raw, (size_t)dec, now_secs)) {
 			formatB1Reply(reply, cap, "ERR", seq, 0, 0, "CHUNK_ERR");
 			return;
 		}
@@ -2287,8 +2287,7 @@ void BbsEngine::handleClientB1(Session& s, UserRecord& u, int user_idx, uint32_t
 		int ec = 0;
 		uint32_t new_id = _store->commitMediaUpload((int)slot, u.pubkey, now_secs, ec);
 		if (new_id == 0) {
-			const char* err = (ec == -2) ? "INCOMPLETE" : ((ec == -3) ? "BAD_CRC" : "IO_ERR");
-			formatB1Reply(reply, cap, "ERR", seq, 0, 0, err);
+			formatB1Reply(reply, cap, "ERR", seq, 0, 0, mediaErrorName(ec));
 			return;
 		}
 		char payload[24];

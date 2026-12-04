@@ -21,6 +21,16 @@ static constexpr size_t MEDIA_CHUNK_BYTES = 64;
 static constexpr int MEDIA_MAX_CHUNKS = 64;
 static constexpr int MAX_MEDIA_UPLOADS = 2;
 static constexpr size_t MEDIA_TITLE_MAX = 23;
+/* An upload slot with no chunk for this long may be taken by another author. */
+static constexpr uint32_t MEDIA_SLOT_IDLE_SECS = 120;
+
+/* Why an upload failed; mediaErrorName() gives the B1 error. */
+enum MediaError : int {
+	MEDIA_ERR_IO = -1,
+	MEDIA_ERR_INCOMPLETE = -2,
+	MEDIA_ERR_BAD_CRC = -3,
+	MEDIA_ERR_BUSY = -4,
+};
 
 enum MediaKind : uint8_t {
 	MEDIA_ANSI = 1,
@@ -50,6 +60,7 @@ struct MediaUploadSlot {
 	uint16_t chunk_count;
 	uint16_t expected_crc16;
 	uint32_t started_at;
+	uint32_t last_at;
 	uint64_t received_mask;
 	uint8_t author_pub[PUBKEY_LEN];
 	char author_name[HANDLE_MAX + 1];
@@ -63,6 +74,7 @@ size_t base64Encode(const uint8_t* in, size_t in_len, char* out, size_t out_cap)
 int base64Decode(const char* in, size_t in_len, uint8_t* out, size_t out_cap);
 
 const char* mediaKindName(uint8_t kind);
+const char* mediaErrorName(int err);
 bool parseMediaKind(const char* s, uint8_t& out);
 
 }  // namespace bbs

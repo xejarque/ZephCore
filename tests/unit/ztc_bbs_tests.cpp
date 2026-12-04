@@ -2201,7 +2201,7 @@ static uint32_t putMedia(bbs::BbsStore &store, const uint8_t *pub, const uint8_t
 	}
 	for (size_t ofs = 0, ch = 0; ofs < len; ofs += bbs::MEDIA_CHUNK_BYTES, ch++) {
 		const size_t n = (len - ofs > bbs::MEDIA_CHUNK_BYTES) ? bbs::MEDIA_CHUNK_BYTES : len - ofs;
-		if (!store.putMediaChunk(slot, pub, (uint16_t)ch, data + ofs, n)) return 0;
+		if (!store.putMediaChunk(slot, pub, (uint16_t)ch, data + ofs, n, now)) return 0;
 	}
 	return store.commitMediaUpload(slot, pub, now, ec);
 }
@@ -2251,7 +2251,7 @@ TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upl
 		int slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE,
 						  sizeof(payload), crc, "Logo", 100);
 		CHECK(slot >= 0);
-		CHECK(store.putMediaChunk(slot, alice, 0, payload, 64));
+		CHECK(store.putMediaChunk(slot, alice, 0, payload, 64, 100));
 		int ec = 0;
 		CHECK(store.commitMediaUpload(slot, alice, 101, ec) == 0 && ec == -2);
 
@@ -2259,18 +2259,18 @@ TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upl
 		int slot2 = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE,
 						   sizeof(payload), (uint16_t)(crc ^ 1U), "BadCrc", 102);
 		CHECK(slot2 >= 0);
-		CHECK(store.putMediaChunk(slot2, alice, 0, payload, 64));
-		CHECK(store.putMediaChunk(slot2, alice, 1, payload + 64, 64));
-		CHECK(store.putMediaChunk(slot2, alice, 2, payload + 128, 12));
+		CHECK(store.putMediaChunk(slot2, alice, 0, payload, 64, 100));
+		CHECK(store.putMediaChunk(slot2, alice, 1, payload + 64, 64, 100));
+		CHECK(store.putMediaChunk(slot2, alice, 2, payload + 128, 12, 100));
 		CHECK(store.commitMediaUpload(slot2, alice, 103, ec) == 0 && ec == -3);
 
 		// Complete valid upload succeeds
 		int slot3 = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE,
 						   sizeof(payload), crc, "Thumb", 104);
 		CHECK(slot3 >= 0);
-		CHECK(store.putMediaChunk(slot3, alice, 0, payload, 64));
-		CHECK(store.putMediaChunk(slot3, alice, 1, payload + 64, 64));
-		CHECK(store.putMediaChunk(slot3, alice, 2, payload + 128, 12));
+		CHECK(store.putMediaChunk(slot3, alice, 0, payload, 64, 100));
+		CHECK(store.putMediaChunk(slot3, alice, 1, payload + 64, 64, 100));
+		CHECK(store.putMediaChunk(slot3, alice, 2, payload + 128, 12, 100));
 		mid = store.commitMediaUpload(slot3, alice, 105, ec);
 		CHECK(mid == 2 && ec == 0);
 
@@ -2279,7 +2279,7 @@ TEST(bbs_media_store_upload_and_ring, "ZTC-BBS-054", "BbsStore chunked media upl
 			uint8_t tiny[4] = { 1, 2, 3, (uint8_t)n };
 			uint16_t tcrc = bbs::crc16Ccitt(tiny, 4);
 			int s = store.beginMediaUpload(alice, "alice", bbs::MEDIA_AUDIO, 4, tcrc, "Clip", 200 + n);
-			CHECK(s >= 0 && store.putMediaChunk(s, alice, 0, tiny, 4));
+			CHECK(s >= 0 && store.putMediaChunk(s, alice, 0, tiny, 4, 100));
 			CHECK(store.commitMediaUpload(s, alice, 200 + n, ec) > 0);
 		}
 		CHECK(store.countMedia() == bbs::MAX_MEDIA_ITEMS);
@@ -2511,9 +2511,9 @@ TEST(bbs_media_commit_rename, "ZTC-BBS-061", "A finished upload is moved into pl
 	int slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(payload),
 					  bbs::crc16Ccitt(payload, sizeof(payload)), "Pic", 100);
 	CHECK(slot >= 0);
-	CHECK(store.putMediaChunk(slot, alice, 0, payload, 64));
-	CHECK(store.putMediaChunk(slot, alice, 1, payload + 64, 64));
-	CHECK(store.putMediaChunk(slot, alice, 2, payload + 128, 12));
+	CHECK(store.putMediaChunk(slot, alice, 0, payload, 64, 100));
+	CHECK(store.putMediaChunk(slot, alice, 1, payload + 64, 64, 100));
+	CHECK(store.putMediaChunk(slot, alice, 2, payload + 128, 12, 100));
 	int ec = 0;
 	const uint32_t id = store.commitMediaUpload(slot, alice, 101, ec);
 	CHECK(id == 2 && ec == 0);
@@ -2526,7 +2526,7 @@ TEST(bbs_media_commit_rename, "ZTC-BBS-061", "A finished upload is moved into pl
 
 	slot = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, 4, bbs::crc16Ccitt(payload, 4), "Small", 102);
 	snprintf(tmp, sizeof(tmp), "media/tmp_%d.bin", slot);
-	CHECK(store.putMediaChunk(slot, alice, 0, payload, 4));
+	CHECK(store.putMediaChunk(slot, alice, 0, payload, 4, 100));
 	CHECK(backend.fileSize(tmp) == 4);
 }
 
@@ -2581,4 +2581,40 @@ TEST(bbs_media_commit_io_failure, "ZTC-BBS-062", "A media commit or delete whose
 	CHECK(reloaded.begin(&backend, bbs::LANG_EN));
 	CHECK(reloaded.getMedia(17, rec));
 	CHECK(reloaded.deleteMedia(17) && !backend.exists("media/m_17.bin"));
+}
+
+TEST(bbs_media_upload_slots, "ZTC-BBS-063", "An author has one upload slot; another author's slot is taken only after 120 s without a chunk, and BUSY is answered before that")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	uint8_t alice[32], bob[32], carol[32];
+	makePub(0xA7, alice);
+	makePub(0xB7, bob);
+	makePub(0xC7, carol);
+	const uint8_t data[128] = {9};
+	const uint16_t crc = bbs::crc16Ccitt(data, sizeof(data));
+
+	const int a = store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(data), crc, "A", 1000);
+	const int b = store.beginMediaUpload(bob, "bob", bbs::MEDIA_IMAGE, sizeof(data), crc, "B", 1000);
+	CHECK(a >= 0 && b >= 0 && a != b);
+	CHECK(store.beginMediaUpload(alice, "alice", bbs::MEDIA_IMAGE, sizeof(data), crc, "A2", 1010) == a);
+	CHECK(store.putMediaChunk(b, bob, 0, data, 64, 1100));
+	CHECK(store.beginMediaUpload(carol, "carol", bbs::MEDIA_IMAGE, sizeof(data), crc, "C", 1129) == bbs::MEDIA_ERR_BUSY);
+	CHECK(store.beginMediaUpload(carol, "carol", bbs::MEDIA_IMAGE, sizeof(data), crc, "C", 1130) == a);
+	CHECK(!store.putMediaChunk(a, alice, 0, data, 64, 1131));
+	CHECK(store.putMediaChunk(b, bob, 1, data + 64, 64, 1131));
+	int ec = 0;
+	CHECK(store.commitMediaUpload(b, bob, 1132, ec) == 2 && ec == 0);
+
+	bbs::Config cfg;
+	bbs::init(cfg);
+	cfg.enabled = 1;
+	bbs::BbsEngine eng;
+	eng.begin(&store, &cfg);
+	char reply[160] = "";
+	bbs::NotifyEvent nev{};
+	CHECK(store.beginMediaUpload(bob, "bob", bbs::MEDIA_IMAGE, sizeof(data), crc, "B2", 1140) >= 0);
+	eng.handleMessage(alice, "alice", 1141, "@B1:MEDIA_PUT_START:1:img:128:0000:A3", sampleNode(), false, reply, sizeof(reply), nev);
+	CHECK(std::string(reply) == "@B1:ERR:1:0/0:BUSY");
 }
