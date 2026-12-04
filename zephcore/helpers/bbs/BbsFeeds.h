@@ -88,6 +88,10 @@ inline StationUse stationUse(bool enabled, bool has_ssid, bool started, bool own
 }
 
 bool parseHttpUrl(const char* url, ParsedUrl& out);
+/* Where the body of the HTTP response in buf[0, len) starts and how long it is:
+ * false unless the status line is HTTP/1.0 or HTTP/1.1 with code 200 and a blank
+ * line ends the headers. */
+bool httpBody(const char* buf, size_t len, size_t& body_off, size_t& body_len);
 bool parseOpenMeteoJson(const char* json, size_t len, uint32_t now, WeatherFeed& out);
 bool parseHamQslXml(const char* xml, size_t len, uint32_t now, SolarFeed& out);
 bool parseRssXml(const char* xml, size_t len, uint32_t now, RssFeed& out);

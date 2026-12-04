@@ -1966,3 +1966,26 @@ TEST(bbs_feeds_cache_sanitized, "ZTC-BBS-044", "A feed cache read from flash has
 	bbs::formatSolarB1(fc.solar, 2000, out, sizeof(out));
 	CHECK(strlen(out) < sizeof(out));
 }
+
+TEST(bbs_feeds_http_200_only, "ZTC-BBS-045", "Only an HTTP/1.x 200 response with a header end gives a body to the parsers")
+{
+	size_t off = 0, len = 0;
+	const std::string ok = "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\n\r\n<rss/>";
+	CHECK(bbs::httpBody(ok.c_str(), ok.size(), off, len));
+	CHECK(ok.substr(off, len) == "<rss/>");
+	const std::string ok10 = "HTTP/1.0 200\n\n{}";
+	CHECK(bbs::httpBody(ok10.c_str(), ok10.size(), off, len) && ok10.substr(off, len) == "{}");
+	const char *refused[] = {
+		"HTTP/1.1 301 Moved Permanently\r\nLocation: https://x/\r\n\r\n<html/>",
+		"HTTP/1.1 404 Not Found\r\n\r\n<html/>",
+		"HTTP/1.1 302 Found\r\n\r\nportal",
+		"HTTP/1.1 2000 Odd\r\n\r\nx",
+		"HTTP/2 200\r\n\r\nx",
+		"<html>no status</html>",
+		"HTTP/1.1 200 OK\r\nContent-Length: 9",
+		"HTTP/1.1 200 OK\r\n\r\n",
+	};
+	for (const char *r : refused) {
+		CHECK(!bbs::httpBody(r, strlen(r), off, len));
+	}
+}

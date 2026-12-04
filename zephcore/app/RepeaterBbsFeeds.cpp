@@ -23,6 +23,7 @@
 LOG_MODULE_REGISTER(zephcore_bbs_feeds, CONFIG_ZEPHCORE_MAIN_LOG_LEVEL);
 
 #define FEEDS_STACK_SIZE 4096
+/* Status line, headers and body share it; the body is cut where it fills up. */
 #define FEEDS_HTTP_BUF_SIZE 4096
 #define FEEDS_SOCK_TIMEOUT_SEC 10
 
@@ -151,21 +152,13 @@ static bool httpGetBody(const char *url, char *body_out, size_t body_cap, size_t
 	zsock_close(sock);
 	body_out[total] = '\0';
 
-	char *sep = strstr(body_out, "\r\n\r\n");
-	size_t hdr_skip = 4;
-	if (!sep) {
-		sep = strstr(body_out, "\n\n");
-		hdr_skip = 2;
-	}
-	if (!sep) {
+	size_t off = 0;
+	size_t blen = 0;
+	if (!bbs::httpBody(body_out, total, off, blen)) {
+		LOG_WRN("feeds: no HTTP 200 body from %s", pu.host);
 		return false;
 	}
-	char *body_start = sep + hdr_skip;
-	size_t blen = total - (size_t)(body_start - body_out);
-	if (blen == 0) {
-		return false;
-	}
-	memmove(body_out, body_start, blen);
+	memmove(body_out, body_out + off, blen);
 	body_out[blen] = '\0';
 	body_len = blen;
 	return true;

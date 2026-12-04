@@ -259,6 +259,26 @@ bool parseHttpUrl(const char* url, ParsedUrl& out)
 	return true;
 }
 
+bool httpBody(const char* buf, size_t len, size_t& body_off, size_t& body_len)
+{
+	static constexpr char kStatus[] = "HTTP/1.x 200";
+	const size_t n = sizeof(kStatus) - 1;
+	if (!buf || len <= n || memcmp(buf, "HTTP/1.", 7) != 0 || (buf[7] != '0' && buf[7] != '1') ||
+	    memcmp(buf + 8, " 200", 4) != 0 || (buf[n] != ' ' && buf[n] != '\r' && buf[n] != '\n')) {
+		return false;
+	}
+	const char* sep = findSubstrRange(buf, len, "\r\n\r\n");
+	size_t skip = 4;
+	if (!sep) {
+		sep = findSubstrRange(buf, len, "\n\n");
+		skip = 2;
+	}
+	if (!sep) return false;
+	body_off = (size_t)(sep - buf) + skip;
+	body_len = len - body_off;
+	return body_len > 0;
+}
+
 bool parseOpenMeteoJson(const char* json, size_t len, uint32_t now, WeatherFeed& out)
 {
 	if (!json || len == 0) return false;
