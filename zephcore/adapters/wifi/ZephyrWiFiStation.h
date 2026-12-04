@@ -38,6 +38,7 @@ extern struct k_event g_wifi_events;
  *                   beacons). false: request power save off at every link-up.
  *
  * Must be called once from main() before any other wifi_station_* calls.
+ * ZTC: a later call is ignored, so the first caller keeps the station.
  *
  * ESP32 light-sleep builds: the station blocks SoC light sleep until the link
  * is ready and a client has reported its session up, and again whenever either
