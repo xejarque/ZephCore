@@ -373,7 +373,7 @@ int BbsStore::upsertUser(const uint8_t* pubkey, const char* default_name, uint8_
 		return idx;
 	}
 
-	/* Find free slot, or evict least-recently-seen non-SysOp user. */
+	/* Free slot, or the least recently seen user that is neither SysOp nor banned. */
 	int slot = -1;
 	int oldest_idx = -1;
 	uint32_t oldest_ts = 0xFFFFFFFFu;
@@ -382,7 +382,7 @@ int BbsStore::upsertUser(const uint8_t* pubkey, const char* default_name, uint8_
 			slot = i;
 			break;
 		}
-		if (!_users[i].isSysOp() && _users[i].last_seen <= oldest_ts) {
+		if (!_users[i].isSysOp() && !_users[i].isBanned() && _users[i].last_seen <= oldest_ts) {
 			oldest_ts = _users[i].last_seen;
 			oldest_idx = i;
 		}

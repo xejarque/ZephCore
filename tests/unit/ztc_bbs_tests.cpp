@@ -671,3 +671,26 @@ TEST(bbs_users_on_interaction, "ZTC-BBS-010", "A user is created by its first me
 	CHECK(again.begin(&backend, bbs::LANG_EN));
 	CHECK(again.getUser(again.findUserByPubKey(alice))->last_seen == 1060);
 }
+
+TEST(bbs_banned_kept, "ZTC-BBS-011", "A banned user is never evicted from a full user table")
+{
+	MemBackend backend;
+	bbs::BbsStore store;
+	CHECK(store.begin(&backend, bbs::LANG_EN));
+	uint8_t key[32] = {};
+	for (int i = 0; i < bbs::MAX_USERS; i++) {
+		key[0] = 1;
+		key[1] = (uint8_t)i;
+		CHECK(store.upsertUser(key, nullptr, bbs::LANG_EN, 100 + (uint32_t)i) >= 0);
+	}
+	uint8_t banned[32] = {};
+	banned[0] = 1;
+	CHECK(store.setBanned(banned, 2, true));
+	for (int i = 0; i < 2 * bbs::MAX_USERS; i++) {
+		key[0] = 2;
+		key[1] = (uint8_t)i;
+		CHECK(store.upsertUser(key, nullptr, bbs::LANG_EN, 1000 + (uint32_t)i) >= 0);
+	}
+	const bbs::UserRecord *u = store.getUser(store.findUserByPubKey(banned));
+	CHECK(u && u->isBanned());
+}
